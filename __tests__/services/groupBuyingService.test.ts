@@ -126,17 +126,15 @@ describe('rankVendorOffers', () => {
 describe('groupBuyingService.getDeals', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('returns SEED_DEALS when API throws', async () => {
+  it('throws when API throws (fail-closed compliance)', async () => {
     mockGet.mockRejectedValueOnce(new Error('Network error'));
-    const deals = await groupBuyingService.getDeals();
-    expect(deals).toEqual(SEED_DEALS);
-    expect(deals.length).toBeGreaterThan(0);
+    await expect(groupBuyingService.getDeals()).rejects.toThrow('Network error');
   });
 
-  it('returns SEED_DEALS when API returns empty array', async () => {
+  it('returns empty array when API returns empty array', async () => {
     mockGet.mockResolvedValueOnce({ data: [] });
     const deals = await groupBuyingService.getDeals();
-    expect(deals).toEqual(SEED_DEALS);
+    expect(deals).toEqual([]);
   });
 
   it('maps live backend deals when API returns data', async () => {
@@ -149,10 +147,16 @@ describe('groupBuyingService.getDeals', () => {
     expect(deals[0].title).toBe('Live Deal');
   });
 
-  it('filters seed deals by category', async () => {
-    mockGet.mockRejectedValueOnce(new Error('Network error'));
+  it('filters live deals by category', async () => {
+    mockGet.mockResolvedValueOnce({
+      data: [
+        { id: 1, title: 'Mangoes', category: 'FRUITS_VEGETABLES', priceTiers: [] },
+        { id: 2, title: 'Dry Fruits', category: 'GROCERIES', priceTiers: [] },
+      ],
+    });
     const deals = await groupBuyingService.getDeals({ category: 'FRUITS_VEGETABLES' });
-    expect(deals.every(d => d.category === 'FRUITS_VEGETABLES')).toBe(true);
+    expect(deals.length).toBe(1);
+    expect(deals[0].category).toBe('FRUITS_VEGETABLES');
   });
 });
 
@@ -161,15 +165,15 @@ describe('groupBuyingService.getDeals', () => {
 describe('groupBuyingService.getDealById', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('returns seeded deal by id when API fails', async () => {
+  it('throws when API fails to fetch deals', async () => {
     mockGet.mockRejectedValueOnce(new Error('Network error'));
-    const deal = await groupBuyingService.getDealById('seed-1');
-    expect(deal).not.toBeNull();
-    expect(deal!.id).toBe('seed-1');
+    await expect(groupBuyingService.getDealById('deal-1')).rejects.toThrow('Network error');
   });
 
-  it('returns null for unknown id when API fails', async () => {
-    mockGet.mockRejectedValueOnce(new Error('Network error'));
+  it('returns null for unknown id when deals are loaded', async () => {
+    mockGet.mockResolvedValueOnce({
+      data: null,
+    });
     const deal = await groupBuyingService.getDealById('nonexistent-id');
     expect(deal).toBeNull();
   });
@@ -184,29 +188,20 @@ describe('groupBuyingService.getDealById', () => {
   });
 });
 
-// ── getUserOrders (seed fallback) ─────────────────────────────────────────────
+// ── getUserOrders ─────────────────────────────────────────────────────────────
 
 describe('groupBuyingService.getUserOrders', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('returns SEED_ORDERS when API throws', async () => {
+  it('throws when API throws (fail-closed compliance)', async () => {
     mockGet.mockRejectedValueOnce(new Error('Network error'));
-    const orders = await groupBuyingService.getUserOrders();
-    expect(orders).toEqual(SEED_ORDERS);
-    expect(orders.length).toBeGreaterThan(0);
+    await expect(groupBuyingService.getUserOrders()).rejects.toThrow('Network error');
   });
 
-  it('returns SEED_ORDERS when API returns empty array', async () => {
+  it('returns empty array when API returns empty array', async () => {
     mockGet.mockResolvedValueOnce({ data: [] });
     const orders = await groupBuyingService.getUserOrders();
-    expect(orders).toEqual(SEED_ORDERS);
-  });
-
-  it('has a READY_FOR_PICKUP order in seed data (enables pickup scanner tests)', () => {
-    const pickup = SEED_ORDERS.find(o => o.status === 'READY_FOR_PICKUP');
-    expect(pickup).toBeDefined();
-    expect(pickup?.pickupOtp).toBeDefined();
-    expect(pickup?.pickupQrCode).toBeDefined();
+    expect(orders).toEqual([]);
   });
 
   it('maps live backend orders when API returns data', async () => {
@@ -219,21 +214,20 @@ describe('groupBuyingService.getUserOrders', () => {
   });
 });
 
-// ── getDemands (seed fallback) ────────────────────────────────────────────────
+// ── getDemands ────────────────────────────────────────────────────────────────
 
 describe('groupBuyingService.getDemands', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('returns SEED_DEMANDS when API throws', async () => {
+  it('throws when API throws (fail-closed compliance)', async () => {
     mockGet.mockRejectedValueOnce(new Error('Network error'));
-    const demands = await groupBuyingService.getDemands();
-    expect(demands).toEqual(SEED_DEMANDS);
+    await expect(groupBuyingService.getDemands()).rejects.toThrow('Network error');
   });
 
-  it('returns SEED_DEMANDS when API returns empty array', async () => {
+  it('returns empty array when API returns empty array', async () => {
     mockGet.mockResolvedValueOnce({ data: [] });
     const demands = await groupBuyingService.getDemands();
-    expect(demands).toEqual(SEED_DEMANDS);
+    expect(demands).toEqual([]);
   });
 });
 

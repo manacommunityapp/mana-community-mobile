@@ -65,6 +65,38 @@ export default function CommunityInfoScreen() {
           </LinearGradient>
         </View>
 
+        {/* ── Community Domain Modules ── */}
+        <View style={styles.card}>
+          <Text style={styles.cardHeader}>🌐 Community Hub</Text>
+          <View style={styles.moduleGrid}>
+            {[
+              { id: 'events', label: 'Events & RSVP', desc: 'Society festivals & meetups', icon: 'calendar-outline', color: '#059669', bg: '#ECFDF5', route: '/events' },
+              { id: 'forum', label: 'Community Forum', desc: 'Neighbor discussions & topics', icon: 'chatbubbles-outline', color: '#0891B2', bg: '#ECFEFF', route: '/forum' },
+              { id: 'governance', label: 'Governance & AGMs', desc: 'Elections, AGMs & minutes', icon: 'ribbon-outline', color: '#7C3AED', bg: '#F5F3FF', route: '/governance' },
+              { id: 'polls', label: 'Polls & Voting', desc: 'Active resident votes & ballots', icon: 'stats-chart-outline', color: '#F59E0B', bg: '#FFFBEB', route: '/polls' },
+              { id: 'notices', label: 'Notices & Circulars', desc: 'Official RWA announcements', icon: 'newspaper-outline', color: '#4F46E5', bg: '#EEF2FF', route: '/notices' },
+              { id: 'projects', label: 'Society Projects', desc: 'Upgrades, capex & tracking', icon: 'construct-outline', color: '#D97706', bg: '#FEF3C7', route: '/projects' },
+              { id: 'documents', label: 'Document Vault', desc: 'Bylaws, forms & certificates', icon: 'folder-outline', color: '#0284C7', bg: '#E0F2FE', route: '/documents' },
+            ].map((mod) => (
+              <TouchableOpacity
+                key={mod.id}
+                style={styles.moduleRow}
+                onPress={() => router.push(mod.route as any)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.moduleIconWrap, { backgroundColor: mod.bg }]}>
+                  <Ionicons name={mod.icon as any} size={20} color={mod.color} />
+                </View>
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={styles.moduleLabel}>{mod.label}</Text>
+                  <Text style={styles.moduleDesc}>{mod.desc}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={THEME.textSecondary} />
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
         {/* Office & Timing */}
         <View style={styles.card}>
           <Text style={styles.cardHeader}>🏢 Society Estate Office</Text>
@@ -304,5 +336,32 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: THEME.textPrimary,
+  },
+  moduleGrid: {
+    gap: 4,
+  },
+  moduleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+  },
+  moduleIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moduleLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: THEME.textPrimary,
+  },
+  moduleDesc: {
+    fontSize: 12,
+    color: THEME.textSecondary,
+    marginTop: 1,
   },
 });

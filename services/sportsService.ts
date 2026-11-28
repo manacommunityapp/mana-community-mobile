@@ -9,7 +9,7 @@ import type {
   SportsChallengeDto, CreateSportsChallengeRequest,
   SportsStreamResponse, StreamCameraRequest, StreamChatRequest,
   SportsCricHeroesLinkRequest, SportsCricHeroesProfileResponse,
-  SportsRaceResultResponse,
+  SportsRaceResultResponse, RaceResultRequest,
   SportsTournamentAnnouncement, SportsTournamentGalleryImage, SportsTournamentTimelineEntry,
   SportsGenericLeaderboardEntry, SportsPlayerRankingResponse,
 } from '@/types/api';
@@ -1468,6 +1468,10 @@ export const sportsService = {
     const res = await api.get<SportsCricHeroesProfileResponse>(`/api/cricheroes/profile/${playerId}/refresh`);
     return res.data;
   },
+  async refreshCricHeroesProfileAsync(playerId: number): Promise<{ status: string; playerId: number }> {
+    const res = await api.post<{ status: string; playerId: number }>(`/api/cricheroes/profile/${playerId}/refresh-async`);
+    return res.data;
+  },
 
   // ── Race Results ──────────────────────────────────────────────
   async getRaceResults(matchId: number): Promise<SportsRaceResultResponse[]> {
@@ -1476,6 +1480,14 @@ export const sportsService = {
   },
   async getRaceHeat(matchId: number, heatNumber: number): Promise<SportsRaceResultResponse[]> {
     const res = await api.get<SportsRaceResultResponse[]>(`/api/tournament/match/race/${matchId}/results/heat/${heatNumber}`);
+    return res.data;
+  },
+  async recordRaceResult(req: RaceResultRequest): Promise<SportsRaceResultResponse> {
+    const res = await api.post<SportsRaceResultResponse>('/api/tournament/match/race/result', req);
+    return res.data;
+  },
+  async recalculateRaceRanks(matchId: number): Promise<SportsRaceResultResponse[]> {
+    const res = await api.post<SportsRaceResultResponse[]>(`/api/tournament/match/race/${matchId}/recalculate-ranks`, {});
     return res.data;
   },
 

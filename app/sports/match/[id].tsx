@@ -300,19 +300,28 @@ export default function LiveMatchScreen() {
             <Scoreboard match={match} />
           </Animated.View>
 
-          {/* Official Scorer trigger button */}
+          {/* Official Scorer trigger buttons */}
           {canScore && !isDone && (
-            <TouchableOpacity
-              style={scr.scorerTriggerBtn}
-              onPress={() => setShowScorer(true)}
-              activeOpacity={0.85}
-            >
-              <View style={scr.scorerTriggerBadge}>
-                <Ionicons name="flash" size={12} color="#fff" />
-              </View>
-              <Text style={scr.scorerTriggerText}>Live Umpire Scoring Sheet</Text>
-              <Ionicons name="chevron-forward" size={16} color={COLORS.primary} />
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              <TouchableOpacity
+                style={[scr.scorerTriggerBtn, { flex: 1 }]}
+                onPress={() => setShowScorer(true)}
+                activeOpacity={0.85}
+              >
+                <View style={scr.scorerTriggerBadge}>
+                  <Ionicons name="flash" size={12} color="#fff" />
+                </View>
+                <Text style={scr.scorerTriggerText}>Quick Sheet</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[scr.scorerTriggerBtn, { flex: 1, backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}
+                onPress={() => router.push(`/sports/match/score/${id}`)}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="expand" size={14} color={COLORS.primary} />
+                <Text style={[scr.scorerTriggerText, { color: COLORS.primary }]}>Fullscreen Scorer</Text>
+              </TouchableOpacity>
+            </View>
           )}
 
           {isDone && (
@@ -388,6 +397,14 @@ export default function LiveMatchScreen() {
           >
             <Text style={scr.actionBtnText}>📤 Share Match</Text>
           </TouchableOpacity>
+          {canScore && (
+            <TouchableOpacity
+              style={scr.actionBtn}
+              onPress={() => router.push(`/sports/stream/manage/${match.id}` as never)}
+            >
+              <Text style={scr.actionBtnText}>📹 Stream</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Scheduled info */}

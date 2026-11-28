@@ -4,6 +4,7 @@ import {
   ScrollView, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import WorkspaceSwitcherBar from '@/components/common/WorkspaceSwitcherBar';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/hooks/useAuth';
@@ -41,6 +42,7 @@ function StatCard({ icon, label, value, color, bg, sub }: StatCardProps) {
 }
 
 export default function SportsAdminDashboardScreen() {
+  const router = useRouter();
   const { user } = useAuth();
   const [stats, setStats] = useState<SportsAdminDashboardStats | null>(null);
   const [liveMatches, setLiveMatches] = useState<MatchSummary[]>([]);
@@ -100,6 +102,53 @@ export default function SportsAdminDashboardScreen() {
           <StatCard icon="fitness" label="Players" value={String(stats?.totalPlayers ?? 0)} color="#D97706" bg="#FEF3C7" sub="participating" />
         </View>
 
+        {/* Quick Operations Bar */}
+        <View style={s.quickActionsRow}>
+          <TouchableOpacity
+            style={s.quickActionBtn}
+            onPress={() => router.push('/sports/auction')}
+            activeOpacity={0.8}
+          >
+            <View style={[s.quickActionIcon, { backgroundColor: '#FEE2E2' }]}>
+              <Ionicons name="hammer" size={16} color="#DC2626" />
+            </View>
+            <Text style={s.quickActionLabel}>Auctions</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={s.quickActionBtn}
+            onPress={() => router.push('/sports-admin/tabs/matches')}
+            activeOpacity={0.8}
+          >
+            <View style={[s.quickActionIcon, { backgroundColor: '#EEF2FF' }]}>
+              <Ionicons name="football" size={16} color="#4F46E5" />
+            </View>
+            <Text style={s.quickActionLabel}>Matches</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={s.quickActionBtn}
+            onPress={() => router.push('/sports-ops')}
+            activeOpacity={0.8}
+          >
+            <View style={[s.quickActionIcon, { backgroundColor: '#FEF3C7' }]}>
+              <Ionicons name="location" size={16} color="#D97706" />
+            </View>
+            <Text style={s.quickActionLabel}>Venues</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={s.quickActionBtn}
+            onPress={() => router.push('/sports-admin/tabs/analytics')}
+            activeOpacity={0.8}
+          >
+            <View style={[s.quickActionIcon, { backgroundColor: '#EDE9FE' }]}>
+              <Ionicons name="stats-chart" size={16} color="#7C3AED" />
+            </View>
+            <Text style={s.quickActionLabel}>Analytics</Text>
+          </TouchableOpacity>
+        </View>
+
         {liveMatches.length > 0 && (
           <>
             <View style={s.sectionHeader}>
@@ -107,7 +156,12 @@ export default function SportsAdminDashboardScreen() {
               <View style={s.liveDot} />
             </View>
             {liveMatches.map(m => (
-              <View key={m.id} style={[s.matchCard, { borderLeftColor: '#DC2626', borderLeftWidth: 3 }]}>
+              <TouchableOpacity
+                key={m.id}
+                style={[s.matchCard, { borderLeftColor: '#DC2626', borderLeftWidth: 3 }]}
+                onPress={() => router.push(`/sports/match/${m.id}` as any)}
+                activeOpacity={0.85}
+              >
                 <View style={s.matchHeader}>
                   <Text style={s.matchTournament}>{m.tournamentName}</Text>
                   <View style={[s.statusBadge, { backgroundColor: '#FEE2E2' }]}>
@@ -124,19 +178,24 @@ export default function SportsAdminDashboardScreen() {
                   <Text style={s.teamName}>{m.teamB}</Text>
                 </View>
                 {m.venue && <Text style={s.matchVenue}>{m.venue}</Text>}
-              </View>
+              </TouchableOpacity>
             ))}
           </>
         )}
 
         <View style={s.sectionHeader}>
           <Text style={s.sectionTitle}>Recent Tournaments</Text>
-          <TouchableOpacity><Text style={s.seeAll}>See All</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push('/sports-admin/tabs/tournaments')}><Text style={s.seeAll}>See All</Text></TouchableOpacity>
         </View>
         {tournaments.map(t => {
           const meta = statusColor[t.status] || statusColor.UPCOMING;
           return (
-            <View key={t.id} style={s.activityCard}>
+            <TouchableOpacity
+              key={t.id}
+              style={s.activityCard}
+              onPress={() => router.push(`/sports/tournament/${t.id}` as any)}
+              activeOpacity={0.85}
+            >
               <View style={[s.activityIcon, { backgroundColor: SPORTS_ADMIN_COLORS.accentLight }]}>
                 <Ionicons name="trophy" size={18} color={SPORTS_ADMIN_COLORS.accent} />
               </View>
@@ -148,7 +207,7 @@ export default function SportsAdminDashboardScreen() {
               <View style={[s.typeBadge, { backgroundColor: meta.bg }]}>
                 <Text style={[s.typeBadgeText, { color: meta.color }]}>{formatStatus(t.status)}</Text>
               </View>
-            </View>
+            </TouchableOpacity>
           );
         })}
 
@@ -196,6 +255,17 @@ const s = StyleSheet.create({
   statValue: { fontSize: 22, fontWeight: '800', color: COLORS.text, letterSpacing: -0.5 },
   statLabel: { fontSize: 11, fontWeight: '600', color: COLORS.textMuted, marginTop: 2 },
   statSub: { fontSize: 10, color: COLORS.textMuted },
+
+  quickActionsRow: {
+    flexDirection: 'row', justifyContent: 'space-between',
+    marginHorizontal: 12, marginTop: 8, marginBottom: 4,
+    backgroundColor: COLORS.surface, borderRadius: RADIUS.lg,
+    padding: 10, borderWidth: 1, borderColor: COLORS.border,
+    ...SHADOWS.sm,
+  },
+  quickActionBtn: { flex: 1, alignItems: 'center', gap: 5 },
+  quickActionIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  quickActionLabel: { fontSize: 11, fontWeight: '700', color: COLORS.text },
 
   sectionHeader: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',

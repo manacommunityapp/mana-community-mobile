@@ -1,23 +1,30 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState, useMemo } from 'react';
 import {
   View,
   Text,
-  FlatList,
+  ScrollView,
   Pressable,
   Animated,
   StyleSheet,
   Dimensions,
   StatusBar,
+  TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
-import { COLORS, FONTS, RADIUS, SHADOWS } from '@/constants/config';
+import { COLORS, FONTS, RADIUS, SHADOWS, SPACING } from '@/constants/config';
 import { useAppTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/hooks/useAuth';
 
 type IoniconsName = keyof typeof Ionicons.glyphMap;
+
+interface SubModule {
+  label: string;
+  route: string;
+  icon?: IoniconsName;
+}
 
 interface Category {
   key: string;
@@ -27,140 +34,523 @@ interface Category {
   color: string;
   bgColor: string;
   moduleKey?: string;
+  group: 'COMMUNITY' | 'SPORTS_HEALTH' | 'FOOD_MARKET' | 'MOBILITY' | 'FINANCE_ACADEMY';
+  description: string;
+  subModules: SubModule[];
 }
 
-const CATEGORIES: Category[] = [
-  { key: 'community', label: 'Community', icon: 'people', route: '/community', color: '#4F46E5', bgColor: '#EEF2FF', moduleKey: 'COMMUNITY_FEED' },
-  { key: 'ev-charging', label: 'EV Charging', icon: 'flash', route: '/parking/ev-charging', color: '#10B981', bgColor: '#ECFDF5', moduleKey: 'VISITORS' },
-  { key: 'ai-concierge', label: 'AI Concierge', icon: 'sparkles', route: '/ai-chat', color: '#8B5CF6', bgColor: '#F5F3FF' },
-  { key: 'emergency', label: 'Emergency SOS', icon: 'alert-circle', route: '/emergency', color: '#EF4444', bgColor: '#FEF2F2', moduleKey: 'EMERGENCY' },
-  { key: 'events', label: 'Events', icon: 'calendar', route: '/events', color: '#059669', bgColor: '#ECFDF5', moduleKey: 'EVENTS' },
-  { key: 'sports', label: 'Sports', icon: 'football', route: '/sports', color: '#D97706', bgColor: '#FFFBEB', moduleKey: 'SPORTS' },
-  { key: 'marketplace', label: 'Marketplace', icon: 'storefront', route: '/marketplace', color: '#7C3AED', bgColor: '#F5F3FF', moduleKey: 'MARKETPLACE' },
-  { key: 'food', label: 'Food', icon: 'restaurant', route: '/food', color: '#DC2626', bgColor: '#FEF2F2', moduleKey: 'FOOD_OS' },
-  { key: 'health', label: 'Health', icon: 'heart', route: '/health', color: '#BE185D', bgColor: '#FDF2F8', moduleKey: 'SAFETY' },
-  { key: 'services', label: 'Services', icon: 'construct', route: '/services', color: '#0369A1', bgColor: '#F0F9FF', moduleKey: 'SERVICE_PLATFORM' },
-  { key: 'rides', label: 'Rides', icon: 'car', route: '/commute', color: '#0D9488', bgColor: '#F0FDFA', moduleKey: 'TRIPS' },
-  { key: 'school-bus', label: 'School Bus', icon: 'bus', route: '/school-bus', color: '#F59E0B', bgColor: '#FFFBEB', moduleKey: 'VISITORS' },
-  { key: 'bbps', label: 'Bills & BBPS', icon: 'card', route: '/bbps', color: '#0284C7', bgColor: '#F0F9FF', moduleKey: 'PAYMENTS' },
-  { key: 'trips', label: 'Trips', icon: 'airplane', route: '/trips', color: '#1D4ED8', bgColor: '#EFF6FF', moduleKey: 'TRIPS' },
-  { key: 'security', label: 'Security', icon: 'shield-checkmark', route: '/visitors', color: '#B45309', bgColor: '#FFFBEB', moduleKey: 'VISITORS' },
-  { key: 'academy', label: 'Academy', icon: 'school', route: '/academy', color: '#7E22CE', bgColor: '#FAF5FF', moduleKey: 'ACADEMY' },
-  { key: 'social', label: 'Social', icon: 'chatbubbles', route: '/social', color: '#0891B2', bgColor: '#ECFEFF', moduleKey: 'COMMUNITY_FEED' },
-  { key: 'devices', label: 'Devices', icon: 'hardware-chip', route: '/devices', color: '#64748B', bgColor: '#F1F5F9', moduleKey: 'SERVICE_PLATFORM' },
-  { key: 'infrastructure', label: 'Infrastructure', icon: 'cellular-outline', route: '/community/iot', color: '#0369A1', bgColor: '#F0F9FF', moduleKey: 'SERVICE_PLATFORM' },
-  { key: 'more', label: 'More', icon: 'apps', route: '/tabs/profile', color: '#475569', bgColor: '#F8FAFC' },
+export const DISCOVERY_CATEGORIES: Category[] = [
+  {
+    key: 'community',
+    label: 'Community',
+    icon: 'people',
+    route: '/community',
+    color: '#4F46E5',
+    bgColor: '#EEF2FF',
+    moduleKey: 'COMMUNITY_FEED',
+    group: 'COMMUNITY',
+    description: 'Events, forum, governance, polls & notices',
+    subModules: [
+      { label: 'Events', route: '/events', icon: 'calendar-outline' },
+      { label: 'Forum', route: '/forum', icon: 'chatbubbles-outline' },
+      { label: 'Governance', route: '/governance', icon: 'ribbon-outline' },
+      { label: 'Polls', route: '/polls', icon: 'stats-chart-outline' },
+      { label: 'Notices', route: '/notices', icon: 'newspaper-outline' },
+    ],
+  },
+  {
+    key: 'sports',
+    label: 'Sports',
+    icon: 'football',
+    route: '/sports',
+    color: '#D97706',
+    bgColor: '#FFFBEB',
+    moduleKey: 'SPORTS',
+    group: 'SPORTS_HEALTH',
+    description: 'Tournaments, live scores, court booking & auction',
+    subModules: [
+      { label: 'Tournaments', route: '/sports', icon: 'trophy-outline' },
+      { label: 'Live Scores', route: '/sports', icon: 'radio-outline' },
+      { label: 'Courts', route: '/facilities', icon: 'business-outline' },
+      { label: 'Auction', route: '/sports/auction', icon: 'hammer-outline' },
+    ],
+  },
+  {
+    key: 'marketplace',
+    label: 'Marketplace',
+    icon: 'storefront',
+    route: '/marketplace',
+    color: '#7C3AED',
+    bgColor: '#F5F3FF',
+    moduleKey: 'MARKETPLACE',
+    group: 'FOOD_MARKET',
+    description: 'Buy/sell listings, live auctions, deals & group buys',
+    subModules: [
+      { label: 'Buy & Sell', route: '/marketplace', icon: 'pricetag-outline' },
+      { label: 'Auctions', route: '/auction', icon: 'hourglass-outline' },
+      { label: 'Deals', route: '/deals', icon: 'flame-outline' },
+      { label: 'Group Buying', route: '/group-buying', icon: 'cart-outline' },
+    ],
+  },
+  {
+    key: 'food',
+    label: 'Food',
+    icon: 'restaurant',
+    route: '/food',
+    color: '#DC2626',
+    bgColor: '#FEF2F2',
+    moduleKey: 'FOOD_OS',
+    group: 'FOOD_MARKET',
+    description: 'Food delivery, fresh kitchen subscriptions & home chefs',
+    subModules: [
+      { label: 'Delivery', route: '/food', icon: 'bicycle-outline' },
+      { label: 'Fresh Kitchen', route: '/fresh-kitchen', icon: 'restaurant-outline' },
+      { label: 'Daily Basket', route: '/daily-basket', icon: 'basket-outline' },
+      { label: 'Home Chefs', route: '/food/home-chefs', icon: 'pizza-outline' },
+    ],
+  },
+  {
+    key: 'grocery',
+    label: 'Grocery',
+    icon: 'cart',
+    route: '/grocery',
+    color: '#059669',
+    bgColor: '#ECFDF5',
+    moduleKey: 'FOOD_OS',
+    group: 'FOOD_MARKET',
+    description: 'Community bazaar, organic wellness baskets & farm staples',
+    subModules: [
+      { label: 'Bazaar', route: '/bazaar', icon: 'storefront-outline' },
+      { label: 'Wellness Basket', route: '/wellness-basket', icon: 'nutrition-outline' },
+      { label: 'Daily Basket', route: '/daily-basket', icon: 'basket-outline' },
+    ],
+  },
+  {
+    key: 'health',
+    label: 'Health',
+    icon: 'heart',
+    route: '/health',
+    color: '#BE185D',
+    bgColor: '#FDF2F8',
+    moduleKey: 'SAFETY',
+    group: 'SPORTS_HEALTH',
+    description: 'Diagnostics, doctor appointments, emergency & healthguard',
+    subModules: [
+      { label: 'Diagnostics', route: '/health', icon: 'medkit-outline' },
+      { label: 'HealthGuard', route: '/healthguard', icon: 'pulse-outline' },
+      { label: 'Emergency', route: '/emergency', icon: 'alert-circle-outline' },
+      { label: 'Records', route: '/health', icon: 'document-text-outline' },
+    ],
+  },
+  {
+    key: 'services',
+    label: 'Services',
+    icon: 'construct',
+    route: '/services',
+    color: '#0369A1',
+    bgColor: '#F0F9FF',
+    moduleKey: 'SERVICE_PLATFORM',
+    group: 'COMMUNITY',
+    description: 'Home services, domestic staff, interiors & procurement',
+    subModules: [
+      { label: 'Home Services', route: '/home-services', icon: 'hammer-outline' },
+      { label: 'Domestic Staff', route: '/services', icon: 'people-outline' },
+      { label: 'Interiors', route: '/interiors', icon: 'color-palette-outline' },
+      { label: 'Procurement', route: '/procurement', icon: 'cube-outline' },
+      { label: 'Pets', route: '/pets', icon: 'paw-outline' },
+    ],
+  },
+  {
+    key: 'rides',
+    label: 'Rides',
+    icon: 'car',
+    route: '/rides',
+    color: '#0D9488',
+    bgColor: '#F0FDFA',
+    moduleKey: 'TRIPS',
+    group: 'MOBILITY',
+    description: 'Carpools, mobility, airport cabs & school bus telemetry',
+    subModules: [
+      { label: 'Commute', route: '/commute', icon: 'car-sport-outline' },
+      { label: 'Mobility', route: '/mobility', icon: 'navigate-outline' },
+      { label: 'School Bus', route: '/school-bus', icon: 'bus-outline' },
+      { label: 'EV Bays', route: '/parking/ev-charging', icon: 'flash-outline' },
+    ],
+  },
+  {
+    key: 'trips',
+    label: 'Trips',
+    icon: 'airplane',
+    route: '/trips',
+    color: '#1D4ED8',
+    bgColor: '#EFF6FF',
+    moduleKey: 'TRIPS',
+    group: 'MOBILITY',
+    description: 'Curated experiences, flight deals, vehicle care & movies',
+    subModules: [
+      { label: 'Experiences', route: '/experiences', icon: 'compass-outline' },
+      { label: 'Travel & Trips', route: '/trips', icon: 'airplane-outline' },
+      { label: 'Vehicle Care', route: '/vehicle-care', icon: 'build-outline' },
+      { label: 'Movies', route: '/movies', icon: 'film-outline' },
+    ],
+  },
+  {
+    key: 'security',
+    label: 'Security',
+    icon: 'shield-checkmark',
+    route: '/security',
+    color: '#B45309',
+    bgColor: '#FFFBEB',
+    moduleKey: 'VISITORS',
+    group: 'COMMUNITY',
+    description: 'Gate passes, smart locks, guard desk & emergency SOS',
+    subModules: [
+      { label: 'Visitors', route: '/visitors', icon: 'people-outline' },
+      { label: 'Access Control', route: '/access', icon: 'key-outline' },
+      { label: 'Guard Desk', route: '/guard', icon: 'shield-outline' },
+      { label: 'Safety Alerts', route: '/safety', icon: 'warning-outline' },
+      { label: 'Parking & EV', route: '/parking', icon: 'car-outline' },
+    ],
+  },
+  {
+    key: 'academy',
+    label: 'Academy',
+    icon: 'school',
+    route: '/academy',
+    color: '#7E22CE',
+    bgColor: '#FAF5FF',
+    moduleKey: 'ACADEMY',
+    group: 'FINANCE_ACADEMY',
+    description: 'Resident courses, certifications, job board & CPN network',
+    subModules: [
+      { label: 'Courses', route: '/academy', icon: 'book-outline' },
+      { label: 'Job Board', route: '/jobs', icon: 'briefcase-outline' },
+      { label: 'Pro Network', route: '/cpn', icon: 'share-social-outline' },
+    ],
+  },
+  {
+    key: 'finance',
+    label: 'Finance',
+    icon: 'card',
+    route: '/finance',
+    color: '#0F766E',
+    bgColor: '#CCFBF1',
+    moduleKey: 'PAYMENTS',
+    group: 'FINANCE_ACADEMY',
+    description: 'Society dues, Mana Pay BBPS, investments, insurance & loans',
+    subModules: [
+      { label: 'Society Dues', route: '/finance', icon: 'receipt-outline' },
+      { label: 'Mana Pay', route: '/bbps', icon: 'flash-outline' },
+      { label: 'Investments', route: '/mutual-funds', icon: 'trending-up-outline' },
+      { label: 'Insurance', route: '/insurance', icon: 'shield-outline' },
+      { label: 'Loans', route: '/loans', icon: 'cash-outline' },
+    ],
+  },
 ];
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const NUM_COLS = 3;
-const TILE_SIZE = (SCREEN_WIDTH - 32 - (NUM_COLS - 1) * 10) / NUM_COLS;
+const GROUP_FILTERS = [
+  { key: 'ALL', label: 'All 12 Hubs' },
+  { key: 'COMMUNITY', label: 'Living & Community' },
+  { key: 'SPORTS_HEALTH', label: 'Sports & Health' },
+  { key: 'FOOD_MARKET', label: 'Food & Commerce' },
+  { key: 'MOBILITY', label: 'Rides & Trips' },
+  { key: 'FINANCE_ACADEMY', label: 'Finance & Career' },
+] as const;
 
-function CategoryTile({ item }: { item: Category }) {
-  const scale = useRef(new Animated.Value(1)).current;
+function CategoryCard({ item }: { item: Category }) {
   const router = useRouter();
   const { palette } = useAppTheme();
+  const scale = useRef(new Animated.Value(1)).current;
 
   const onPressIn = () =>
-    Animated.spring(scale, { toValue: 0.93, useNativeDriver: true, speed: 30, bounciness: 0 }).start();
+    Animated.spring(scale, { toValue: 0.98, useNativeDriver: true, speed: 30, bounciness: 0 }).start();
 
   const onPressOut = () =>
     Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
 
   return (
-    <Pressable
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      onPress={() => router.push(item.route as any)}
-      accessibilityLabel={item.label}
-      accessibilityRole="button"
-      style={styles.tilePressable}
-    >
-      <Animated.View
+    <Animated.View style={[{ transform: [{ scale }] }, styles.categoryCardWrapper]}>
+      <Pressable
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        onPress={() => router.push(item.route as any)}
+        accessibilityLabel={item.label}
+        accessibilityRole="button"
         style={[
-          styles.tile,
+          styles.categoryCard,
           {
-            transform: [{ scale }],
             backgroundColor: palette.surface,
             borderColor: palette.borderLight,
           },
         ]}
       >
-        <View
-          style={[
-            styles.tileIconWrap,
-            { backgroundColor: palette.isDark ? item.color + '26' : item.bgColor },
-          ]}
-        >
-          <Ionicons name={item.icon} size={27} color={item.color} />
+        {/* Card Header */}
+        <View style={styles.cardTopRow}>
+          <View style={[styles.categoryIconWrap, { backgroundColor: palette.isDark ? item.color + '26' : item.bgColor }]}>
+            <Ionicons name={item.icon} size={26} color={item.color} />
+          </View>
+          <View style={styles.cardHeaderInfo}>
+            <View style={styles.titleWithArrow}>
+              <Text style={[styles.categoryTitle, { color: palette.text }]}>{item.label}</Text>
+              <Ionicons name="chevron-forward" size={16} color={palette.textSecondary} />
+            </View>
+            <Text style={[styles.categoryDesc, { color: palette.textSecondary }]} numberOfLines={2}>
+              {item.description}
+            </Text>
+          </View>
         </View>
-        <Text style={[styles.tileLabel, { color: palette.text }]} numberOfLines={1}>{item.label}</Text>
-      </Animated.View>
-    </Pressable>
+
+        {/* Sub-module interactive pills */}
+        <View style={styles.subModulesRow}>
+          {item.subModules.map((sub, idx) => (
+            <TouchableOpacity
+              key={idx}
+              style={[
+                styles.subModulePill,
+                {
+                  backgroundColor: palette.isDark ? '#1E293B' : '#F8FAFC',
+                  borderColor: palette.borderLight,
+                },
+              ]}
+              onPress={() => router.push(sub.route as any)}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.label} ${sub.label}`}
+              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+            >
+              {sub.icon && (
+                <Ionicons
+                  name={sub.icon}
+                  size={12}
+                  color={item.color}
+                  style={{ marginRight: 4 }}
+                />
+              )}
+              <Text style={[styles.subModuleText, { color: palette.text }]}>{sub.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </Pressable>
+    </Animated.View>
   );
 }
 
 export default function DiscoverScreen() {
   const { hasRole, hasModule, isSuperAdmin, user } = useAuth();
   const { palette } = useAppTheme();
+  const router = useRouter();
+
+  const [selectedGroup, setSelectedGroup] = useState<string>('ALL');
+
   const isAdmin = hasRole('ADMIN', 'COMMUNITY_ADMIN', 'SUPER_ADMIN');
   const isGuard = hasRole('GUARD', 'SECURITY');
   const isVendor = hasRole('VENDOR');
 
-  const categories = React.useMemo(() => {
-    const list: Category[] = [];
-
-    if (isAdmin) {
-      list.push(
-        { key: 'admin-console', label: 'Admin Console', icon: 'shield-checkmark', route: '/admin-role/tabs/dashboard', color: '#1E293B', bgColor: '#F1F5F9', moduleKey: 'ADMIN_HUB' },
-        { key: 'governance', label: 'Governance', icon: 'ribbon', route: '/governance', color: '#0F766E', bgColor: '#CCFBF1', moduleKey: 'COMMUNITY_MGMT' },
-      );
-    }
-
-    if (isGuard) {
-      list.push(
-        { key: 'guard-portal', label: 'Gate Portal', icon: 'shield', route: '/guard/tabs/dashboard', color: '#B45309', bgColor: '#FEF3C7', moduleKey: 'VISITORS' },
-        { key: 'walk-in', label: 'Walk-In', icon: 'person-add', route: '/guard/walk-in', color: '#4338CA', bgColor: '#EEF2FF', moduleKey: 'VISITORS' },
-        { key: 'cctv', label: 'CCTV Live', icon: 'videocam', route: '/guard/cctv', color: '#DC2626', bgColor: '#FEE2E2', moduleKey: 'VISITORS' },
-      );
-    }
-
-    if (isVendor) {
-      list.push(
-        { key: 'vendor-portal', label: 'Vendor Portal', icon: 'construct', route: '/vendor/tabs/dashboard', color: '#7C3AED', bgColor: '#F5F3FF', moduleKey: 'VENDOR_MANAGEMENT' },
-        { key: 'vendor-payouts', label: 'Payouts', icon: 'cash', route: '/vendor/settlements', color: '#059669', bgColor: '#D1FAE5', moduleKey: 'VENDOR_MANAGEMENT' },
-      );
-    }
-
-    // Common categories filtered by enabled modules
+  // Filter 12 categories by enabled modules & group filter
+  const visibleCategories = useMemo(() => {
     const enabledMods = user?.enabledModules ?? [];
-    const filteredCommon = (isSuperAdmin || enabledMods.length === 0)
-      ? CATEGORIES
-      : CATEGORIES.filter(c => !c.moduleKey || hasModule(c.moduleKey));
-    list.push(...filteredCommon);
-    return list;
-  }, [isAdmin, isGuard, isVendor, hasModule, isSuperAdmin, user?.enabledModules]);
+    return DISCOVERY_CATEGORIES.filter((c) => {
+      // Module check
+      const moduleAllowed = isSuperAdmin || enabledMods.length === 0 || !c.moduleKey || hasModule(c.moduleKey);
+      if (!moduleAllowed) return false;
+
+      // Group check
+      if (selectedGroup !== 'ALL' && c.group !== selectedGroup) return false;
+
+      return true;
+    });
+  }, [hasModule, isSuperAdmin, user?.enabledModules, selectedGroup]);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: palette.dockBg }]} edges={['top']}>
       <StatusBar barStyle={palette.isDark ? 'light-content' : 'dark-content'} />
+
+      {/* Main Header */}
       <View style={[styles.header, { backgroundColor: palette.dockBg, borderBottomColor: palette.dockBorder }]}>
-        <Text style={[styles.title, { color: palette.text }]}>Discover</Text>
-        <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-          {isGuard ? 'Security & Gate Operations' : isVendor ? 'Vendor Tools & Services' : isAdmin ? 'Administration & Community' : 'Everything in your community'}
+        <View style={styles.headerTop}>
+          <View>
+            <Text style={[styles.title, { color: palette.text }]}>Discover</Text>
+            <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
+              {isGuard ? 'Security & Gate Operations' : isVendor ? 'Vendor Tools & Services' : isAdmin ? 'Administration & Community' : '12-Category Community Discovery Hub'}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={[styles.aiPill, { backgroundColor: '#EDE9FE' }]}
+            onPress={() => router.push('/ai-chat')}
+            accessibilityRole="button"
+            accessibilityLabel="AI Concierge"
+          >
+            <Ionicons name="sparkles" size={14} color="#7C3AED" />
+            <Text style={styles.aiPillText}>AI Concierge</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Global Search Bar */}
+        <TouchableOpacity
+          style={[styles.searchBar, { backgroundColor: palette.surface, borderColor: palette.borderLight }]}
+          onPress={() => router.push('/discover/search')}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Search across community"
+        >
+          <Ionicons name="search" size={18} color={palette.textSecondary} style={{ marginRight: 8 }} />
+          <Text style={[styles.searchPlaceholder, { color: palette.textSecondary }]}>
+            Search services, events, items, food & neighbors...
+          </Text>
+          <View style={styles.searchBadge}>
+            <Text style={styles.searchBadgeText}>ALL HUBS</Text>
+          </View>
+        </TouchableOpacity>
+
+        {/* Filter Chips */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterScroll}
+        >
+          {GROUP_FILTERS.map((f) => {
+            const isActive = selectedGroup === f.key;
+            return (
+              <TouchableOpacity
+                key={f.key}
+                style={[
+                  styles.filterChip,
+                  {
+                    backgroundColor: isActive ? COLORS.primary : palette.surface,
+                    borderColor: isActive ? COLORS.primary : palette.borderLight,
+                  },
+                ]}
+                onPress={() => setSelectedGroup(f.key)}
+                accessibilityRole="button"
+                accessibilityLabel={f.label}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    { color: isActive ? '#FFFFFF' : palette.text },
+                  ]}
+                >
+                  {f.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Main Content Area */}
+      <ScrollView
+        style={{ flex: 1, backgroundColor: palette.appBg }}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Staff / Role Portals */}
+        {isAdmin && (
+          <View style={styles.roleSection}>
+            <Text style={[styles.roleSectionTitle, { color: palette.text }]}>Admin Operations</Text>
+            <View style={styles.roleRow}>
+              <TouchableOpacity
+                style={[styles.roleCard, { backgroundColor: '#F1F5F9' }]}
+                onPress={() => router.push('/admin-role/tabs/dashboard' as any)}
+              >
+                <Ionicons name="shield-checkmark" size={20} color="#1E293B" />
+                <Text style={styles.roleCardText}>Admin Console</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.roleCard, { backgroundColor: '#CCFBF1' }]}
+                onPress={() => router.push('/governance')}
+              >
+                <Ionicons name="ribbon" size={20} color="#0F766E" />
+                <Text style={styles.roleCardText}>Governance</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {isGuard && (
+          <View style={styles.roleSection}>
+            <Text style={[styles.roleSectionTitle, { color: palette.text }]}>Security & Gate</Text>
+            <View style={styles.roleRow}>
+              <TouchableOpacity
+                style={[styles.roleCard, { backgroundColor: '#FEF3C7' }]}
+                onPress={() => router.push('/guard/tabs/dashboard' as any)}
+              >
+                <Ionicons name="shield" size={20} color="#B45309" />
+                <Text style={styles.roleCardText}>Gate Portal</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.roleCard, { backgroundColor: '#EEF2FF' }]}
+                onPress={() => router.push('/guard/walk-in' as any)}
+              >
+                <Ionicons name="person-add" size={20} color="#4338CA" />
+                <Text style={styles.roleCardText}>Walk-In</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.roleCard, { backgroundColor: '#FEE2E2' }]}
+                onPress={() => router.push('/guard/cctv' as any)}
+              >
+                <Ionicons name="videocam" size={20} color="#DC2626" />
+                <Text style={styles.roleCardText}>CCTV</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {isVendor && (
+          <View style={styles.roleSection}>
+            <Text style={[styles.roleSectionTitle, { color: palette.text }]}>Vendor Workspace</Text>
+            <View style={styles.roleRow}>
+              <TouchableOpacity
+                style={[styles.roleCard, { backgroundColor: '#F5F3FF' }]}
+                onPress={() => router.push('/vendor/tabs/dashboard' as any)}
+              >
+                <Ionicons name="construct" size={20} color="#7C3AED" />
+                <Text style={styles.roleCardText}>Vendor Portal</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.roleCard, { backgroundColor: '#D1FAE5' }]}
+                onPress={() => router.push('/vendor/settlements' as any)}
+              >
+                <Ionicons name="cash" size={20} color="#059669" />
+                <Text style={styles.roleCardText}>Payouts</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {/* Talent & Skills Banner */}
+        <TouchableOpacity
+          style={[styles.talentBanner, { backgroundColor: palette.surface, borderColor: palette.borderLight }]}
+          onPress={() => router.push('/discover' as any)}
+          activeOpacity={0.8}
+        >
+          <View style={styles.talentIconWrap}>
+            <Ionicons name="people-circle-outline" size={32} color="#7C3AED" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={[styles.talentTitle, { color: palette.text }]}>Community Directory</Text>
+              <View style={styles.talentPill}>
+                <Text style={styles.talentPillText}>AI MATCH</Text>
+              </View>
+            </View>
+            <Text style={[styles.talentDesc, { color: palette.textSecondary }]}>
+              Discover doctor neighbors, badminton partners, tutors & skills in your society
+            </Text>
+          </View>
+          <Ionicons name="arrow-forward" size={18} color="#7C3AED" />
+        </TouchableOpacity>
+
+        {/* 12 Category Hub Cards */}
+        <Text style={[styles.sectionTitle, { color: palette.text }]}>
+          {selectedGroup === 'ALL' ? '12 Core Category Hubs' : 'Category Hubs'}
         </Text>
-      </View>
-      <View style={{ flex: 1, backgroundColor: palette.appBg }}>
-        <FlatList
-          data={categories}
-          keyExtractor={(item) => item.key}
-          numColumns={NUM_COLS}
-          columnWrapperStyle={styles.row}
-          contentContainerStyle={styles.list}
-          showsVerticalScrollIndicator={false}
-          renderItem={({ item }) => <CategoryTile item={item} />}
-        />
-      </View>
+
+        <View style={styles.categoryGrid}>
+          {visibleCategories.map((item) => (
+            <CategoryCard key={item.key} item={item} />
+          ))}
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -172,60 +562,216 @@ const styles = StyleSheet.create({
   },
   header: {
     width: '100%',
-    paddingHorizontal: 16,
+    paddingHorizontal: SPACING.md,
     paddingTop: 8,
-    paddingBottom: 12,
+    paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: THEME.border,
-    backgroundColor: THEME.surface,
     ...SHADOWS.sm,
   },
-  title: {
-    fontSize: 25,
-    color: COLORS.text ?? '#131B2E',
-    fontFamily: FONTS.displayBold,
-  },
-  subtitle: {
-    fontSize: 13,
-    color: COLORS.textMuted,
-    marginTop: 2,
-    fontFamily: FONTS.regular,
-  },
-  list: {
-    padding: 16,
-    paddingBottom: 108,
-  },
-  row: {
+  headerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 10,
   },
-  tilePressable: {
-    width: TILE_SIZE,
+  title: {
+    fontSize: 24,
+    fontFamily: FONTS.displayBold,
   },
-  tile: {
-    width: TILE_SIZE,
-    backgroundColor: COLORS.surface,
-    borderRadius: 20,
-    paddingVertical: 15,
+  subtitle: {
+    fontSize: 12,
+    fontFamily: FONTS.regular,
+    marginTop: 1,
+  },
+  aiPill: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+  },
+  aiPillText: {
+    fontSize: 11,
+    fontFamily: FONTS.semiBold,
+    color: '#7C3AED',
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderWidth: 1,
-    borderColor: THEME.border,
+    marginBottom: 10,
+  },
+  searchPlaceholder: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: FONTS.regular,
+  },
+  searchBadge: {
+    backgroundColor: 'rgba(0,0,0,0.05)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: RADIUS.sm,
+  },
+  searchBadgeText: {
+    fontSize: 9,
+    fontFamily: FONTS.semiBold,
+    color: '#64748B',
+    letterSpacing: 0.4,
+  },
+  filterScroll: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  filterChipText: {
+    fontSize: 11,
+    fontFamily: FONTS.medium,
+  },
+  listContent: {
+    padding: SPACING.md,
+    paddingBottom: 100,
+    gap: 14,
+  },
+  roleSection: {
+    marginBottom: 6,
+  },
+  roleSectionTitle: {
+    fontSize: 12,
+    fontFamily: FONTS.semiBold,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 8,
+  },
+  roleRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  roleCard: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.md,
+  },
+  roleCardText: {
+    fontSize: 12,
+    fontFamily: FONTS.semiBold,
+    color: '#1E293B',
+  },
+  talentBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    gap: 12,
     ...SHADOWS.sm,
   },
-  tileIconWrap: {
-    width: 56,
-    height: 56,
+  talentIconWrap: {
+    width: 44,
+    height: 44,
     borderRadius: RADIUS.md,
+    backgroundColor: '#EDE9FE',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tileLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.text ?? '#1E293B',
-    textAlign: 'center',
+  talentTitle: {
+    fontSize: 15,
     fontFamily: FONTS.semiBold,
-    paddingHorizontal: 4,
+  },
+  talentPill: {
+    backgroundColor: '#EDE9FE',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: RADIUS.sm,
+  },
+  talentPillText: {
+    fontSize: 9,
+    fontFamily: FONTS.displayBold,
+    color: '#7C3AED',
+  },
+  talentDesc: {
+    fontSize: 11,
+    fontFamily: FONTS.regular,
+    marginTop: 2,
+    lineHeight: 15,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontFamily: FONTS.displayBold,
+  },
+  categoryGrid: {
+    gap: 12,
+  },
+  categoryCardWrapper: {
+    width: '100%',
+  },
+  categoryCard: {
+    borderRadius: RADIUS.lg,
+    padding: 14,
+    borderWidth: 1,
+    ...SHADOWS.sm,
+  },
+  cardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  categoryIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  cardHeaderInfo: {
+    flex: 1,
+  },
+  titleWithArrow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+  },
+  categoryTitle: {
+    fontSize: 16,
+    fontFamily: FONTS.semiBold,
+  },
+  categoryDesc: {
+    fontSize: 12,
+    fontFamily: FONTS.regular,
+    lineHeight: 16,
+  },
+  subModulesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(0,0,0,0.04)',
+  },
+  subModulePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  subModuleText: {
+    fontSize: 11,
+    fontFamily: FONTS.medium,
   },
 });
