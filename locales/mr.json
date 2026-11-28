@@ -1,0 +1,97 @@
+{
+  "common": {
+    "loading": "लोड होत आहे...",
+    "retry": "पुन्हा प्रयत्न करा",
+    "cancel": "रद्द करा",
+    "confirm": "पुष्टी करा",
+    "save": "जतन करा",
+    "delete": "हटवा",
+    "edit": "संपादित करा",
+    "search": "शोधा",
+    "noResults": "कोणते परिणाम आढळले नाहीत",
+    "error": "काहीतरी चुकले",
+    "success": "यश",
+    "offline": "तुम्ही ऑफलाइन आहात",
+    "back": "मागे",
+    "next": "पुढे",
+    "done": "पूर्ण",
+    "close": "बंद करा",
+    "yes": "हो",
+    "no": "नाही",
+    "ok": "ठीक आहे",
+    "all": "सर्व",
+    "viewAll": "सर्व पहा",
+    "new": "नवीन"
+  },
+  "auth": {
+    "login": "लॉग इन",
+    "register": "नोंदणी",
+    "logout": "लॉग आउट",
+    "forgotPassword": "पासवर्ड विसरलात?",
+    "email": "ईमेल",
+    "password": "पासवर्ड",
+    "confirmPassword": "पासवर्ड पुष्टी करा",
+    "fullName": "पूर्ण नाव",
+    "phone": "फोन नंबर"
+  },
+  "feed": {
+    "title": "समुदाय फीड",
+    "createPost": "पोस्ट तयार करा",
+    "whatsOnMind": "तुमच्या मनात काय आहे?",
+    "like": "आवडले",
+    "comment": "टिप्पणी",
+    "share": "शेअर करा"
+  },
+  "services": {
+    "title": "घरगुती मदत आणि गृह सेवा",
+    "subtitle": "कर्मचारी निर्देशिका, उपस्थिती आणि सेवा सूची",
+    "myStaff": "माझे कर्मचारी",
+    "attendance": "उपस्थिती",
+    "salary": "पगार",
+    "jobBoard": "नोकरी बोर्ड",
+    "bookings": "बुकिंग",
+    "bookVisit": "भेट बुक करा",
+    "verified": "सत्यापित",
+    "providers": "सेवा पुरवठादार"
+  },
+  "safety": {
+    "title": "सुरक्षा कमांड सेंटर",
+    "sos": "एसओएस",
+    "anpr": "एएनपीआर",
+    "patrol": "गस्त",
+    "incidents": "घटना",
+    "triggerSos": "एसओएस ट्रिगर करा",
+    "sosConfirm": "तुम्हाला खरोखर एसओएस अलर्ट ट्रिगर करायचा आहे का?"
+  },
+  "visitors": {
+    "title": "अभ्यागत",
+    "invite": "अभ्यागताला आमंत्रण द्या",
+    "expected": "अपेक्षित",
+    "checkedIn": "चेक-इन",
+    "checkedOut": "चेक-आउट"
+  },
+  "parking": {
+    "title": "पार्किंग",
+    "mySpot": "माझी जागा",
+    "available": "उपलब्ध",
+    "occupied": "व्यापलेले"
+  },
+  "finance": {
+    "title": "वित्त",
+    "dues": "थकबाकी",
+    "payments": "देयके",
+    "invoices": "चलने"
+  },
+  "notifications": {
+    "title": "सूचना",
+    "markAllRead": "सर्व वाचलेले म्हणून चिन्हांकित करा",
+    "noNotifications": "अद्याप सूचना नाहीत"
+  },
+  "profile": {
+    "title": "माझी प्रोफाइल",
+    "editProfile": "प्रोफाइल संपादित करा",
+    "settings": "सेटिंग्ज",
+    "myListings": "माझ्या याद्या",
+    "myBookings": "माझ्या बुकिंग"
+  }
+}

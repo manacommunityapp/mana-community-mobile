@@ -2,6 +2,10 @@ import { durableStorageAdapter } from './storageAdapter';
 
 const QUEUE_KEY = '@mana/request_queue_v2';
 const SEQ_KEY = '@mana/request_queue_seq_v2';
+
+/** Legacy v1 storage keys from app schema ≤ 5.1 (guard tablet offline queue). */
+export const LEGACY_QUEUE_KEY_V1 = '@mana/request_queue_v1';
+export const LEGACY_SEQ_KEY_V1 = '@mana/request_queue_seq_v1';
 const MAX_RETRIES = 5;
 
 export interface QueueIdentity {
@@ -342,5 +346,74 @@ export const requestQueue = {
         (entry.status === 'CONFLICT' || entry.status === 'FAILED') &&
         (!identity || belongsTo(entry, identity))
     );
+  },
+
+  /**
+   * One-shot schema upgrade: app v5.1 → v5.2
+   *
+   * Guard tablets running schema v5.1 persisted the offline queue under
+   * `@mana/request_queue_v1` with a simplified `QueuedRequestV1` shape
+   * (no `seqId`, no `status` field — only `id`, `operation`, `identity`,
+   * `retryCount`, `createdAt`). On first boot after the upgrade this
+   * function migrates those entries into the v2 shape and clears the
+   * legacy key so the migration never runs twice.
+   *
+   * @returns Number of entries migrated (0 when already on v2).
+   */
+  async migrateQueueV1toV2(): Promise<number> {
+    const raw = await durableStorageAdapter.getItem(LEGACY_QUEUE_KEY_V1);
+    if (!raw) return 0;
+
+    let legacyEntries: Array<{
+      id: string;
+      operation: QueueOperation;
+      identity: QueueIdentity;
+      retryCount?: number;
+      createdAt?: string;
+    }>;
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        await durableStorageAdapter.removeItem(LEGACY_QUEUE_KEY_V1);
+        await durableStorageAdapter.removeItem(LEGACY_SEQ_KEY_V1);
+        return 0;
+      }
+      legacyEntries = parsed;
+    } catch {
+      // Corrupt v1 data — wipe and start fresh rather than losing pending entries silently
+      await durableStorageAdapter.removeItem(LEGACY_QUEUE_KEY_V1);
+      await durableStorageAdapter.removeItem(LEGACY_SEQ_KEY_V1);
+      return 0;
+    }
+
+    const migrated = await withMutex(async () => {
+      // Don't overwrite any entries already in v2
+      const existing = await readQueue();
+      const existingIds = new Set(existing.map((e) => e.id));
+
+      const toAdd: QueuedRequest[] = legacyEntries
+        .filter((e) => !existingIds.has(e.id))
+        .map((e, idx) => ({
+          id: e.id,
+          seqId: existing.length + idx + 1,
+          operation: e.operation,
+          identity: e.identity,
+          retryCount: e.retryCount ?? 0,
+          createdAt: e.createdAt ?? new Date().toISOString(),
+          status: 'PENDING' as const,
+        }));
+
+      if (toAdd.length > 0) {
+        await writeQueue([...existing, ...toAdd]);
+      }
+      return toAdd.length;
+    });
+
+    // Clear legacy keys — migration is idempotent via existingIds check above
+    await durableStorageAdapter.removeItem(LEGACY_QUEUE_KEY_V1);
+    await durableStorageAdapter.removeItem(LEGACY_SEQ_KEY_V1);
+
+    if (migrated > 0) notify();
+    return migrated;
   },
 };

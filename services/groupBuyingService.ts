@@ -106,7 +106,9 @@ export function rankVendorOffers(
   return scoredOffers.sort((a, b) => (b.scoring?.compositeScore ?? 0) - (a.scoring?.compositeScore ?? 0));
 }
 
-function mapBackendDealToGroupDeal(deal: any): GroupDeal {
+function mapBackendDealToGroupDeal(raw: any): GroupDeal {
+  const deal = Array.isArray(raw) ? raw[0] : (raw?.data ?? raw);
+  if (!deal) return {} as GroupDeal;
   const tiers = (deal.priceTiers || []).map((t: any) => ({
     id: t.id ? String(t.id) : undefined,
     minQuantity: t.minQty || t.minQuantity || 1,

@@ -124,6 +124,30 @@ export function captureError(error: unknown, context?: Record<string, unknown>) 
   }
 }
 
+export interface TelemetryCrashMeta {
+  anonymizedSocietyId?: string;
+  appVersion?: string;
+  networkType?: '2G' | '3G' | '4G' | '5G' | 'WIFI' | 'UNKNOWN';
+  traceId?: string;
+  failureCategory?: 'CRASH' | 'SLOW_API' | 'PUSH_FAILURE';
+  extra?: Record<string, unknown>;
+}
+
+/** Captures an exception, slow-API event, or push failure with scrubbed telemetry tags. */
+export function captureErrorWithTelemetry(error: unknown, meta: TelemetryCrashMeta) {
+  Sentry.withScope((scope) => {
+    if (meta.anonymizedSocietyId) scope.setTag('society_id', meta.anonymizedSocietyId);
+    if (meta.appVersion) scope.setTag('app_version', meta.appVersion);
+    if (meta.networkType) scope.setTag('network_type', meta.networkType);
+    if (meta.traceId) scope.setTag('trace_id', meta.traceId);
+    if (meta.failureCategory) scope.setTag('failure_category', meta.failureCategory);
+    if (meta.extra) scope.setExtras(scrub(meta.extra) as Record<string, unknown>);
+    Sentry.captureException(error);
+  });
+}
+
+export { beforeSend as scrubSentryEvent };
+
 export function addBreadcrumb(message: string, category: string, data?: Record<string, unknown>) {
   Sentry.addBreadcrumb({
     message,
