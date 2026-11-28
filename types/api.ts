@@ -1800,6 +1800,19 @@ export interface SportsRaceResultResponse {
   notes?: string;
 }
 
+export interface RaceResultRequest {
+  matchId: number;
+  playerId: number;
+  teamId?: number;
+  heatNumber?: number;
+  laneNumber?: number;
+  finishTimeMillis?: number;
+  formattedTime?: string;
+  raceStatus: 'FINISHED' | 'DNF' | 'DNS' | 'DQ';
+  splitTimes?: string[];
+  notes?: string;
+}
+
 // ── Tournament Content ──────────────────────────────────────────
 export interface SportsTournamentAnnouncement {
   id: number;
