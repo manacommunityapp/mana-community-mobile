@@ -36,19 +36,20 @@ import {
   buildTelemetryHeaders,
   setTelemetryNetworkType,
   setTenantCommunityId,
+  setTenantContext,
 } from '@/services/apiClient';
 import { captureErrorWithTelemetry, scrubSentryEvent } from '@/utils/sentry';
 import { CONFIG } from '@/constants/config';
 
 beforeEach(() => {
   jest.clearAllMocks();
-  setTenantCommunityId(null);
+  setTenantContext(null);
   setTelemetryNetworkType('UNKNOWN');
 });
 
 describe('Distributed tracing & release telemetry headers', () => {
-  it('attaches trace_id, traceparent, app_version, network_type, and anonymized society_id', () => {
-    setTenantCommunityId(412);
+  it('attaches trace_id, traceparent, app_version, network_type, anonymized society_id, towerId, flatId, and userId', () => {
+    setTenantContext({ communityId: 412, towerId: 12, flatId: 804, userId: 42 });
     setTelemetryNetworkType('2G');
 
     const headers = buildTelemetryHeaders('tr-gate-001');
@@ -59,8 +60,18 @@ describe('Distributed tracing & release telemetry headers', () => {
     expect(headers['X-App-Version']).toBe(CONFIG.VERSION);
     expect(headers['X-Network-Type']).toBe('2G');
     expect(headers['X-Community-ID']).toBe('412');
+    expect(headers['X-Tower-Id']).toBe('12');
+    expect(headers['X-Flat-Id']).toBe('804');
+    expect(headers['X-User-Id']).toBe('42');
     expect(headers['X-Anonymized-Society-ID']).toMatch(/^soc_[0-9a-f]{8}$/);
     expect(headers['X-Anonymized-Society-ID']).not.toContain('412');
+
+    setTenantContext(null);
+    const clearedHeaders = buildTelemetryHeaders('tr-gate-002');
+    expect(clearedHeaders['X-Community-ID']).toBeUndefined();
+    expect(clearedHeaders['X-Tower-Id']).toBeUndefined();
+    expect(clearedHeaders['X-Flat-Id']).toBeUndefined();
+    expect(clearedHeaders['X-User-Id']).toBeUndefined();
   });
 
   it('anonymizeSocietyId is deterministic and hides raw integer ID', () => {

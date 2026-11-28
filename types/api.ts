@@ -15,6 +15,11 @@ export interface LoginResponse {
   roles?: string[];
   permissions?: string[];
   communityId: number;
+  towerId?: number;
+  flatId?: number;
+  tower?: string;
+  block?: string;
+  flatNo?: string;
   dateOfBirth?: string;
   enabledModules?: string[];
   occupancyStatus?: string;
@@ -78,6 +83,8 @@ export interface UserProfileResponse {
   lastName?: string;
   communityId?: number;
   communityName?: string;
+  towerId?: number;
+  flatId?: number;
   community?: string | { id: number; name: string };
   enabledModules?: string[];
   permissions?: string[];
@@ -800,14 +807,18 @@ export interface BallEventRequest {
 
 export interface GenericScoreRequest {
   matchId:        number;
-  teamId:         number;
+  teamId?:        number;
   eventType:      string;
   periodNumber?:  number;
   pointsAwarded?: number;
+  points?:        number;
   playerId?:      number;
+  playerName?:    string;
   matchMinute?:   number;
+  minute?:        number;
   description?:   string;
   secondaryPlayerId?: number;
+  teamSide?:      'A' | 'B';
 }
 
 // ── Sports Community Challenges ────────────────────────────────

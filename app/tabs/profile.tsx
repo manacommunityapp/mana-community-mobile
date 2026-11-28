@@ -2,7 +2,7 @@ import React, { useState, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   ScrollView, Alert, ActivityIndicator, RefreshControl,
-  Modal, Share,
+  Modal, Share, Pressable,
 } from 'react-native';
 import { CachedImage as Image } from '@/components/common/CachedImage';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,6 +26,7 @@ import { smartHelpdeskService } from '@/services/smartHelpdeskService';
 import { notificationService } from '@/services/notificationService';
 import { ProfileImageModal } from '@/components/common/ProfileImageModal';
 import { JoinCommunityModal } from '@/components/community/JoinCommunityModal';
+import { CommunitySwitcherModal } from '@/components/community/CommunitySwitcherModal';
 import { resolveImageUrl, resolveUserAvatar } from '@/utils/imageUrlUtils';
 import {
   VIEW_FEED,
@@ -208,6 +209,7 @@ export default function ProfileScreen() {
   const [passModalVisible, setPassModalVisible] = useState(false);
   const [showPhotoModal, setShowPhotoModal] = useState(false);
   const [joinModalVisible, setJoinModalVisible] = useState(false);
+  const [communitySwitcherVisible, setCommunitySwitcherVisible] = useState(false);
 
   const { hasPerm, isAdmin, isSuperAdmin, hasMultiplePortals, availablePortals, switchToRole } = {
     ...usePermissions(),
@@ -465,9 +467,18 @@ export default function ProfileScreen() {
       <View style={[styles.topBar, { backgroundColor: palette.dockBg, borderColor: palette.dockBorder }]}>
         <View style={styles.topBarLeft}>
           <Text style={[styles.topBarTitle, { color: palette.text }]}>My Profile</Text>
-          <Text style={[styles.topBarSubtitle, { color: palette.textSecondary }]} numberOfLines={1}>
-            {communityName}
-          </Text>
+          <Pressable
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+            onPress={() => setCommunitySwitcherVisible(true)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Switch active community or flat"
+          >
+            <Text style={[styles.topBarSubtitle, { color: palette.textSecondary }]} numberOfLines={1}>
+              {communityName}
+            </Text>
+            <Ionicons name="swap-horizontal" size={13} color={palette.link} />
+          </Pressable>
         </View>
 
         <View style={styles.topBarActions}>
@@ -960,6 +971,7 @@ export default function ProfileScreen() {
             { key: 'privacy', icon: 'shield-checkmark-outline', label: 'Privacy & GDPR Settings', sublabel: 'Directory visibility, data export & erasure', onPress: () => router.push('/settings/privacy'), iconColor: '#059669', iconBg: '#D1FAE5' },
             { key: 'security', icon: 'finger-print-outline', label: 'App Lock & Biometrics', sublabel: 'Fingerprint, Face ID, PIN & pattern protection', onPress: () => router.push('/settings/security' as any), iconColor: '#4F46E5', iconBg: '#EEF2FF' },
             { key: 'password', icon: 'lock-closed-outline', label: 'Change Password', sublabel: 'Update your login credentials', onPress: () => router.push('/settings/password'), iconColor: '#4B5563', iconBg: '#F3F4F6' },
+            { key: 'switch-community', icon: 'swap-horizontal-outline', label: 'Switch Community / Flat', sublabel: 'Switch active property or link another society', onPress: () => setCommunitySwitcherVisible(true), iconColor: '#2563EB', iconBg: '#EFF6FF' },
             { key: 'community-info', icon: 'people-outline', label: 'My Community Info', sublabel: 'Society bylaws, contacts & office hours', onPress: () => router.push('/community'), iconColor: '#4B5563', iconBg: '#F3F4F6' },
             { key: 'activity', icon: 'time-outline', label: 'My Activity Log', sublabel: 'Recent logins, bookings & transactions', onPress: () => router.push('/activity'), iconColor: '#4B5563', iconBg: '#F3F4F6' },
             { key: 'appearance', icon: isDark ? 'sunny-outline' : 'moon-outline', label: 'App Theme Mode', sublabel: isDark ? 'Midnight Dark Theme active (tap for Light)' : 'Lavender Light & Cobalt Theme active (tap for Dark)', onPress: toggleTheme, iconColor: palette.link, iconBg: palette.primaryLight, badge: isDark ? 'DARK' : 'LIGHT', badgeBg: palette.primaryLight, badgeColor: palette.link },
@@ -1119,6 +1131,13 @@ export default function ProfileScreen() {
           refetchProfile();
           onRefresh();
         }}
+      />
+
+      {/* Community Switcher Modal */}
+      <CommunitySwitcherModal
+        visible={communitySwitcherVisible}
+        onClose={() => setCommunitySwitcherVisible(false)}
+        onOpenJoinCommunity={() => setJoinModalVisible(true)}
       />
     </SafeAreaView>
   );

@@ -1,16 +1,19 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Header } from '@/components/common/Header';
+import { CommunitySwitcherModal } from '@/components/community/CommunitySwitcherModal';
+import { JoinCommunityModal } from '@/components/community/JoinCommunityModal';
 import { COLORS, SHADOWS, RADIUS, SPACING, FONTS } from '@/constants/config';
 
 interface SettingItemProps {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   sub: string;
-  route: string;
+  route?: string;
+  onPress?: () => void;
   iconColor: string;
   iconBg: string;
 }
@@ -20,6 +23,7 @@ const SettingItem: React.FC<SettingItemProps> = ({
   title,
   sub,
   route,
+  onPress,
   iconColor,
   iconBg,
 }) => {
@@ -27,7 +31,13 @@ const SettingItem: React.FC<SettingItemProps> = ({
   return (
     <TouchableOpacity
       style={styles.itemRow}
-      onPress={() => router.push(route as any)}
+      onPress={() => {
+        if (onPress) {
+          onPress();
+        } else if (route) {
+          router.push(route as any);
+        }
+      }}
       activeOpacity={0.7}
     >
       <View style={[styles.iconBox, { backgroundColor: iconBg }]}>
@@ -44,12 +54,35 @@ const SettingItem: React.FC<SettingItemProps> = ({
 
 export default function SettingsHubScreen() {
   const router = useRouter();
+  const [switcherVisible, setSwitcherVisible] = useState(false);
+  const [joinVisible, setJoinVisible] = useState(false);
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <Header title="Settings" showBack onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={styles.container}>
+        <Text style={styles.sectionHeader}>COMMUNITY & PROPERTIES</Text>
+        <View style={styles.card}>
+          <SettingItem
+            icon="swap-horizontal-outline"
+            title="Switch Community / Flat"
+            sub="Switch active society or manage linked apartments"
+            onPress={() => setSwitcherVisible(true)}
+            iconColor="#2563EB"
+            iconBg="#EFF6FF"
+          />
+          <View style={styles.divider} />
+          <SettingItem
+            icon="business-outline"
+            title="My Community Details"
+            sub="View association info, rules and gate contacts"
+            route="/community"
+            iconColor="#0D9488"
+            iconBg="#CCFBF1"
+          />
+        </View>
+
         <Text style={styles.sectionHeader}>SECURITY & ACCESS</Text>
         <View style={styles.card}>
           <SettingItem
@@ -113,6 +146,19 @@ export default function SettingsHubScreen() {
           </View>
         </View>
       </ScrollView>
+
+      {/* Community Switcher Modal */}
+      <CommunitySwitcherModal
+        visible={switcherVisible}
+        onClose={() => setSwitcherVisible(false)}
+        onOpenJoinCommunity={() => setJoinVisible(true)}
+      />
+
+      {/* Join Community Modal */}
+      <JoinCommunityModal
+        visible={joinVisible}
+        onClose={() => setJoinVisible(false)}
+      />
     </SafeAreaView>
   );
 }

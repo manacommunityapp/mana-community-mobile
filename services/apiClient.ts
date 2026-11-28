@@ -39,10 +39,59 @@ export function getLastCorrelationId(): string | undefined {
   return _lastCorrelationId;
 }
 
-// Module-level communityId & network type for distributed tracing telemetry
+// Module-level tenant/unit/user IDs & network type for propagation & tracing telemetry
 let _communityId: number | null = null;
+let _towerId: number | null = null;
+let _flatId: number | null = null;
+let _userId: number | string | null = null;
+
 export function setTenantCommunityId(id: number | null): void {
   _communityId = id;
+}
+
+export function setTenantTowerId(id: number | null): void {
+  _towerId = id;
+}
+
+export function setTenantFlatId(id: number | null): void {
+  _flatId = id;
+}
+
+export function setTenantUserId(id: number | string | null): void {
+  _userId = id;
+}
+
+export function setTenantContext(ctx: {
+  communityId?: number | null;
+  towerId?: number | null;
+  flatId?: number | null;
+  userId?: number | string | null;
+} | null): void {
+  if (!ctx) {
+    _communityId = null;
+    _towerId = null;
+    _flatId = null;
+    _userId = null;
+    return;
+  }
+  if (ctx.communityId !== undefined) _communityId = ctx.communityId ?? null;
+  if (ctx.towerId !== undefined) _towerId = ctx.towerId ?? null;
+  if (ctx.flatId !== undefined) _flatId = ctx.flatId ?? null;
+  if (ctx.userId !== undefined) _userId = ctx.userId ?? null;
+}
+
+export function getTenantContextState(): {
+  communityId: number | null;
+  towerId: number | null;
+  flatId: number | null;
+  userId: number | string | null;
+} {
+  return {
+    communityId: _communityId,
+    towerId: _towerId,
+    flatId: _flatId,
+    userId: _userId,
+  };
 }
 
 let _networkType: string = 'UNKNOWN';
@@ -80,6 +129,15 @@ export function buildTelemetryHeaders(traceId?: string): Record<string, string> 
   if (_communityId != null) {
     headers['X-Community-ID'] = String(_communityId);
     headers['X-Anonymized-Society-ID'] = anonymizeSocietyId(_communityId);
+  }
+  if (_towerId != null) {
+    headers['X-Tower-Id'] = String(_towerId);
+  }
+  if (_flatId != null) {
+    headers['X-Flat-Id'] = String(_flatId);
+  }
+  if (_userId != null && _userId !== '') {
+    headers['X-User-Id'] = String(_userId);
   }
   return headers;
 }

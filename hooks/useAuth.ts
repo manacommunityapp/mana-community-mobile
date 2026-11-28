@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { authService } from '@/services/authService';
-import { tokenStore, setTenantCommunityId } from '@/services/apiClient';
+import { tokenStore, setTenantCommunityId, setTenantContext } from '@/services/apiClient';
+import { switchActiveCommunityContext, type SwitchCommunityResponse } from '@/services/communityContextService';
 import type { UserProfileResponse, LoginRequest, RegisterRequest } from '@/types/api';
 import { ROLE_PERMISSIONS, ROLE_ALIASES, type UserRole } from '@/constants/permissions';
 import { normalizeRoles } from '@/constants/roleAliases';
@@ -96,6 +97,7 @@ interface AuthState {
   loadUser: () => Promise<void>;
   updateUser: (user: UserProfileResponse) => void;
   switchPersona: (persona: UserPersona) => void;
+  switchCommunity: (communityId: number) => Promise<SwitchCommunityResponse>;
 }
 
 export function computeEffectivePermissions(roles: string[], directPermissions?: string[]): string[] {
@@ -159,9 +161,14 @@ async function enrichUserProfile(
     : (fallbackModules || []);
   let commName = user.communityName ?? (typeof user.community === 'object' ? (user.community as any)?.name : null);
 
-  if (cid) {
-    setTenantCommunityId(cid);
-    if (!commName || enabledMods.length === 0) {
+  if (cid || user.id || user.towerId || user.flatId) {
+    setTenantContext({
+      communityId: cid,
+      towerId: user.towerId ?? null,
+      flatId: user.flatId ?? null,
+      userId: user.id ?? null,
+    });
+    if (cid != null && (!commName || enabledMods.length === 0)) {
       try {
         const comm = await authService.getCommunityDetails(cid);
         if (comm?.name) commName = comm.name;
@@ -250,7 +257,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   loadUser: async () => {
     const clearAndSignOut = async () => {
       await tokenStore.clearAll();
-      setTenantCommunityId(null);
+      setTenantContext(null);
       set({
         user: null, isAuthenticated: false, isLoading: false, isOffline: false,
         roles: [], permissions: [], enabledModules: [],
@@ -267,7 +274,12 @@ export const useAuth = create<AuthState>((set, get) => ({
       const isVendor = roleSet.has('VENDOR');
       const isAnyAdmin = isSuperAdmin || roles.some(r => r.includes('ADMIN'));
       const permissions = computeEffectivePermissions(roles, user.permissions);
-      setTenantCommunityId(user.communityId ?? null);
+      setTenantContext({
+        communityId: user.communityId ?? null,
+        towerId: user.towerId ?? null,
+        flatId: user.flatId ?? null,
+        userId: user.id ?? null,
+      });
       set({
         user,
         isAuthenticated: true,
@@ -331,9 +343,12 @@ export const useAuth = create<AuthState>((set, get) => ({
 
   login: async (data) => {
     const res = await authService.login(data);
-    if (res?.communityId != null) {
-      setTenantCommunityId(res.communityId);
-    }
+    setTenantContext({
+      communityId: res?.communityId ?? null,
+      towerId: res?.towerId ?? null,
+      flatId: res?.flatId ?? null,
+      userId: res?.userId ?? null,
+    });
     const resolvedName = res.fullName || res.userId || 'Neighbor';
     const roles = (res as any)?.roles && (res as any).roles.length > 0
       ? (res as any).roles
@@ -353,6 +368,11 @@ export const useAuth = create<AuthState>((set, get) => ({
       role: res.role || 'RESIDENT',
       roles,
       communityId: res.communityId,
+      towerId: res.towerId,
+      flatId: res.flatId,
+      tower: res.tower,
+      block: res.block,
+      flatNo: res.flatNo,
       status: 'ACTIVE',
       createdAt: new Date().toISOString(),
       enabledModules: res.enabledModules || [],
@@ -386,7 +406,12 @@ export const useAuth = create<AuthState>((set, get) => ({
           fullRoles,
           (enrichedUser.permissions && enrichedUser.permissions.length > 0) ? enrichedUser.permissions : res.permissions
         );
-        setTenantCommunityId(enrichedUser.communityId ?? null);
+        setTenantContext({
+          communityId: enrichedUser.communityId ?? null,
+          towerId: enrichedUser.towerId ?? res.towerId ?? null,
+          flatId: enrichedUser.flatId ?? res.flatId ?? null,
+          userId: enrichedUser.id ?? res.userId ?? null,
+        });
         set({
           user: enrichedUser,
           roles: fullRoles,
@@ -402,16 +427,24 @@ export const useAuth = create<AuthState>((set, get) => ({
       })
       .catch(async () => {
         const enriched = await enrichUserProfile(initialUser, res.communityId, res.enabledModules);
-        setTenantCommunityId(enriched.communityId ?? null);
+        setTenantContext({
+          communityId: enriched.communityId ?? null,
+          towerId: enriched.towerId ?? null,
+          flatId: enriched.flatId ?? null,
+          userId: enriched.id ?? null,
+        });
         set({ user: enriched });
       });
   },
 
   register: async (data) => {
     const res = await authService.register(data);
-    if (res?.communityId != null) {
-      setTenantCommunityId(res.communityId);
-    }
+    setTenantContext({
+      communityId: res?.communityId ?? null,
+      towerId: res?.towerId ?? null,
+      flatId: res?.flatId ?? null,
+      userId: res?.userId ?? null,
+    });
     const resolvedName = res.fullName || res.userId || 'Neighbor';
     const roles = (res as any)?.roles && (res as any).roles.length > 0
       ? (res as any).roles
@@ -431,6 +464,11 @@ export const useAuth = create<AuthState>((set, get) => ({
       role: res.role || 'RESIDENT',
       roles,
       communityId: res.communityId,
+      towerId: res.towerId,
+      flatId: res.flatId,
+      tower: res.tower,
+      block: res.block,
+      flatNo: res.flatNo,
       status: 'ACTIVE',
       createdAt: new Date().toISOString(),
       enabledModules: res.enabledModules || [],
@@ -464,7 +502,12 @@ export const useAuth = create<AuthState>((set, get) => ({
           fullRoles,
           (enrichedUser.permissions && enrichedUser.permissions.length > 0) ? enrichedUser.permissions : res.permissions
         );
-        setTenantCommunityId(enrichedUser.communityId ?? null);
+        setTenantContext({
+          communityId: enrichedUser.communityId ?? null,
+          towerId: enrichedUser.towerId ?? res.towerId ?? null,
+          flatId: enrichedUser.flatId ?? res.flatId ?? null,
+          userId: enrichedUser.id ?? res.userId ?? null,
+        });
         set({
           user: enrichedUser,
           roles: fullRoles,
@@ -480,14 +523,19 @@ export const useAuth = create<AuthState>((set, get) => ({
       })
       .catch(async () => {
         const enriched = await enrichUserProfile(initialUser, res.communityId, res.enabledModules);
-        setTenantCommunityId(enriched.communityId ?? null);
+        setTenantContext({
+          communityId: enriched.communityId ?? null,
+          towerId: enriched.towerId ?? null,
+          flatId: enriched.flatId ?? null,
+          userId: enriched.id ?? null,
+        });
         set({ user: enriched });
       });
   },
 
   logout: async () => {
     await authService.logout(); // also calls tokenStore.clearAll() which clears the cached profile
-    setTenantCommunityId(null);
+    setTenantContext(null);
     set({
       user: null,
       isAuthenticated: false,
@@ -513,9 +561,12 @@ export const useAuth = create<AuthState>((set, get) => ({
     const isAnyAdmin = isSuperAdmin || roles.some((r: string) => r.includes('ADMIN'));
     const permissions = computeEffectivePermissions(roles, user.permissions);
 
-    if (user.communityId != null) {
-      setTenantCommunityId(user.communityId);
-    }
+    setTenantContext({
+      communityId: user.communityId ?? null,
+      towerId: user.towerId ?? null,
+      flatId: user.flatId ?? null,
+      userId: user.id ?? null,
+    });
 
     set({
       user,
@@ -528,6 +579,12 @@ export const useAuth = create<AuthState>((set, get) => ({
       isVendor,
       isAnyAdmin,
     });
+  },
+
+  switchCommunity: async (communityId: number) => {
+    const res = await switchActiveCommunityContext(communityId);
+    await get().loadUser();
+    return res;
   },
 }));
 

@@ -36,6 +36,7 @@ import { CreatePostModal } from '@/components/feed/CreatePostModal';
 import { EmergencySosModal } from '@/components/feed/EmergencySosModal';
 import { LiveMatchesStrip } from '@/components/feed/LiveMatchesStrip';
 import { JoinCommunityModal } from '@/components/community/JoinCommunityModal';
+import { CommunitySwitcherModal } from '@/components/community/CommunitySwitcherModal';
 import { TodayAtAGlanceModal } from '@/components/common/TodayAtAGlanceModal';
 import { resolveImageUrl, resolveUserAvatar } from '@/utils/imageUrlUtils';
 import type { PostDto, EventDto } from '@/types/api';
@@ -1531,6 +1532,7 @@ const UnitSelectorModal = React.memo(function UnitSelectorModal({
   unitDisplay,
   communityDisplay,
   residentName,
+  onOpenCommunitySwitcher,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -1538,6 +1540,7 @@ const UnitSelectorModal = React.memo(function UnitSelectorModal({
   unitDisplay: string;
   communityDisplay: string;
   residentName: string;
+  onOpenCommunitySwitcher?: () => void;
 }) {
   const router = useRouter();
   const { palette } = useAppTheme();
@@ -1573,10 +1576,32 @@ const UnitSelectorModal = React.memo(function UnitSelectorModal({
                 <Ionicons name="business" size={12} color="#FBBF24" />
                 <Text style={styles.modalCommunityPillText}>PRIMARY COMMUNITY</Text>
               </View>
-              <View style={styles.modalVerifiedBadge}>
-                <Ionicons name={kycVerified ? 'checkmark-circle' : 'shield-checkmark'} size={13} color="#10B981" />
-                <Text style={styles.modalVerifiedText}>{kycVerified ? 'KYC Verified' : 'Resident Active'}</Text>
-              </View>
+              {onOpenCommunitySwitcher ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    onClose();
+                    onOpenCommunitySwitcher();
+                  }}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+                    paddingHorizontal: 10,
+                    paddingVertical: 3,
+                    borderRadius: 12,
+                    gap: 4,
+                  }}
+                  hitSlop={6}
+                >
+                  <Ionicons name="swap-horizontal" size={12} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Switch</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={styles.modalVerifiedBadge}>
+                  <Ionicons name={kycVerified ? 'checkmark-circle' : 'shield-checkmark'} size={13} color="#10B981" />
+                  <Text style={styles.modalVerifiedText}>{kycVerified ? 'KYC Verified' : 'Resident Active'}</Text>
+                </View>
+              )}
             </View>
 
             <Text style={styles.modalCommName}>{communityDisplay}</Text>
@@ -1662,19 +1687,15 @@ const UnitSelectorModal = React.memo(function UnitSelectorModal({
               style={[styles.modalActionItem, { backgroundColor: palette.surfaceSubtle, borderColor: palette.borderLight }]}
               onPress={() => {
                 onClose();
-                Alert.alert(
-                  'Switch Property Unit',
-                  'If you own or rent multiple units in this community, contact society admin to link additional units to your account.',
-                  [{ text: 'OK' }]
-                );
+                onOpenCommunitySwitcher?.();
               }}
             >
               <View style={[styles.modalActionIcon, { backgroundColor: palette.warningLight }]}>
                 <Ionicons name="swap-horizontal" size={20} color={palette.warning} />
               </View>
               <View style={styles.flex1}>
-                <Text style={[styles.modalActionTitle, { color: palette.text }]}>Switch / Add Another Flat</Text>
-                <Text style={[styles.modalActionSub, { color: palette.textMuted }]}>Link multiple flats or properties in this community</Text>
+                <Text style={[styles.modalActionTitle, { color: palette.text }]}>Switch Community or Flat</Text>
+                <Text style={[styles.modalActionSub, { color: palette.textMuted }]}>Switch active property or link another community</Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={palette.textMuted} />
             </TouchableOpacity>
@@ -1738,6 +1759,7 @@ export default function HomeScreen() {
   const [showPassModal, setShowPassModal] = useState(false);
   const [showSosModal, setShowSosModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
+  const [showCommunitySwitcher, setShowCommunitySwitcher] = useState(false);
   const canUseSos = hasModule('EMERGENCY') || hasModule('SAFETY');
 
   // Server data - dynamically enabled when user is loaded
@@ -2339,6 +2361,14 @@ export default function HomeScreen() {
         unitDisplay={unitDisplay}
         communityDisplay={communityDisplay}
         residentName={residentName}
+        onOpenCommunitySwitcher={() => setShowCommunitySwitcher(true)}
+      />
+
+      {/* Multi-Community Context Switcher Modal */}
+      <CommunitySwitcherModal
+        visible={showCommunitySwitcher}
+        onClose={() => setShowCommunitySwitcher(false)}
+        onOpenJoinCommunity={() => setShowJoinModal(true)}
       />
 
       {/* Resident QR Pass Modal */}

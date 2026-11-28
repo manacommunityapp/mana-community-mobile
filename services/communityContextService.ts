@@ -1,10 +1,13 @@
-import { apiClient, setTenantCommunityId, tokenStore } from './apiClient';
+import { apiClient, setTenantContext, tokenStore } from './apiClient';
 
 export interface CommunityRoleContext {
   communityId: number;
   communityName?: string;
   roles: string[];
   flatNumbers?: string[];
+  primaryFlatId?: number;
+  primaryTowerId?: number;
+  primaryTowerBlock?: string;
   isDefault?: boolean;
 }
 
@@ -19,6 +22,11 @@ export interface SwitchCommunityResponse {
   token: string;
   refreshToken?: string;
   communityId: number;
+  towerId?: number;
+  flatId?: number;
+  tower?: string;
+  block?: string;
+  flatNo?: string;
   role?: string;
   roles?: string[];
   enabledModules?: string[];
@@ -37,6 +45,11 @@ export async function switchActiveCommunityContext(communityId: number): Promise
   if (data.refreshToken) {
     await tokenStore.setRefresh(data.refreshToken);
   }
-  setTenantCommunityId(data.communityId ?? communityId);
+  setTenantContext({
+    communityId: data.communityId ?? communityId,
+    towerId: data.towerId ?? null,
+    flatId: data.flatId ?? null,
+    userId: data.userId ?? null,
+  });
   return data;
 }

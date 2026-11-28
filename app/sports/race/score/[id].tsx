@@ -44,7 +44,7 @@ export default function RaceScoringScreen() {
   // Stopwatch state
   const [stopwatchRunning, setStopwatchRunning] = useState(false);
   const [elapsedTime, setElapsedTime] = useState(0);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     if (stopwatchRunning) {
