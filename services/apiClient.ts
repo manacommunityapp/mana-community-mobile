@@ -39,10 +39,49 @@ export function getLastCorrelationId(): string | undefined {
   return _lastCorrelationId;
 }
 
-// Module-level communityId set by TenantProvider (commit C)
+// Module-level communityId & network type for distributed tracing telemetry
 let _communityId: number | null = null;
 export function setTenantCommunityId(id: number | null): void {
   _communityId = id;
+}
+
+let _networkType: string = 'UNKNOWN';
+export function setTelemetryNetworkType(networkType: string): void {
+  _networkType = networkType || 'UNKNOWN';
+}
+
+export function getTelemetryNetworkType(): string {
+  return _networkType;
+}
+
+/** Anonymizes society/community ID into a deterministic short token for external crash telemetry. */
+export function anonymizeSocietyId(societyId: number | string | null | undefined): string {
+  if (societyId == null || societyId === '') return 'anon';
+  const raw = `mana-society:${societyId}`;
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `soc_${(h >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+export function buildTelemetryHeaders(traceId?: string): Record<string, string> {
+  const corr = traceId || generateCorrelationId();
+  const headers: Record<string, string> = {
+    'X-Platform': 'mobile',
+    'X-App-Version': CONFIG.VERSION,
+    'X-Network-Type': _networkType,
+    'X-Correlation-ID': corr,
+    'X-Correlation-Id': corr,
+    'X-Trace-Id': corr,
+    'traceparent': generateTraceparent(),
+  };
+  if (_communityId != null) {
+    headers['X-Community-ID'] = String(_communityId);
+    headers['X-Anonymized-Society-ID'] = anonymizeSocietyId(_communityId);
+  }
+  return headers;
 }
 
 const ACCESS_TOKEN_KEY    = 'mana_access_token';
@@ -152,21 +191,15 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   const token = await tokenStore.getAccess();
   if (token) config.headers.Authorization = `Bearer ${token}`;
 
-  config.headers['X-Platform'] = 'mobile';
-  const correlationId = generateCorrelationId();
-  config.headers['X-Correlation-ID'] = correlationId;
-  config.headers['X-Correlation-Id'] = correlationId;
-  config.headers['traceparent'] = generateTraceparent();
+  const telemetryHeaders = buildTelemetryHeaders();
+  Object.entries(telemetryHeaders).forEach(([k, v]) => {
+    config.headers[k] = v;
+  });
 
   // Idempotency key for mutating requests
   const method = (config.method ?? '').toUpperCase();
   if (['POST', 'PUT', 'PATCH'].includes(method) && !config.headers['Idempotency-Key']) {
     config.headers['Idempotency-Key'] = generateIdempotencyKey();
-  }
-
-  // Tenant context header (populated by TenantProvider)
-  if (_communityId != null) {
-    config.headers['X-Community-ID'] = String(_communityId);
   }
 
   // Fix Double /api Prefix Bug:

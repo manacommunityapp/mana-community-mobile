@@ -10,6 +10,7 @@ import { useLiveScore } from '@/hooks/useLiveScore';
 import { useAuth } from '@/hooks/useAuth';
 import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
+import { SPORT_EMOJI, getVenueName, getVenueDisplay } from '@/constants/sports';
 import { format, formatDistanceToNow } from 'date-fns';
 import { safeFormat } from '@/utils/dateUtils';
 import { shareMatch } from '@/utils/sportsShare';
@@ -17,12 +18,6 @@ import { LiveScoringModal } from '@/components/sports/LiveScoringModal';
 import { commuteService } from '@/services/commuteService';
 import { useQuery } from '@tanstack/react-query';
 import type { MatchDto, MatchEventDto, CommuteRideDto } from '@/types/api';
-
-const SPORT_EMOJI: Record<string, string> = {
-  CRICKET:'🏏', FOOTBALL:'⚽', BADMINTON:'🏸', TABLE_TENNIS:'🏓',
-  PICKLEBALL:'🏓', TENNIS:'🎾', SWIMMING:'🏊',
-  BASKETBALL:'🏀', VOLLEYBALL:'🏐', CHESS:'♟️', CARROM:'🎯', OTHER:'🏅',
-};
 
 const EVENT_ICON: Record<string, string> = {
   GOAL:        '⚽', WICKET:    '🏏', POINT:  '🎯',
@@ -35,8 +30,8 @@ function Scoreboard({ match }: { match: MatchDto }) {
   const sport = match.sport;
   const isLive = match.status === 'LIVE';
   const isDone = match.status === 'COMPLETED';
-  const dispHome = (match as any).homeScoreDisplay;
-  const dispAway = (match as any).awayScoreDisplay;
+  const dispHome = match.homeScoreDisplay;
+  const dispAway = match.awayScoreDisplay;
 
   if (sport === 'CRICKET') {
     return (
@@ -178,11 +173,7 @@ export default function LiveMatchScreen() {
   useModuleGuard('SPORTS');
 
   // Derive venue string for ride search
-  const venueStr = match
-    ? (typeof match.venue === 'object' && match.venue !== null
-        ? [(match.venue as any).name, (match.venue as any).area].filter(Boolean).join(', ') || (match.venue as any).address || ''
-        : typeof match.venue === 'string' ? match.venue : '')
-    : '';
+  const venueStr = match ? getVenueName(match.venue) : '';
 
   // Fetch rides to this venue only when match is scheduled
   const { data: ridesPage } = useQuery({
@@ -299,9 +290,7 @@ export default function LiveMatchScreen() {
             </Text>
           )}
           {(() => {
-            const venueStr = typeof match.venue === 'object' && match.venue !== null
-              ? [(match.venue as any).name, (match.venue as any).area, (match.venue as any).city].filter(Boolean).join(', ') || (match.venue as any).address || ''
-              : typeof match.venue === 'string' ? match.venue : '';
+            const venueStr = getVenueDisplay(match.venue);
             return venueStr ? (
               <Text style={scr.venue}>📍 {venueStr}</Text>
             ) : null;
@@ -311,25 +300,36 @@ export default function LiveMatchScreen() {
             <Scoreboard match={match} />
           </Animated.View>
 
-          {/* Official Scorer trigger button */}
+          {/* Official Scorer trigger buttons */}
           {canScore && !isDone && (
-            <TouchableOpacity
-              style={scr.scorerTriggerBtn}
-              onPress={() => setShowScorer(true)}
-              activeOpacity={0.85}
-            >
-              <View style={scr.scorerTriggerBadge}>
-                <Ionicons name="flash" size={12} color="#fff" />
-              </View>
-              <Text style={scr.scorerTriggerText}>Live Umpire Scoring Sheet</Text>
-              <Ionicons name="chevron-forward" size={16} color={COLORS.primary} />
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              <TouchableOpacity
+                style={[scr.scorerTriggerBtn, { flex: 1 }]}
+                onPress={() => setShowScorer(true)}
+                activeOpacity={0.85}
+              >
+                <View style={scr.scorerTriggerBadge}>
+                  <Ionicons name="flash" size={12} color="#fff" />
+                </View>
+                <Text style={scr.scorerTriggerText}>Quick Sheet</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[scr.scorerTriggerBtn, { flex: 1, backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}
+                onPress={() => router.push(`/sports/match/score/${id}`)}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="expand" size={14} color={COLORS.primary} />
+                <Text style={[scr.scorerTriggerText, { color: COLORS.primary }]}>Fullscreen Scorer</Text>
+              </TouchableOpacity>
+            </View>
           )}
 
           {isDone && (
             <View style={scr.resultBanner}>
               <Text style={scr.resultText}>
-                {match.homeScore > match.awayScore
+                {match.winnerTeamName
+                  ? `${match.winnerTeamName} won!`
+                  : match.homeScore > match.awayScore
                   ? `${match.homeTeamName} won!`
                   : match.awayScore > match.homeScore
                   ? `${match.awayTeamName} won!`
@@ -397,6 +397,14 @@ export default function LiveMatchScreen() {
           >
             <Text style={scr.actionBtnText}>📤 Share Match</Text>
           </TouchableOpacity>
+          {canScore && (
+            <TouchableOpacity
+              style={scr.actionBtn}
+              onPress={() => router.push(`/sports/stream/manage/${match.id}` as never)}
+            >
+              <Text style={scr.actionBtnText}>📹 Stream</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Scheduled info */}

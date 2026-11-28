@@ -38,6 +38,7 @@ export interface RegisterRequest {
   flatNumber?: string;
   block?: string;
   tower?: string;
+  consentToPrivacyNotice?: boolean;
   userType?: string;
   occupancyStatus?: string;
   residentType?: string;
@@ -73,6 +74,8 @@ export interface UserProfileResponse {
   isActive?: boolean;
   verifiedAt?: string;
   createdAt: string;
+  firstName?: string;
+  lastName?: string;
   communityId?: number;
   communityName?: string;
   community?: string | { id: number; name: string };
@@ -653,7 +656,12 @@ export interface TournamentDto {
   communityId:            number;
   prizes?:                string;
   rules?:                 string;
-  venue?:                 string;
+  venue?:                 string | { name: string; area?: string; city?: string; address?: string };
+  sportsEvents?:          any[];
+  events?:                any[];
+  eventDateStart?:        string;
+  eventDateEnd?:          string;
+  registrationStatus?:    string;
   myTeamRegistered:       boolean;
   createdAt:              string;
 }
@@ -702,8 +710,9 @@ export interface MatchDto {
   scheduledAt:      string;
   startedAt?:       string;
   endedAt?:         string;
-  venue?:           string;
+  venue?:           string | { name: string; area?: string; city?: string; address?: string };
   round?:           string;
+  rawSportName?:    string;
   matchNumber?:     number;
   // Badminton / Table Tennis
   homeSetsWon?:     number;
@@ -717,6 +726,8 @@ export interface MatchDto {
   awayOvers?:       string;
   awayWickets?:     number;
   winnerTeamName?:  string;
+  homeScoreDisplay?: string;
+  awayScoreDisplay?: string;
 }
 
 export interface MatchEventDto {
@@ -829,6 +840,9 @@ export interface CreateSportsChallengeRequest {
   venue?:         string;
   scheduledTime?: string;
   notes?:         string;
+  creatorId?:     number;
+  creatorName?:   string;
+  creatorFlat?:   string;
 }
 
 // ── Sports Dashboard & Event Registrations ──────────────────────
@@ -1596,7 +1610,7 @@ export interface StreamChatRequest {
 }
 
 // ── Sports Player Auction ───────────────────────────────────────
-export type SportsAuctionStatus = 'DRAFT' | 'REGISTRATION' | 'LIVE' | 'ENDED' | 'CANCELLED';
+export type SportsAuctionStatus = 'DRAFT' | 'ACTIVE' | 'REGISTRATION' | 'LIVE' | 'COMPLETED' | 'ENDED' | 'CANCELLED';
 
 export interface SportsAuctionConfigResponse {
   id: number;
@@ -1678,16 +1692,37 @@ export interface SportsAuctionBidResponse {
 export interface SportsAuctionStatsResponse {
   totalPlayers: number;
   soldPlayers: number;
-  unsoldPlayers: number;
-  remainingPlayers: number;
-  totalAmountSpent: number;
-  totalBids: number;
+  queuedPlayers?: number;
+  remainingPlayers?: number;
+  unsoldPlayers?: number;
+  totalTeams?: number;
+  totalBudget?: number;
+  totalSpent?: number;
+  totalAmountSpent?: number;
+  totalBids?: number;
 }
 
 export interface PlayerWithBidResponse {
   player: SportsAuctionPlayerResponse;
+  playerId?: number;
+  playerName?: string;
+  category?: string;
+  playerRole?: string;
+  age?: number;
+  basePrice?: number;
+  statsJson?: string;
   currentBid?: number;
+  nextBid?: number;
+  nextIncrement?: number;
   currentTeamName?: string;
+  currentBidTeamName?: string;
+  queueOrder?: number;
+  status?: string;
+  innings?: number;
+  bestBowling?: string;
+  cricHeroesId?: string;
+  cricHeroesUrl?: string;
+  verifiedAt?: string;
   bids: SportsAuctionBidResponse[];
 }
 
@@ -1761,6 +1796,19 @@ export interface SportsRaceResultResponse {
   heatRank?: number;
   personalBestMillis?: number;
   isPersonalBest?: boolean;
+  splitTimes?: string[];
+  notes?: string;
+}
+
+export interface RaceResultRequest {
+  matchId: number;
+  playerId: number;
+  teamId?: number;
+  heatNumber?: number;
+  laneNumber?: number;
+  finishTimeMillis?: number;
+  formattedTime?: string;
+  raceStatus: 'FINISHED' | 'DNF' | 'DNS' | 'DQ';
   splitTimes?: string[];
   notes?: string;
 }

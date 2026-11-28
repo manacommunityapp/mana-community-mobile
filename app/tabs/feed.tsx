@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   View, Text, ScrollView, Pressable, TouchableOpacity,
-  StyleSheet, RefreshControl, ActivityIndicator, Alert,
+  StyleSheet, RefreshControl, ActivityIndicator, Alert, Share,
   Image, Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,6 +14,7 @@ import { THEME } from '@/constants/theme';
 import { useAppTheme } from '@/context/ThemeContext';
 import { useTenantContext } from '@/context/TenantContext';
 import { useAuth } from '@/hooks/useAuth';
+import { useRoleSwitcher } from '@/hooks/useRoleSwitcher';
 import { feedService } from '@/services/feedService';
 import { eventService } from '@/services/eventService';
 import { facilityService } from '@/services/facilityService';
@@ -34,6 +35,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CreatePostModal } from '@/components/feed/CreatePostModal';
 import { EmergencySosModal } from '@/components/feed/EmergencySosModal';
 import { LiveMatchesStrip } from '@/components/feed/LiveMatchesStrip';
+import { JoinCommunityModal } from '@/components/community/JoinCommunityModal';
+import { TodayAtAGlanceModal } from '@/components/common/TodayAtAGlanceModal';
 import { resolveImageUrl, resolveUserAvatar } from '@/utils/imageUrlUtils';
 import type { PostDto, EventDto } from '@/types/api';
 
@@ -114,6 +117,7 @@ const HOME_ACTIONS: HomeAction[] = [
   // ── Commerce & Food ───────────────────────────────────────────────────────
   { id: 'bazaar',            icon: 'basket-outline',           label: 'Bazaar',            color: '#EC4899', cat: 'Commerce & Food', badge: 'NEW', route: '/bazaar', module: 'BAZAAR' },
   { id: 'marketplace',       icon: 'storefront-outline',       label: 'Marketplace',       color: '#059669', cat: 'Commerce & Food', route: '/marketplace', module: 'MARKETPLACE' },
+  { id: 'jewellery',         icon: 'diamond-outline',          label: 'Jewellery Hub',     color: '#B45309', cat: 'Commerce & Food', badge: 'TRY-ON', route: '/jewellery', module: 'MARKETPLACE' },
   { id: 'food_os',           icon: 'restaurant-outline',       label: 'Food OS',           color: '#EA580C', cat: 'Commerce & Food', route: '/food', module: 'FOOD_OS' },
   { id: 'offers',            icon: 'pricetag-outline',         label: 'Flash Offers',      color: '#D97706', cat: 'Commerce & Food', badge: 'NEW', route: '/offers', module: 'MARKETPLACE' },
   { id: 'group_buying',      icon: 'bag-handle-outline',       label: 'Bulk Deals',        color: '#059669', cat: 'Commerce & Food', route: '/group-buying', module: 'GROUP_BUYING' },
@@ -213,7 +217,7 @@ const VISITOR_ICON: Record<string, IoniconsName> = {
 
 type GateEvent = { key: string; ts: string; icon: IoniconsName; color: string; title: string; sub: string };
 
-function GateBlocks({ unit }: { unit?: string }) {
+const GateBlocks = React.memo(function GateBlocks({ unit }: { unit?: string }) {
   const router = useRouter();
   const qc = useQueryClient();
   const { user } = useAuth();
@@ -225,22 +229,23 @@ function GateBlocks({ unit }: { unit?: string }) {
   const { data: pendingAll = [] } = useQuery({
     queryKey: ['gate', 'pending'],
     queryFn: () => visitorService.getPendingApprovals(),
-    refetchInterval: 15_000,
+    refetchInterval: 60_000,
+    staleTime: 15_000,
   });
   const { data: myVisitors = [] } = useQuery({
     queryKey: ['gate', 'mine'],
     queryFn: () => visitorService.getMyVisitors(),
-    staleTime: 30_000,
+    staleTime: 60_000,
   });
   const { data: staff = [] } = useQuery({
     queryKey: ['gate', 'daily-help'],
     queryFn: () => residentGateService.getMyDailyHelp(),
-    staleTime: 60_000,
+    staleTime: 120_000,
   });
   const { data: attendance = [] } = useQuery({
     queryKey: ['gate', 'attendance'],
     queryFn: () => residentGateService.getTodayStaffAttendance(),
-    staleTime: 30_000,
+    staleTime: 60_000,
   });
 
   const decide = useMutation({
@@ -254,66 +259,72 @@ function GateBlocks({ unit }: { unit?: string }) {
   });
 
   const myId = user?.id;
-  const pending = pendingAll.filter(
-    (v) => v.residentId == null || myId == null || String(v.residentId) === String(myId),
-  );
+  const pending = useMemo(() => {
+    return pendingAll.filter(
+      (v) => v.residentId == null || myId == null || String(v.residentId) === String(myId),
+    );
+  }, [pendingAll, myId]);
   const current = pending[0];
 
-  const activeStaff = staff.filter((s) => s.status !== 'TERMINATED');
-  const attByStaff = new Map(attendance.map((a) => [String(a.staffId), a]));
-  const insideCount = activeStaff.filter((s) => attByStaff.get(String(s.id))?.status === 'CHECKED_IN').length;
+  const { activeStaff, insideCount, attByStaff } = useMemo(() => {
+    const active = staff.filter((s) => s.status !== 'TERMINATED');
+    const attMap = new Map(attendance.map((a) => [String(a.staffId), a]));
+    const inside = active.filter((s) => attMap.get(String(s.id))?.status === 'CHECKED_IN').length;
+    return { activeStaff: active, insideCount: inside, attByStaff: attMap };
+  }, [staff, attendance]);
 
-  const events: GateEvent[] = [];
-  myVisitors.forEach((v) => {
-    const icon = VISITOR_ICON[String(v.passType).toUpperCase()] ?? 'person-outline';
-    if (isToday(v.checkedInAt)) {
-      events.push({
-        key: `v${v.id}-in`,
-        ts: v.checkedInAt!,
-        icon,
-        color: '#059669',
-        title: `${v.visitorName} entered`,
-        sub: [formatClock(v.checkedInAt), v.gateIn, v.guardIn ? `Guard ${v.guardIn}` : ''].filter(Boolean).join(' · '),
-      });
-    }
-    if (isToday(v.checkedOutAt)) {
-      events.push({
-        key: `v${v.id}-out`,
-        ts: v.checkedOutAt!,
-        icon: 'log-out-outline',
-        color: '#0284C7',
-        title: `${v.visitorName} exited`,
-        sub: [formatClock(v.checkedOutAt), v.gateOut, v.guardOut ? `Guard ${v.guardOut}` : ''].filter(Boolean).join(' · '),
-      });
-    }
-  });
-  attendance.forEach((a) => {
-    const inTs = toStamp(a.date, a.checkInTime);
-    const outTs = toStamp(a.date, a.checkOutTime);
-    if (inTs) {
-      events.push({
-        key: `a${a.id}-in`,
-        ts: inTs,
-        icon: 'log-in-outline',
-        color: '#059669',
-        title: `${a.staffName} (${a.role}) entered`,
-        sub: [formatClock(inTs), a.checkInGate].filter(Boolean).join(' · '),
-      });
-    }
-    if (outTs) {
-      events.push({
-        key: `a${a.id}-out`,
-        ts: outTs,
-        icon: 'log-out-outline',
-        color: '#0284C7',
-        title: `${a.staffName} (${a.role}) exited`,
-        sub: [formatClock(outTs), a.checkOutGate].filter(Boolean).join(' · '),
-      });
-    }
-  });
-  events.sort((x, y) => new Date(y.ts).getTime() - new Date(x.ts).getTime());
-  const latest = events[0];
-  const earlier = events.slice(1, 6);
+  const { latest, earlier } = useMemo(() => {
+    const evts: GateEvent[] = [];
+    myVisitors.forEach((v) => {
+      const icon = VISITOR_ICON[String(v.passType).toUpperCase()] ?? 'person-outline';
+      if (isToday(v.checkedInAt)) {
+        evts.push({
+          key: `v${v.id}-in`,
+          ts: v.checkedInAt!,
+          icon,
+          color: '#059669',
+          title: `${v.visitorName} entered`,
+          sub: [formatClock(v.checkedInAt), v.gateIn, v.guardIn ? `Guard ${v.guardIn}` : ''].filter(Boolean).join(' · '),
+        });
+      }
+      if (isToday(v.checkedOutAt)) {
+        evts.push({
+          key: `v${v.id}-out`,
+          ts: v.checkedOutAt!,
+          icon: 'log-out-outline',
+          color: '#0284C7',
+          title: `${v.visitorName} exited`,
+          sub: [formatClock(v.checkedOutAt), v.gateOut, v.guardOut ? `Guard ${v.guardOut}` : ''].filter(Boolean).join(' · '),
+        });
+      }
+    });
+    attendance.forEach((a) => {
+      const inTs = toStamp(a.date, a.checkInTime);
+      const outTs = toStamp(a.date, a.checkOutTime);
+      if (inTs) {
+        evts.push({
+          key: `a${a.id}-in`,
+          ts: inTs,
+          icon: 'log-in-outline',
+          color: '#059669',
+          title: `${a.staffName} (${a.role}) entered`,
+          sub: [formatClock(inTs), a.checkInGate].filter(Boolean).join(' · '),
+        });
+      }
+      if (outTs) {
+        evts.push({
+          key: `a${a.id}-out`,
+          ts: outTs,
+          icon: 'log-out-outline',
+          color: '#0284C7',
+          title: `${a.staffName} (${a.role}) exited`,
+          sub: [formatClock(outTs), a.checkOutGate].filter(Boolean).join(' · '),
+        });
+      }
+    });
+    evts.sort((x, y) => new Date(y.ts).getTime() - new Date(x.ts).getTime());
+    return { latest: evts[0], earlier: evts.slice(1, 6) };
+  }, [myVisitors, attendance]);
 
   return (
     <View style={styles.gateSection}>
@@ -508,11 +519,11 @@ function GateBlocks({ unit }: { unit?: string }) {
       )}
     </View>
   );
-}
+});
 
 // ─── Resident QR Pass Card ────────────────────────────────────────────────────
 
-function ResidentPassCard({
+const ResidentPassCard = React.memo(function ResidentPassCard({
   unit,
   residentName,
   duesLabel,
@@ -568,11 +579,11 @@ function ResidentPassCard({
       )}
     </View>
   );
-}
+});
 
 // ─── Resident Pass Modal ──────────────────────────────────────────────────────
 
-function ResidentPassModal({
+const ResidentPassModal = React.memo(function ResidentPassModal({
   visible,
   onClose,
   unit,
@@ -652,9 +663,7 @@ function ResidentPassModal({
       </Pressable>
     </Modal>
   );
-}
-
-// ─── KPI Strip ────────────────────────────────────────────────────────────────
+});
 
 // ─── KPI Strip ────────────────────────────────────────────────────────────────
 
@@ -673,7 +682,7 @@ export type DisplayKpiItem = {
   priority: number;
 };
 
-function KpiStrip({
+const KpiStrip = React.memo(function KpiStrip({
   eventsCount,
   eventsTodayCount,
   sportsCount,
@@ -701,6 +710,7 @@ function KpiStrip({
   const router = useRouter();
   const { hasModule, isSuperAdmin } = useAuth();
   const { palette } = useAppTheme();
+  const [showAllModal, setShowAllModal] = useState(false);
 
   const allowedMacroItems = useMemo(() => {
     return KPI_ITEMS.filter((item) => isSuperAdmin || !item.module || hasModule(item.module));
@@ -1045,14 +1055,26 @@ function KpiStrip({
   return (
     <View style={styles.kpiContainer}>
       <View style={styles.kpiHeaderRow}>
-        <Text style={[styles.kpiSectionTitle, { color: palette.textMuted }]}>Today at a Glance</Text>
-        {isAdaptiveMode && (
-          <View style={[styles.kpiAdaptivePill, { backgroundColor: palette.surfaceSubtle, borderColor: palette.borderLight }]}>
-            <Text style={[styles.kpiAdaptiveText, { color: palette.textMuted }]}>
-              {allowedMacroItems.map((m) => m.label).join(' • ')}
-            </Text>
-          </View>
-        )}
+        <View style={styles.kpiHeaderLeft}>
+          <Text style={[styles.kpiSectionTitle, { color: palette.textMuted }]}>Today at a Glance</Text>
+          {isAdaptiveMode && (
+            <View style={[styles.kpiAdaptivePill, { backgroundColor: palette.surfaceSubtle, borderColor: palette.borderLight }]}>
+              <Text style={[styles.kpiAdaptiveText, { color: palette.textMuted }]}>
+                {allowedMacroItems.map((m) => m.label).join(' • ')}
+              </Text>
+            </View>
+          )}
+        </View>
+
+        <TouchableOpacity
+          style={[styles.kpiMoreBtn, { backgroundColor: palette.surfaceSubtle, borderColor: palette.borderLight }]}
+          onPress={() => setShowAllModal(true)}
+          activeOpacity={0.7}
+          accessibilityLabel="View all glance options"
+        >
+          <Text style={[styles.kpiMoreBtnText, { color: palette.link }]}>View All</Text>
+          <Ionicons name="chevron-forward" size={11} color={palette.link} />
+        </TouchableOpacity>
       </View>
       <ScrollView
         horizontal
@@ -1105,14 +1127,52 @@ function KpiStrip({
             </View>
           </Pressable>
         ))}
+
+        {/* "+ More" Chip to open the modal */}
+        <Pressable
+          style={[
+            styles.kpiChip,
+            styles.kpiMoreChip,
+            { backgroundColor: palette.surfaceSubtle, borderColor: palette.borderLight },
+          ]}
+          onPress={() => setShowAllModal(true)}
+          accessibilityLabel="View all glance options"
+        >
+          <View style={[styles.kpiIconBox, { backgroundColor: palette.primaryLight }]}>
+            <Ionicons name="apps-outline" size={16} color={palette.link} />
+          </View>
+          <View style={styles.kpiTextBox}>
+            <Text style={[styles.kpiValue, { color: palette.link }]}>More</Text>
+            <Text style={[styles.kpiLabel, { color: palette.textMuted }]}>View All</Text>
+          </View>
+        </Pressable>
       </ScrollView>
+
+      {/* Today at a Glance - All Options Modal */}
+      <TodayAtAGlanceModal
+        visible={showAllModal}
+        onClose={() => setShowAllModal(false)}
+        onOpenPass={onOpenPass}
+        data={{
+          eventsCount,
+          eventsTodayCount,
+          sportsCount,
+          sportsSummary,
+          pollsCount,
+          ticketsCount,
+          duesCount,
+          duesOverdueTotal,
+          facilitiesCount,
+          noticesCount,
+        }}
+      />
     </View>
   );
-}
+});
 
 // ─── Quick Actions Grid ───────────────────────────────────────────────────────
 
-function QuickActionsGrid({ onOpenSos }: { onOpenSos: () => void }) {
+const QuickActionsGrid = React.memo(function QuickActionsGrid({ onOpenSos }: { onOpenSos: () => void }) {
   const router = useRouter();
   const { hasModule, hasRole, hasPermission, isSuperAdmin } = useAuth();
   const { palette } = useAppTheme();
@@ -1216,11 +1276,11 @@ function QuickActionsGrid({ onOpenSos }: { onOpenSos: () => void }) {
       </View>
     </View>
   );
-}
+});
 
 // ─── Payments Due Banner ──────────────────────────────────────────────────────
 
-function PaymentsDueBanner({ count, total }: { count: number; total: number }) {
+const PaymentsDueBanner = React.memo(function PaymentsDueBanner({ count, total }: { count: number; total: number }) {
   const router = useRouter();
   if (count === 0) return null;
   return (
@@ -1237,11 +1297,11 @@ function PaymentsDueBanner({ count, total }: { count: number; total: number }) {
       </LinearGradient>
     </Pressable>
   );
-}
+});
 
 // ─── Community Highlight Banner ───────────────────────────────────────────────
 
-function CommunityHighlightBanner({
+const CommunityHighlightBanner = React.memo(function CommunityHighlightBanner({
   post,
   event,
   communityDisplay,
@@ -1294,18 +1354,27 @@ function CommunityHighlightBanner({
       {subtitle ? <Text style={styles.announcementBannerMeta} numberOfLines={2}>{subtitle}</Text> : null}
     </Pressable>
   );
-}
+});
 
 // ─── Feed Post Card ───────────────────────────────────────────────────────────
 
-function FeedPostCard({ post, liked, onLike }: { post: PostDto; liked: boolean; onLike: () => void }) {
+const FeedPostCard = React.memo(function FeedPostCard({ post, liked, onLike }: { post: PostDto; liked: boolean; onLike: () => void }) {
   const router = useRouter();
   const { palette } = useAppTheme();
-  const initials = (post.authorName ?? '?').split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2);
+  const initials = useMemo(() => {
+    return (post.authorName ?? '?').split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2);
+  }, [post.authorName]);
   const gradColors: readonly [string, string] = post.official ? palette.primaryGradient : ['#EC4899', '#F43F5E'];
   const [imageError, setImageError] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
+  const qc = useQueryClient();
   const [votedOption, setVotedOption] = useState<number | null>(null);
+  const handleVote = useCallback((optionId: number) => {
+    setVotedOption(optionId);
+    pollService.vote(post.id, [optionId])
+      .then(() => qc.invalidateQueries({ queryKey: ['home-feed'] }))
+      .catch(() => setVotedOption(null));
+  }, [post.id, qc]);
 
   // Format relative timestamp
   const timeDisplay = useMemo(() => {
@@ -1399,7 +1468,7 @@ function FeedPostCard({ post, liked, onLike }: { post: PostDto; liked: boolean; 
                   { backgroundColor: palette.surface, borderColor: palette.border },
                   isSelected && { borderColor: palette.link, backgroundColor: palette.primaryLight },
                 ]}
-                onPress={() => setVotedOption(opt.id)}
+                onPress={() => handleVote(opt.id)}
                 activeOpacity={0.8}
               >
                 <View style={[styles.pollProgressFill, { width: `${pct}%`, backgroundColor: palette.primaryLight }]} />
@@ -1436,7 +1505,10 @@ function FeedPostCard({ post, liked, onLike }: { post: PostDto; liked: boolean; 
         <Pressable
           style={[styles.feedActionBtn, { backgroundColor: palette.surfaceSubtle }]}
           onPress={() => {
-            Alert.alert('Share', `Share "${post.title || post.content.slice(0, 30)}..." with your network.`);
+            Share.share({
+              title: post.title || 'Community Update',
+              message: `${post.title ? post.title + '\n\n' : ''}${post.content}\n\n— Shared via Mana Community`,
+            }).catch(() => {});
           }}
         >
           <Ionicons name="share-social-outline" size={15} color={palette.textMuted} />
@@ -1448,11 +1520,11 @@ function FeedPostCard({ post, liked, onLike }: { post: PostDto; liked: boolean; 
       </View>
     </View>
   );
-}
+});
 
 // ─── Unit & Community Dropdown Selector Modal ─────────────────────────────────
 
-function UnitSelectorModal({
+const UnitSelectorModal = React.memo(function UnitSelectorModal({
   visible,
   onClose,
   activeUser,
@@ -1471,6 +1543,8 @@ function UnitSelectorModal({
   const { palette } = useAppTheme();
   const kycVerified = activeUser?.kycStatus === 'VERIFIED';
   const roleName = activeUser?.role || activeUser?.userType || 'Resident';
+  const { availablePortals, hasMultiplePortals, switchToRole } = useRoleSwitcher();
+  const otherPortals = availablePortals.filter((p) => p.route !== '/tabs/feed');
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -1521,6 +1595,32 @@ function UnitSelectorModal({
               <View style={styles.modalActiveDot} />
             </View>
           </LinearGradient>
+
+          {/* Workspaces — only for users holding admin / vendor / staff roles besides resident */}
+          {hasMultiplePortals && otherPortals.length > 0 && (
+            <View style={styles.modalActionsList}>
+              <Text style={[styles.modalSubtitle, { color: palette.textMuted, marginBottom: 6 }]}>SWITCH WORKSPACE</Text>
+              {otherPortals.map((portal) => (
+                <TouchableOpacity
+                  key={portal.route}
+                  style={[styles.modalActionItem, { backgroundColor: palette.surfaceSubtle, borderColor: palette.borderLight }]}
+                  onPress={() => {
+                    onClose();
+                    switchToRole(portal.role);
+                  }}
+                >
+                  <View style={[styles.modalActionIcon, { backgroundColor: palette.primaryLight }]}>
+                    <Ionicons name={portal.icon as any} size={20} color={palette.link} />
+                  </View>
+                  <View style={styles.flex1}>
+                    <Text style={[styles.modalActionTitle, { color: palette.text }]}>{portal.label}</Text>
+                    <Text style={[styles.modalActionSub, { color: palette.textMuted }]}>Open your {portal.label.toLowerCase()} workspace</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={palette.textMuted} />
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
 
           {/* Unit Quick Actions */}
           <View style={styles.modalActionsList}>
@@ -1590,7 +1690,14 @@ function UnitSelectorModal({
       </Pressable>
     </Modal>
   );
-}
+});
+
+const FEED_REFRESH_KEYS: readonly string[] = [
+  'profile', 'home-feed', 'home-events', 'home-invoices-overdue',
+  'notifications', 'helpdesk', 'polls', 'gate', 'home-reward-balance',
+  'feed-live-strip', 'feed-live-recent', 'feed-live-all',
+  'home-sports-kpi', 'home-facilities-kpi', 'home-notices-kpi',
+];
 
 // ─── Main Home Screen ─────────────────────────────────────────────────────────
 
@@ -1630,6 +1737,7 @@ export default function HomeScreen() {
   const [showUnitModal, setShowUnitModal] = useState(false);
   const [showPassModal, setShowPassModal] = useState(false);
   const [showSosModal, setShowSosModal] = useState(false);
+  const [showJoinModal, setShowJoinModal] = useState(false);
   const canUseSos = hasModule('EMERGENCY') || hasModule('SAFETY');
 
   // Server data - dynamically enabled when user is loaded
@@ -1644,6 +1752,7 @@ export default function HomeScreen() {
     queryKey: ['home-events', activeUser?.communityId],
     queryFn: () => eventService.getUpcomingEvents(),
     staleTime: 60_000,
+    enabled: hasModule('EVENTS'),
   });
 
   const { data: invoices = [] } = useQuery({
@@ -1656,19 +1765,21 @@ export default function HomeScreen() {
   const { data: unreadNotifsCount = 0 } = useQuery({
     queryKey: ['notifications', 'unread-count'],
     queryFn: () => notificationService.getUnreadCount().catch(() => 0),
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
   });
 
   const { data: openTickets = [] } = useQuery({
     queryKey: ['helpdesk', 'tickets-open'],
     queryFn: () => smartHelpdeskService.getTickets('OPEN').catch(() => []),
     staleTime: 60_000,
+    enabled: hasModule('HELPDESK'),
   });
 
   const { data: activePolls } = useQuery({
     queryKey: ['polls', 'active'],
     queryFn: () => pollService.getPolls('ACTIVE').catch(() => ({ content: [], totalElements: 0 } as any)),
     staleTime: 60_000,
+    enabled: hasModule('POLLS'),
   });
 
   const { data: sportsSummary } = useQuery({
@@ -1689,7 +1800,7 @@ export default function HomeScreen() {
       }
     },
     enabled: hasModule('SPORTS'),
-    staleTime: 30_000,
+    staleTime: 60_000,
   });
 
   const { data: facilitiesList = [] } = useQuery({
@@ -1781,7 +1892,7 @@ export default function HomeScreen() {
       return allPosts.filter((p) => p.official || p.postType === 'ANNOUNCEMENT' || p.type === 'ANNOUNCEMENT' || p.postType === 'COMMITTEE_NOTICE');
     }
     if (activeFilter === 'Polls') {
-      return allPosts.filter((p) => Boolean(p.poll || (p as any).pollQuestion || p.postType === 'POLL' || p.type === 'POLL'));
+      return allPosts.filter((p) => Boolean(p.poll || p.postType === 'POLL' || p.type === 'POLL'));
     }
     if (activeFilter === 'Community') {
       return allPosts.filter((p) => !p.official && p.postType !== 'ANNOUNCEMENT' && p.type !== 'ANNOUNCEMENT' && p.postType !== 'POLL' && p.type !== 'POLL');
@@ -1799,7 +1910,7 @@ export default function HomeScreen() {
       return allPosts.filter((p) => p.postType === 'LOST_FOUND' || p.type === 'LOST_FOUND');
     }
     if (activeFilter === 'Emergency') {
-      return allPosts.filter((p) => p.postType === 'EMERGENCY' || p.type === 'EMERGENCY' || (p as any).priority === 'EMERGENCY');
+      return allPosts.filter((p) => p.postType === 'EMERGENCY' || p.type === 'EMERGENCY');
     }
     if (activeFilter === 'Saved') {
       return allPosts.filter((p) => Boolean(p.bookmarked));
@@ -1826,37 +1937,49 @@ export default function HomeScreen() {
     return 'Active';
   }, [sportsSummary]);
 
-  // Local liked state
-  const [liked, setLiked] = useState<Record<string | number, boolean>>({});
+  // Like mutation with optimistic update (matches community feed pattern)
+  const likeMutation = useMutation({
+    mutationFn: (postId: number) => feedService.likePost(postId),
+    onMutate: async (postId: number) => {
+      await qc.cancelQueries({ queryKey: ['home-feed'] });
+      const previous = qc.getQueryData(['home-feed']);
+      qc.setQueryData(['home-feed'], (old: any) => {
+        if (!old?.content) return old;
+        return {
+          ...old,
+          content: old.content.map((p: PostDto) => {
+            if (p.id === postId) {
+              const nowLiked = !p.liked;
+              return {
+                ...p,
+                liked: nowLiked,
+                likedByCurrentUser: nowLiked,
+                likeCount: nowLiked ? (p.likeCount || 0) + 1 : Math.max(0, (p.likeCount || 1) - 1),
+                likesCount: nowLiked ? (p.likesCount || 0) + 1 : Math.max(0, (p.likesCount || 1) - 1),
+              };
+            }
+            return p;
+          }),
+        };
+      });
+      return { previous };
+    },
+    onError: (_err, _postId, context) => {
+      if (context?.previous) qc.setQueryData(['home-feed'], context.previous);
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['home-feed'] });
+      qc.invalidateQueries({ queryKey: ['community-feed-all'] });
+    },
+  });
   const toggleLike = useCallback((id: string | number) => {
-    setLiked((prev) => {
-      const current = prev[id] !== undefined
-        ? prev[id]
-        : Boolean(allPosts.find((p) => p.id === id)?.liked);
-      const next = !current;
-      if (typeof id === 'number') {
-        feedService.likePost(id).catch(() => {});
-      }
-      return { ...prev, [id]: next };
-    });
-  }, [allPosts]);
+    if (typeof id === 'number') likeMutation.mutate(id);
+  }, [likeMutation]);
 
   const onRefresh = useCallback(() => {
-    qc.invalidateQueries({ queryKey: ['profile', 'me'] });
-    qc.invalidateQueries({ queryKey: ['home-feed'] });
-    qc.invalidateQueries({ queryKey: ['home-events'] });
-    qc.invalidateQueries({ queryKey: ['home-invoices-overdue'] });
-    qc.invalidateQueries({ queryKey: ['notifications', 'unread-count'] });
-    qc.invalidateQueries({ queryKey: ['helpdesk', 'tickets-open'] });
-    qc.invalidateQueries({ queryKey: ['polls', 'active'] });
-    qc.invalidateQueries({ queryKey: ['gate'] });
-    qc.invalidateQueries({ queryKey: ['home-reward-balance'] });
-    qc.invalidateQueries({ queryKey: ['feed-live-strip'] });
-    qc.invalidateQueries({ queryKey: ['feed-live-recent'] });
-    qc.invalidateQueries({ queryKey: ['feed-live-all'] });
-    qc.invalidateQueries({ queryKey: ['home-sports-kpi'] });
-    qc.invalidateQueries({ queryKey: ['home-facilities-kpi'] });
-    qc.invalidateQueries({ queryKey: ['home-notices-kpi'] });
+    qc.invalidateQueries({
+      predicate: (q) => FEED_REFRESH_KEYS.includes(q.queryKey[0] as string),
+    });
   }, [qc]);
 
   if (isLoading) {
@@ -1871,16 +1994,17 @@ export default function HomeScreen() {
   const rawBlock = activeUser?.block || activeUser?.tower;
   const rawFlat = activeUser?.flatNo || activeUser?.flatNumber || (activeUser as any)?.unitNumber;
 
+  const hasCommunity = Boolean(resolvedCommunityId);
   const hasUnit = Boolean(rawBlock || rawFlat);
-  let unitDisplay = 'Unit not set';
-  if (rawBlock && rawFlat) {
+  let unitDisplay = hasCommunity ? 'Unit not set' : '+ Join Community';
+  if (hasCommunity && rawBlock && rawFlat) {
     const cleanBlock = String(rawBlock).replace(/^(block|tower)\s*[-:]?\s*/i, '').trim();
     const cleanFlat = String(rawFlat).replace(new RegExp(`^${cleanBlock}[\\s-_]*`, 'i'), '').trim();
     unitDisplay = `Block - ${cleanBlock} ${cleanFlat}`;
-  } else if (rawBlock) {
+  } else if (hasCommunity && rawBlock) {
     const cleanBlock = String(rawBlock).replace(/^(block|tower)\s*[-:]?\s*/i, '').trim();
     unitDisplay = `Block - ${cleanBlock}`;
-  } else if (rawFlat) {
+  } else if (hasCommunity && rawFlat) {
     const flatStr = String(rawFlat).trim();
     const match = flatStr.match(/^([A-Za-z0-9]+)[\s-_]+(\d+)$/);
     if (match) {
@@ -1891,10 +2015,12 @@ export default function HomeScreen() {
   }
 
   const communityDisplay =
-    directCommunityName ||
-    communityDetails?.name ||
-    communityDetails?.communityName ||
-    'My Community';
+    hasCommunity
+      ? directCommunityName ||
+        communityDetails?.name ||
+        communityDetails?.communityName ||
+        'My Community'
+      : 'Explore Mana';
 
   const residentName = activeUser?.fullName || activeUser?.name || user?.fullName || user?.name || activeUser?.email?.split('@')[0] || 'Resident';
   const residentInitials = getInitials(residentName);
@@ -1922,13 +2048,24 @@ export default function HomeScreen() {
         </Pressable>
         <Pressable
           style={styles.headerMeta}
-          onPress={() => setShowUnitModal(true)}
+          onPress={() => {
+            if (!hasCommunity) {
+              setShowJoinModal(true);
+            } else {
+              setShowUnitModal(true);
+            }
+          }}
           hitSlop={8}
         >
           <Text style={[styles.headerCommunity, { color: palette.textMuted }]} numberOfLines={1}>{communityDisplay}</Text>
           <View style={styles.headerFlatRow}>
-            <Text style={[styles.headerFlat, { color: palette.text }]} numberOfLines={1}>{unitDisplay}</Text>
-            <Ionicons name="chevron-down" size={13} color={palette.textMuted} style={{ marginLeft: 2 }} />
+            <Text style={[styles.headerFlat, { color: !hasCommunity ? palette.link : palette.text }]} numberOfLines={1}>{unitDisplay}</Text>
+            <Ionicons
+              name={!hasCommunity ? 'add-circle-outline' : 'chevron-down'}
+              size={13}
+              color={!hasCommunity ? palette.link : palette.textMuted}
+              style={{ marginLeft: 3 }}
+            />
           </View>
         </Pressable>
         <View style={styles.headerRight}>
@@ -1999,13 +2136,48 @@ export default function HomeScreen() {
           }
         />
 
+        {/* Standalone Join Community Banner */}
+        {!hasCommunity && (
+          <View style={[styles.joinBanner, { backgroundColor: palette.surface, borderColor: palette.primaryBorder }]}>
+            <View style={styles.joinBannerRow}>
+              <View style={[styles.joinBannerIconBox, { backgroundColor: palette.primaryLight }]}>
+                <Ionicons name="business-outline" size={24} color={palette.link} />
+              </View>
+              <View style={styles.flex1}>
+                <View style={styles.joinBadgeRow}>
+                  <Text style={[styles.joinBadgeText, { color: palette.link }]}>STANDALONE RESIDENT</Text>
+                </View>
+                <Text style={[styles.joinBannerTitle, { color: palette.text }]}>Join Your Community</Text>
+                <Text style={[styles.joinBannerSub, { color: palette.textMuted }]}>
+                  Have an invite code from your society or apartment? Link your unit to unlock security gate passes, visitor approvals, society billing & amenities.
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={styles.joinBannerBtnWrap}
+              onPress={() => setShowJoinModal(true)}
+              activeOpacity={0.85}
+            >
+              <LinearGradient
+                colors={palette.primaryGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.joinBannerBtn}
+              >
+                <Ionicons name="key-outline" size={16} color="#fff" style={{ marginRight: 6 }} />
+                <Text style={styles.joinBannerBtnText}>Enter Invite Code</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* GateBlocks (Resident/Admin only) */}
-        {(isResident || isAdmin) && hasModule('VISITORS') && (
+        {hasCommunity && (isResident || isAdmin) && hasModule('VISITORS') && (
           <GateBlocks unit={hasUnit ? unitDisplay : undefined} />
         )}
 
         {/* Resident QR Pass */}
-        {isResident && hasModule('VISITORS') && (
+        {hasCommunity && isResident && hasModule('VISITORS') && (
           <ResidentPassCard
             unit={hasUnit ? unitDisplay : undefined}
             residentName={residentName}
@@ -2103,7 +2275,7 @@ export default function HomeScreen() {
             <FeedPostCard
               key={post.id}
               post={post}
-              liked={liked[post.id] !== undefined ? liked[post.id] : Boolean(post.liked)}
+              liked={Boolean(post.liked)}
               onLike={() => toggleLike(post.id)}
             />
           ))
@@ -2118,17 +2290,30 @@ export default function HomeScreen() {
           </View>
         ) : (
           <View style={[styles.emptyFeedBox, { backgroundColor: palette.surface, borderColor: palette.borderLight }]}>
-            <Ionicons name="chatbubbles-outline" size={32} color={palette.link} style={{ marginBottom: 6 }} />
-            <Text style={[styles.emptyFeedTitle, { color: palette.text }]}>No posts in {activeFilter}</Text>
-            <Text style={[styles.emptyFeedSub, { color: palette.textMuted }]}>Share an update or question with your neighbors</Text>
-            {canCreatePost && (
+            <Ionicons name={!hasCommunity ? 'business-outline' : 'chatbubbles-outline'} size={32} color={palette.link} style={{ marginBottom: 6 }} />
+            <Text style={[styles.emptyFeedTitle, { color: palette.text }]}>
+              {!hasCommunity ? 'Welcome to Mana!' : `No posts in ${activeFilter}`}
+            </Text>
+            <Text style={[styles.emptyFeedSub, { color: palette.textMuted }]}>
+              {!hasCommunity
+                ? 'Join your residential community to see neighborhood posts, committee notices and poll discussions.'
+                : 'Share an update or question with your neighbors'}
+            </Text>
+            {!hasCommunity ? (
+              <TouchableOpacity
+                style={[styles.emptyPostBtn, { backgroundColor: palette.primary }]}
+                onPress={() => setShowJoinModal(true)}
+              >
+                <Text style={styles.emptyPostBtnText}>+ Join a Community</Text>
+              </TouchableOpacity>
+            ) : canCreatePost ? (
               <TouchableOpacity
                 style={[styles.emptyPostBtn, { backgroundColor: palette.primary }]}
                 onPress={() => setShowCreatePostModal(true)}
               >
                 <Text style={styles.emptyPostBtnText}>+ Create Post</Text>
               </TouchableOpacity>
-            )}
+            ) : null}
           </View>
         )}
 
@@ -2176,6 +2361,16 @@ export default function HomeScreen() {
         flatNumber={rawFlat ? String(rawFlat) : undefined}
         communityDisplay={communityDisplay}
       />
+
+      {/* Join Community Modal */}
+      <JoinCommunityModal
+        visible={showJoinModal}
+        onClose={() => setShowJoinModal(false)}
+        onSuccess={() => {
+          qc.invalidateQueries({ queryKey: ['profile', 'me'] });
+          onRefresh();
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -2189,6 +2384,61 @@ const styles = StyleSheet.create({
   flex1:            { flex: 1 },
   scrollContent:    { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 24 },
   bottomPad:        { height: 96 },
+
+  // ── Standalone Join Banner ────────────────────────────────────────────────
+  joinBanner: {
+    borderWidth: 1,
+    borderRadius: RADIUS.lg,
+    padding: 14,
+    marginBottom: 12,
+    ...SHADOWS.sm,
+  },
+  joinBannerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  joinBannerIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  joinBadgeRow: {
+    marginBottom: 2,
+  },
+  joinBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+  },
+  joinBannerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  joinBannerSub: {
+    fontSize: 12,
+    lineHeight: 18,
+    marginBottom: 10,
+  },
+  joinBannerBtnWrap: {
+    marginTop: 4,
+  },
+  joinBannerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 38,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 16,
+  },
+  joinBannerBtnText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
 
   // ── Top Bar ──────────────────────────────────────────────────────────────
   topBar: {
@@ -2295,11 +2545,15 @@ const styles = StyleSheet.create({
   // ── KPI Strip ────────────────────────────────────────────────────────────
   kpiContainer:      { marginBottom: 10 },
   kpiHeaderRow:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5, paddingHorizontal: 2 },
+  kpiHeaderLeft:     { flexDirection: 'row', alignItems: 'center', gap: 6 },
   kpiSectionTitle:   { fontSize: 12, fontFamily: FONTS.semiBold, letterSpacing: 0.2 },
   kpiAdaptivePill:   { paddingHorizontal: 7, paddingVertical: 1.5, borderRadius: 10, borderWidth: 1 },
   kpiAdaptiveText:   { fontSize: 9.5, fontFamily: FONTS.semiBold, letterSpacing: 0.2 },
+  kpiMoreBtn:        { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, borderWidth: 1 },
+  kpiMoreBtnText:    { fontSize: 10.5, fontFamily: FONTS.bold },
   kpiScroll:         { gap: 9, paddingTop: 6, paddingBottom: 4, paddingHorizontal: 2 },
   kpiChip:           { position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: '#FFFFFF', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 9, borderWidth: 1, borderColor: '#E5EFEC', ...SHADOWS.sm } as any,
+  kpiMoreChip:       { borderStyle: 'dashed' },
   kpiIconBox:        { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   kpiTextBox:        { justifyContent: 'center', minWidth: 40 },
   kpiValue:          { fontSize: 15, color: '#0D0D2B', fontFamily: FONTS.displayBold, lineHeight: 18 },

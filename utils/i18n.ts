@@ -3,8 +3,12 @@ import { getLocales } from 'expo-localization';
 
 import en from '@/locales/en.json';
 import hi from '@/locales/hi.json';
+import te from '@/locales/te.json';
+import kn from '@/locales/kn.json';
+import ta from '@/locales/ta.json';
+import mr from '@/locales/mr.json';
 
-const i18n = new I18n({ en, hi });
+const i18n = new I18n({ en, hi, te, kn, ta, mr });
 
 const deviceLocale = getLocales()[0]?.languageCode ?? 'en';
 i18n.locale = deviceLocale;

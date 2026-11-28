@@ -5,17 +5,18 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useAuth } from '@/hooks/useAuth';
 import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { sportsService } from '@/services/sportsService';
 import { ScoreCard } from '@/components/sports/ScoreCard';
-import { SPORT_EMOJI } from '@/components/sports/TournamentCard';
 import { COLORS } from '@/constants/config';
 import { safeFormat, formatTournamentDateRange } from '@/utils/dateUtils';
 import { shareTournament } from '@/utils/sportsShare';
 import { TournamentBracketView } from '@/components/sports/TournamentBracketView';
+import { SPORT_EMOJI, getVenueDisplay } from '@/constants/sports';
 import type { DashboardEventCardDto, DashboardTournamentCardDto } from '@/types/api';
 
 const TABS = ['Overview', 'Sports Groups', 'Schedule', 'Standings', 'Brackets'] as const;
@@ -26,15 +27,15 @@ const FORMAT_LABEL: Record<string, string> = {
   LEAGUE:   'League',   SWISS:       'Swiss',
 };
 
-const SPORT_EMOJI_MAP: Record<string, string> = {
-  BADMINTON: '🏸', CRICKET: '🏏', FOOTBALL: '⚽', TENNIS: '🎾',
-  TABLE_TENNIS: '🏓', PICKLEBALL: '🏓', SWIMMING: '🏊', BASKETBALL: '🏀',
-  GYM: '💪', SQUASH: '🎾',
-};
-
 // ── Category Card ──────────────────────────────────────────────
-function CategoryCard({ ev, onRegister }: { ev: DashboardEventCardDto; onRegister?: (ev: DashboardEventCardDto) => void }) {
-  const sportEmoji = SPORT_EMOJI_MAP[(ev.sportName ?? '').toUpperCase().replace(/\s+/g, '_')] ?? '🏅';
+function CategoryCard({
+  ev, onRegister, onAuction,
+}: {
+  ev: DashboardEventCardDto;
+  onRegister?: (ev: DashboardEventCardDto) => void;
+  onAuction?: (ev: DashboardEventCardDto) => void;
+}) {
+  const sportEmoji = SPORT_EMOJI[(ev.sportName ?? '').toUpperCase().replace(/\s+/g, '_')] ?? '🏅';
   const isOpen = (ev.registrationStatus ?? '').toUpperCase() === 'REGISTRATION_OPEN';
   const isClosed = !isOpen;
   const isRegistered = ev.myRegistrationId != null;
@@ -63,21 +64,29 @@ function CategoryCard({ ev, onRegister }: { ev: DashboardEventCardDto; onRegiste
           <Text style={cat.sportEmoji}>{sportEmoji}</Text>
           <Text style={cat.sportName} numberOfLines={1}>{ev.sportName ?? 'Sport'}</Text>
         </View>
-        {isRegistered ? (
-          <View style={cat.registeredChip}>
-            <Ionicons name="checkmark-circle" size={11} color="#065F46" />
-            <Text style={cat.registeredChipText}>Registered</Text>
-          </View>
-        ) : isOpen ? (
-          <View style={cat.openChip}>
-            <View style={cat.openDot} />
-            <Text style={cat.openChipText}>Open</Text>
-          </View>
-        ) : (
-          <View style={cat.closedChip}>
-            <Text style={cat.closedChipText}>{isFull ? 'Full' : 'Closed'}</Text>
-          </View>
-        )}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {['ACTIVE', 'LIVE'].includes(String(ev.auctionStatus).toUpperCase()) && onAuction && (
+            <TouchableOpacity style={cat.auctionBadge} onPress={() => onAuction(ev)} activeOpacity={0.8}>
+              <Text style={{ fontSize: 10 }}>🏷️</Text>
+              <Text style={cat.auctionBadgeText}>Auction</Text>
+            </TouchableOpacity>
+          )}
+          {isRegistered ? (
+            <View style={cat.registeredChip}>
+              <Ionicons name="checkmark-circle" size={11} color="#065F46" />
+              <Text style={cat.registeredChipText}>Registered</Text>
+            </View>
+          ) : isOpen ? (
+            <View style={cat.openChip}>
+              <View style={cat.openDot} />
+              <Text style={cat.openChipText}>Open</Text>
+            </View>
+          ) : (
+            <View style={cat.closedChip}>
+              <Text style={cat.closedChipText}>{isFull ? 'Full' : 'Closed'}</Text>
+            </View>
+          )}
+        </View>
       </View>
 
       <Text style={cat.catName} numberOfLines={2}>{ev.categoryName ?? ev.name}</Text>
@@ -193,8 +202,15 @@ const st = StyleSheet.create({
 export default function TournamentDetailScreen() {
   const { id }   = useLocalSearchParams<{ id: string }>();
   const router   = useRouter();
+  const { user, isAnyAdmin, isAdmin, isSuperAdmin, hasRole } = useAuth();
   useModuleGuard('SPORTS');
   const [tab, setTab] = useState<Tab>('Overview');
+
+  const isSportsAdmin = Boolean(
+    isAnyAdmin || isAdmin || isSuperAdmin ||
+    hasRole('SPORTS_ADMIN', 'ADMIN', 'SUPER_ADMIN', 'COMMUNITY_ADMIN', 'SPORTS_REFEREE') ||
+    user?.role?.toUpperCase().includes('ADMIN')
+  );
 
   const { data: tournament, isLoading } = useQuery({
     queryKey: ['tournament', id],
@@ -209,20 +225,21 @@ export default function TournamentDetailScreen() {
   });
 
   const dashTournament = openTournamentsDash.find(t => Number(t.id) === Number(id));
-  const rawTournamentEvents = (tournament as any)?.sportsEvents || (tournament as any)?.events || [];
+  const rawTournamentEvents = tournament?.sportsEvents || tournament?.events || [];
   const events: DashboardEventCardDto[] = (dashTournament?.events && dashTournament.events.length > 0)
     ? dashTournament.events
     : rawTournamentEvents.map((ev: any) => ({
         id: ev.id,
+        uuid: ev.uuid ?? null,
         name: ev.name || tournament?.name || 'Event',
-        eventDateStart: ev.eventDateStart || (tournament as any)?.startDate || null,
-        eventDateEnd: ev.eventDateEnd || (tournament as any)?.endDate || null,
+        eventDateStart: ev.eventDateStart || tournament?.startDate || null,
+        eventDateEnd: ev.eventDateEnd || tournament?.endDate || null,
         sportName: ev.sport?.name || ev.sportName || tournament?.sport || 'Sports',
         categoryName: ev.categories?.[0]?.name || ev.categoryName || ev.name || '',
         venueName: ev.venue?.name || ev.venueName || (typeof tournament?.venue === 'string' ? tournament.venue : ''),
-        maxParticipants: ev.maxParticipants ?? (tournament as any)?.maxTeams ?? null,
+        maxParticipants: ev.maxParticipants ?? tournament?.maxTeams ?? null,
         registeredCount: ev.registeredCount ?? 0,
-        registrationStatus: ev.status || ev.registrationStatus || (tournament as any)?.registrationStatus || tournament?.status || 'REGISTRATION_OPEN',
+        registrationStatus: ev.status || ev.registrationStatus || tournament?.registrationStatus || tournament?.status || 'REGISTRATION_OPEN',
         auctionStatus: ev.auctionStatus ?? null,
         teamSport: (ev.minPlayers && ev.minPlayers > 1) || false,
         myRegistrationId: ev.myRegistrationId ?? null,
@@ -235,7 +252,7 @@ export default function TournamentDetailScreen() {
     const sport = ev.sportName ?? 'Other';
     if (!sportGroupsMap.has(sport)) {
       sportGroupsMap.set(sport, {
-        emoji: SPORT_EMOJI_MAP[sport.toUpperCase().replace(/\s+/g, '_')] ?? '🏅',
+        emoji: SPORT_EMOJI[sport.toUpperCase().replace(/\s+/g, '_')] ?? '🏅',
         events: [],
       });
     }
@@ -285,15 +302,13 @@ export default function TournamentDetailScreen() {
   const canRegister = tournament.status === 'REGISTRATION_OPEN' && !tournament.myTeamRegistered;
   const isRegOpen = (dashTournament?.registrationStatus ?? tournament.status ?? '').toUpperCase() === 'REGISTRATION_OPEN';
 
-  const startDateVal = (tournament as any).startDate ?? (tournament as any).eventDateStart;
-  const endDateVal = (tournament as any).endDate ?? (tournament as any).eventDateEnd;
-  const regDeadlineVal = (tournament as any).registrationDeadline ?? (tournament as any).registrationDateEnd;
+  const startDateVal = tournament.startDate ?? tournament.eventDateStart;
+  const endDateVal = tournament.endDate ?? tournament.eventDateEnd;
+  const regDeadlineVal = tournament.registrationDeadline;
   const datesFormatted = formatTournamentDateRange(startDateVal, endDateVal);
   const regDeadlineFormatted = regDeadlineVal ? safeFormat(regDeadlineVal, 'dd MMM, h:mm a') : '';
 
-  const venueStr = typeof tournament.venue === 'object' && tournament.venue !== null
-    ? [(tournament.venue as any).name, (tournament.venue as any).area, (tournament.venue as any).city].filter(Boolean).join(', ') || (tournament.venue as any).address || ''
-    : typeof tournament.venue === 'string' ? tournament.venue : '';
+  const venueStr = getVenueDisplay(tournament.venue);
 
   const prizesStr = typeof tournament.prizes === 'object' && tournament.prizes !== null
     ? ((tournament.prizes as any).name || (tournament.prizes as any).description || JSON.stringify(tournament.prizes))
@@ -311,6 +326,16 @@ export default function TournamentDetailScreen() {
           <Ionicons name="arrow-back" size={18} color="#fff" />
         </TouchableOpacity>
         <Text style={scr.headerTitle} numberOfLines={1}>{tournament.name}</Text>
+        {isSportsAdmin && (
+          <TouchableOpacity
+            style={scr.adminPill}
+            onPress={() => router.push('/sports-admin')}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="shield-checkmark" size={11} color="#FBBF24" />
+            <Text style={scr.adminPillText}>Admin</Text>
+          </TouchableOpacity>
+        )}
         {tournament.myTeamRegistered && (
           <View style={scr.registeredBadge}><Text style={scr.registeredText}>Registered</Text></View>
         )}
@@ -471,6 +496,7 @@ export default function TournamentDetailScreen() {
                       onRegister={ev.myRegistrationId == null && (ev.registrationStatus ?? '').toUpperCase() === 'REGISTRATION_OPEN'
                         ? () => router.push('/sports/tournaments' as any)
                         : undefined}
+                      onAuction={() => router.push(`/sports/auction/${ev.id}` as any)}
                     />
                   ))}
                 </View>
@@ -518,7 +544,7 @@ export default function TournamentDetailScreen() {
           </View>
         )}
 
-        {/* ── QUICK LINKS (announcements / leaderboard) ── */}
+        {/* ── QUICK LINKS (announcements / leaderboard / auction) ── */}
         <View style={scr.quickLinks}>
           <TouchableOpacity
             style={scr.quickLink}
@@ -541,6 +567,18 @@ export default function TournamentDetailScreen() {
             <View style={{ flex: 1 }}>
               <Text style={scr.quickLinkTitle}>Leaderboard</Text>
               <Text style={scr.quickLinkSub}>Points table & rankings</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={15} color={COLORS.textMuted} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={scr.quickLink}
+            onPress={() => router.push('/sports/auction' as any)}
+            activeOpacity={0.8}
+          >
+            <Text style={scr.quickLinkEmoji}>🔨</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={scr.quickLinkTitle}>Player Auction</Text>
+              <Text style={scr.quickLinkSub}>Live bidding, squad purse & rosters</Text>
             </View>
             <Ionicons name="chevron-forward" size={15} color={COLORS.textMuted} />
           </TouchableOpacity>
@@ -590,6 +628,12 @@ const cat = StyleSheet.create({
   },
   openDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#10B981' },
   openChipText: { fontSize: 9, fontWeight: '800', color: '#065F46' },
+  auctionBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 3,
+    backgroundColor: '#F5F3FF', borderRadius: 20, borderWidth: 1, borderColor: '#DDD6FE',
+    paddingHorizontal: 8, paddingVertical: 3,
+  },
+  auctionBadgeText: { fontSize: 9, fontWeight: '800', color: '#7C3AED' },
   closedChip: {
     backgroundColor: '#F1F5F9', borderRadius: 20, paddingHorizontal: 8, paddingVertical: 3,
   },
@@ -634,6 +678,12 @@ const scr = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center',
   },
   headerTitle:    { fontSize: 16, fontWeight: '800', color: '#fff', flex: 1 },
+  adminPill:      {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: 'rgba(251,191,36,0.2)', borderWidth: 1, borderColor: '#FBBF24',
+    paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12,
+  },
+  adminPillText:  { fontSize: 10, fontWeight: '800', color: '#FDE68A', letterSpacing: 0.5 },
   registeredBadge:{ backgroundColor: '#D1FAE5', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
   registeredText: { fontSize: 11, fontWeight: '700', color: '#065F46' },
 

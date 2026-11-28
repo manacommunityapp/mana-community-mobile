@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   ScrollView, Alert, ActivityIndicator, RefreshControl,
@@ -17,7 +17,6 @@ import { authService } from '@/services/authService';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useRoleSwitcher } from '@/hooks/useRoleSwitcher';
 import { CONFIG, COLORS, SHADOWS, RADIUS, FONTS, GRADIENTS, getInitials } from '@/constants/config';
-import { THEME } from '@/constants/theme';
 import { profileService } from '@/services/profileService';
 import { eventService } from '@/services/eventService';
 import { marketplaceService } from '@/services/marketplaceService';
@@ -26,6 +25,7 @@ import { maintenanceDuesService } from '@/services/maintenanceDuesService';
 import { smartHelpdeskService } from '@/services/smartHelpdeskService';
 import { notificationService } from '@/services/notificationService';
 import { ProfileImageModal } from '@/components/common/ProfileImageModal';
+import { JoinCommunityModal } from '@/components/community/JoinCommunityModal';
 import { resolveImageUrl, resolveUserAvatar } from '@/utils/imageUrlUtils';
 import {
   VIEW_FEED,
@@ -80,7 +80,7 @@ interface MenuItemProps {
   isLast?: boolean;
 }
 
-function MenuItem({
+const MenuItem = React.memo(function MenuItem({
   icon,
   label,
   sublabel,
@@ -141,9 +141,9 @@ function MenuItem({
       <Ionicons name="chevron-forward" size={15} color={palette.textMuted} />
     </TouchableOpacity>
   );
-}
+});
 
-function HubSectionHeader({
+const HubSectionHeader = React.memo(function HubSectionHeader({
   title,
   icon,
   iconColor,
@@ -166,11 +166,11 @@ function HubSectionHeader({
       <Text style={[styles.sectionHeader, { color: palette.eyebrow }]}>{title}</Text>
     </View>
   );
-}
+});
 
 type HubMenuItemConfig = Omit<MenuItemProps, 'isLast'> & { key: string; visible?: boolean };
 
-function HubMenuSection({
+const HubMenuSection = React.memo(function HubMenuSection({
   title,
   icon,
   iconColor,
@@ -197,7 +197,7 @@ function HubMenuSection({
       </View>
     </>
   );
-}
+});
 
 export default function ProfileScreen() {
   const { user: authUser, logout, isLoading: isAuthLoading, loadUser, hasModule } = useAuth();
@@ -207,6 +207,7 @@ export default function ProfileScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [passModalVisible, setPassModalVisible] = useState(false);
   const [showPhotoModal, setShowPhotoModal] = useState(false);
+  const [joinModalVisible, setJoinModalVisible] = useState(false);
 
   const { hasPerm, isAdmin, isSuperAdmin, hasMultiplePortals, availablePortals, switchToRole } = {
     ...usePermissions(),
@@ -248,7 +249,7 @@ export default function ProfileScreen() {
   const { data: myEvents = [], refetch: refetchEvents } = useQuery({
     queryKey: ['events', 'mine'],
     queryFn: () => eventService.getMyEvents(),
-    staleTime: 30_000,
+    staleTime: 60_000,
     enabled: modEvents,
   });
 
@@ -256,7 +257,7 @@ export default function ProfileScreen() {
   const { data: myListingsPage, refetch: refetchListings } = useQuery({
     queryKey: ['marketplace', 'mine'],
     queryFn: () => marketplaceService.getMyListings(),
-    staleTime: 30_000,
+    staleTime: 60_000,
     enabled: modMarket,
   });
 
@@ -264,7 +265,7 @@ export default function ProfileScreen() {
   const { data: myTeams = [], refetch: refetchTeams } = useQuery({
     queryKey: ['sports', 'my-teams'],
     queryFn: () => sportsService.getMyTeams(),
-    staleTime: 30_000,
+    staleTime: 60_000,
     enabled: modSports,
   });
 
@@ -288,11 +289,11 @@ export default function ProfileScreen() {
   const { data: unreadNotifsCount = 0, refetch: refetchNotifs } = useQuery({
     queryKey: ['notifications', 'unread-count'],
     queryFn: () => notificationService.getUnreadCount(),
-    staleTime: 30_000,
+    staleTime: 60_000,
   });
 
-  // Merge live DB profile with Zustand auth user
-  const user = dbProfile || authUser;
+  // Merge live DB profile with Zustand auth user (preserve all resident fields)
+  const user = { ...(authUser || {}), ...(dbProfile || {}) } as any;
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -340,9 +341,10 @@ export default function ProfileScreen() {
     try {
       const unitText = [tower, flatNumber].filter(Boolean).join(' - ') || 'Unit not assigned';
       const statusText = user?.status === 'ACTIVE' ? 'Verified Active' : (user?.status || 'Active');
+      const memberId = user?.id ? `MANA-${String(user.id).padStart(4, '0')}` : 'PENDING';
       await Share.share({
         title: `${communityName} Pass`,
-        message: `🛡️ *${communityName} Resident Pass*\nName: ${displayName}\nUnit: ${unitText}\nSociety: ${communityName}\nStatus: ${statusText}`,
+        message: `🛡️ *${communityName} Resident Pass*\nName: ${displayName}\nMember ID: ${memberId}\nUnit: ${unitText}\nSociety: ${communityName}\nStatus: ${statusText}`,
       });
     } catch {
       // Ignored
@@ -359,74 +361,91 @@ export default function ProfileScreen() {
     );
   }
 
-  // Community service permissions (gated by user permission AND community module)
-  const showEmergency      = hasPerm(VIEW_EMERGENCY) && hasModule('EMERGENCY');
-  const showFinance        = hasPerm(VIEW_MAINTENANCE_DUES) && hasModule('FINANCE_MGMT');
-  const showHelpdesk       = hasPerm(VIEW_TICKETS) && hasModule('HELPDESK');
-  const showGroupBuying    = hasPerm(VIEW_GROUP_BUYING) && hasModule('GROUP_BUYING');
-  const showTrips          = hasPerm(VIEW_TRIPS) && hasModule('TRIPS');
-  const showDiscover       = hasPerm(VIEW_DISCOVER) && hasModule('DISCOVER');
-  const showVisitors       = (isAdmin || hasPerm(VIEW_VISITORS)) && hasModule('VISITORS');
-  const showFeedItems      = (isAdmin || hasPerm(VIEW_FEED)) && hasModule('COMMUNITY_FEED');
-  const showAmenities      = hasPerm(VIEW_AMENITIES) && hasModule('FACILITIES');
-  const showHealth         = (isAdmin || hasPerm(VIEW_HEALTH_GUARD)) && hasModule('HEALTH');
-  const showWellness       = (isAdmin || hasPerm(VIEW_HEALTH_GUARD)) && hasModule('WELLNESS');
-  const showHomeServices   = (isAdmin || hasPerm(VIEW_HOME_SERVICE)) && hasModule('SERVICE_PLATFORM');
-  const showParking        = (isAdmin || hasPerm(VIEW_VISITORS) || hasPerm(VIEW_AMENITIES)) && hasModule('PARKING');
-  const showFood           = (isAdmin || hasPerm(VIEW_FOOD_MENU)) && hasModule('FOOD_OS');
-  const showSmartHome      = (isAdmin || hasPerm(VIEW_AMENITIES)) && hasModule('SMART_HOME');
-  const showNotices        = hasPerm(VIEW_NOTICES) && hasModule('NOTICES');
-  const showGovernance     = (isAdmin || hasPerm(VIEW_NOTICES) || hasPerm(VIEW_POLLS)) && hasModule('GOVERNANCE');
-  const showProcurement    = (isAdmin || hasPerm(VIEW_HOME_SERVICE) || hasPerm(VIEW_MARKETPLACE)) && hasModule('MAINTENANCE');
-  const showKittyCircles   = (isAdmin || hasPerm(VIEW_EVENTS) || hasPerm(VIEW_FEED)) && (hasModule('EVENTS') || hasModule('COMMUNITY_FEED'));
-  const showCommute        = (isAdmin || hasPerm(VIEW_TRIPS) || hasPerm(VIEW_FEED)) && hasModule('COMMUTE');
-  const showPets           = (isAdmin || hasPerm(VIEW_FEED)) && hasModule('PETS');
-  const showOffers         = (isAdmin || hasPerm(VIEW_MARKETPLACE)) && hasModule('COMMERCE');
-  const showAcademy        = (isAdmin || hasPerm(VIEW_FEED)) && hasModule('ACADEMY');
-  const showCpos           = (isAdmin || hasPerm(VIEW_MARKETPLACE) || hasPerm(VIEW_AMENITIES)) && hasModule('CPOS');
-  const showJobs           = hasPerm(VIEW_JOBS) && hasModule('JOBS');
-  const showAiAssistant    = (isAdmin || hasPerm(VIEW_FEED) || hasPerm(VIEW_VISITORS)) && hasModule('AI_CONCIERGE');
-  const showHousehold      = isAdmin || hasPerm(VIEW_VISITORS) || hasPerm(VIEW_FEED);
-
-  // Explore items permissions
-  const showSports = hasPerm(VIEW_SPORTS_MENU) && hasModule('SPORTS');
-  const showPolls = hasPerm(VIEW_POLLS) && hasModule('POLLS');
-  const showMarketplace = hasPerm(VIEW_MARKETPLACE) && hasModule('MARKETPLACE');
-
-  // Wealth & investment permissions
-  const showPersonalFinance = (hasPerm(VIEW_PERSONAL_FINANCE) || hasPerm('Manage Personal Finance')) && hasModule('PERSONAL_FINANCE');
-  const showFixedDeposits   = (hasPerm(VIEW_FIXED_DEPOSITS)   || showPersonalFinance) && hasModule('PERSONAL_FINANCE');
-  const showDigitalGold     = (hasPerm(VIEW_DIGITAL_GOLD)     || showPersonalFinance) && hasModule('PERSONAL_FINANCE');
-  const showMutualFunds     = (hasPerm(VIEW_MUTUAL_FUNDS)     || showPersonalFinance) && hasModule('PERSONAL_FINANCE');
-  const showLoans           = (hasPerm(VIEW_LOANS)            || showPersonalFinance) && hasModule('PERSONAL_FINANCE');
-
-  // Payment & transfer permissions
-  const showSplitBill  = hasPerm(VIEW_SPLIT_BILL) && hasModule('PAYMENTS');
-  const showScanPay    = hasPerm(VIEW_SCAN_PAY) && hasModule('PAYMENTS');
-  const showSendMoney  = hasPerm(VIEW_SEND_MONEY) && hasModule('PAYMENTS');
-  const showUpiHistory = hasPerm(VIEW_UPI_HISTORY) && hasModule('PAYMENTS');
-  const showPayments   = (isAdmin || showScanPay || showSendMoney || showUpiHistory) && hasModule('PAYMENTS');
-
-  // Lifestyle permissions
-  const showMovies      = hasPerm(VIEW_MOVIES) && hasModule('ENTERTAINMENT');
-  const showVehicleCare = hasPerm(VIEW_VEHICLE_CARE) && hasModule('VISITORS');
-  const showCalendar    = hasPerm(VIEW_CALENDAR) && hasModule('CALENDAR');
-  const showHealthGuard = hasPerm(VIEW_HEALTH_GUARD) && hasModule('SAFETY');
+  const {
+    showEmergency, showFinance, showHelpdesk, showGroupBuying, showTrips,
+    showDiscover, showVisitors, showFeedItems, showAmenities, showHealth,
+    showWellness, showHomeServices, showParking, showFood, showSmartHome,
+    showNotices, showGovernance, showProcurement, showKittyCircles, showCommute,
+    showPets, showOffers, showAcademy, showCpos, showJobs, showAiAssistant,
+    showHousehold, showSports, showPolls, showMarketplace,
+    showPersonalFinance, showFixedDeposits, showDigitalGold, showMutualFunds, showLoans,
+    showSplitBill, showScanPay, showSendMoney, showUpiHistory, showPayments,
+    showMovies, showVehicleCare, showCalendar, showHealthGuard,
+  } = useMemo(() => {
+    const p = (perm: string) => hasPerm(perm);
+    const m = (mod: string) => hasModule(mod);
+    const adm = isAdmin;
+    const _showPersonalFinance = (p(VIEW_PERSONAL_FINANCE) || p('Manage Personal Finance')) && m('PERSONAL_FINANCE');
+    const _showScanPay   = p(VIEW_SCAN_PAY) && m('PAYMENTS');
+    const _showSendMoney = p(VIEW_SEND_MONEY) && m('PAYMENTS');
+    const _showUpiHistory = p(VIEW_UPI_HISTORY) && m('PAYMENTS');
+    return {
+      showEmergency:      p(VIEW_EMERGENCY) && m('EMERGENCY'),
+      showFinance:        p(VIEW_MAINTENANCE_DUES) && m('FINANCE_MGMT'),
+      showHelpdesk:       p(VIEW_TICKETS) && m('HELPDESK'),
+      showGroupBuying:    p(VIEW_GROUP_BUYING) && m('GROUP_BUYING'),
+      showTrips:          p(VIEW_TRIPS) && m('TRIPS'),
+      showDiscover:       p(VIEW_DISCOVER) && m('DISCOVER'),
+      showVisitors:       (adm || p(VIEW_VISITORS)) && m('VISITORS'),
+      showFeedItems:      (adm || p(VIEW_FEED)) && m('COMMUNITY_FEED'),
+      showAmenities:      p(VIEW_AMENITIES) && m('FACILITIES'),
+      showHealth:         (adm || p(VIEW_HEALTH_GUARD)) && m('HEALTH'),
+      showWellness:       (adm || p(VIEW_HEALTH_GUARD)) && m('WELLNESS'),
+      showHomeServices:   (adm || p(VIEW_HOME_SERVICE)) && m('SERVICE_PLATFORM'),
+      showParking:        (adm || p(VIEW_VISITORS) || p(VIEW_AMENITIES)) && m('PARKING'),
+      showFood:           (adm || p(VIEW_FOOD_MENU)) && m('FOOD_OS'),
+      showSmartHome:      (adm || p(VIEW_AMENITIES)) && m('SMART_HOME'),
+      showNotices:        p(VIEW_NOTICES) && m('NOTICES'),
+      showGovernance:     (adm || p(VIEW_NOTICES) || p(VIEW_POLLS)) && m('GOVERNANCE'),
+      showProcurement:    (adm || p(VIEW_HOME_SERVICE) || p(VIEW_MARKETPLACE)) && m('MAINTENANCE'),
+      showKittyCircles:   (adm || p(VIEW_EVENTS) || p(VIEW_FEED)) && (m('EVENTS') || m('COMMUNITY_FEED')),
+      showCommute:        (adm || p(VIEW_TRIPS) || p(VIEW_FEED)) && m('COMMUTE'),
+      showPets:           (adm || p(VIEW_FEED)) && m('PETS'),
+      showOffers:         (adm || p(VIEW_MARKETPLACE)) && m('COMMERCE'),
+      showAcademy:        (adm || p(VIEW_FEED)) && m('ACADEMY'),
+      showCpos:           (adm || p(VIEW_MARKETPLACE) || p(VIEW_AMENITIES)) && m('CPOS'),
+      showJobs:           p(VIEW_JOBS) && m('JOBS'),
+      showAiAssistant:    (adm || p(VIEW_FEED) || p(VIEW_VISITORS)) && m('AI_CONCIERGE'),
+      showHousehold:      adm || p(VIEW_VISITORS) || p(VIEW_FEED),
+      showSports:         p(VIEW_SPORTS_MENU) && m('SPORTS'),
+      showPolls:          p(VIEW_POLLS) && m('POLLS'),
+      showMarketplace:    p(VIEW_MARKETPLACE) && m('MARKETPLACE'),
+      showPersonalFinance: _showPersonalFinance,
+      showFixedDeposits:  (p(VIEW_FIXED_DEPOSITS) || _showPersonalFinance) && m('PERSONAL_FINANCE'),
+      showDigitalGold:    (p(VIEW_DIGITAL_GOLD) || _showPersonalFinance) && m('PERSONAL_FINANCE'),
+      showMutualFunds:    (p(VIEW_MUTUAL_FUNDS) || _showPersonalFinance) && m('PERSONAL_FINANCE'),
+      showLoans:          (p(VIEW_LOANS) || _showPersonalFinance) && m('PERSONAL_FINANCE'),
+      showSplitBill:      p(VIEW_SPLIT_BILL) && m('PAYMENTS'),
+      showScanPay:        _showScanPay,
+      showSendMoney:      _showSendMoney,
+      showUpiHistory:     _showUpiHistory,
+      showPayments:       (adm || _showScanPay || _showSendMoney || _showUpiHistory) && m('PAYMENTS'),
+      showMovies:         p(VIEW_MOVIES) && m('ENTERTAINMENT'),
+      showVehicleCare:    p(VIEW_VEHICLE_CARE) && m('VISITORS'),
+      showCalendar:       p(VIEW_CALENDAR) && m('CALENDAR'),
+      showHealthGuard:    p(VIEW_HEALTH_GUARD) && m('SAFETY'),
+    };
+  }, [isAdmin, hasPerm, hasModule]);
 
   const flatNumber = user.flatNumber || user.flatNo;
   const tower = user.tower || user.block;
+  const hasCommunity = Boolean(resolvedCommunityId);
   const communityName =
-    knownCommunityName ||
-    communityDetails?.name ||
-    communityDetails?.communityName ||
-    'My Community';
+    hasCommunity
+      ? knownCommunityName ||
+        communityDetails?.name ||
+        communityDetails?.communityName ||
+        'My Community'
+      : 'Mana Standalone';
   const profilePhoto = resolveUserAvatar(user);
   const displayName =
     user.fullName || user.name || authUser?.fullName || authUser?.name || (user.email ? user.email.split('@')[0] : 'Member');
   const hasPhoto = !photoError && !!profilePhoto;
   const primaryRoleLabel = (user.role || 'RESIDENT').replace(/_/g, ' ').toUpperCase();
   const verifiedBadgeLabel =
-    user.status === 'ACTIVE' ? `VERIFIED ${primaryRoleLabel}` : 'PENDING VERIFICATION';
+    !hasCommunity
+      ? 'STANDALONE ACCOUNT'
+      : (user.status === 'ACTIVE' ? `VERIFIED ${primaryRoleLabel}` : 'PENDING VERIFICATION');
 
   const totalEventsCount = myEvents.length;
   const totalListingsCount =
@@ -578,7 +597,14 @@ export default function ProfileScreen() {
 
             {/* Unit Details & Tags Pill Row */}
             <View style={styles.unitPillsRow}>
-              {tower && flatNumber && (
+              {!hasCommunity && (
+                <View style={styles.unitPill}>
+                  <Ionicons name="compass-outline" size={12} color="#A5B4FC" />
+                  <Text style={styles.unitPillText}>Standalone Account</Text>
+                </View>
+              )}
+
+              {hasCommunity && tower && flatNumber && (
                 <View style={styles.unitPill}>
                   <Ionicons name="home" size={12} color="#A5B4FC" />
                   <Text style={styles.unitPillText}>
@@ -604,16 +630,25 @@ export default function ProfileScreen() {
 
             {/* Quick Hero Actions */}
             <View style={styles.heroActionsRow}>
-              {showVisitors && (
-              <TouchableOpacity
-                style={styles.heroPassBtn}
-                onPress={() => setPassModalVisible(true)}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="qr-code-outline" size={16} color="#fff" />
-                <Text style={styles.heroPassBtnText}>Resident Pass</Text>
-              </TouchableOpacity>
-              )}
+              {!hasCommunity ? (
+                <TouchableOpacity
+                  style={styles.heroPassBtn}
+                  onPress={() => setJoinModalVisible(true)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="add-circle-outline" size={16} color="#fff" />
+                  <Text style={styles.heroPassBtnText}>Join Community</Text>
+                </TouchableOpacity>
+              ) : showVisitors ? (
+                <TouchableOpacity
+                  style={styles.heroPassBtn}
+                  onPress={() => setPassModalVisible(true)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="qr-code-outline" size={16} color="#fff" />
+                  <Text style={styles.heroPassBtnText}>Resident Pass</Text>
+                </TouchableOpacity>
+              ) : null}
 
               <TouchableOpacity
                 style={styles.heroEditBtn}
@@ -626,6 +661,46 @@ export default function ProfileScreen() {
             </View>
           </LinearGradient>
         </View>
+
+        {/* ── Standalone Join Community Action Card ────────────────── */}
+        {!hasCommunity && (
+          <View style={styles.joinCommCardWrap}>
+            <View
+              style={[
+                styles.joinCommCard,
+                { backgroundColor: palette.surface, borderColor: palette.primaryBorder },
+              ]}
+            >
+              <View style={styles.joinCommRow}>
+                <View style={[styles.joinCommIconWrap, { backgroundColor: palette.primaryLight }]}>
+                  <Ionicons name="business" size={24} color={palette.link} />
+                </View>
+                <View style={styles.joinCommInfo}>
+                  <Text style={[styles.joinCommTitle, { color: palette.text }]}>Join Your Community</Text>
+                  <Text style={[styles.joinCommSub, { color: palette.textMuted }]}>
+                    Have an invite code from your housing society or apartment? Link your flat now to access security gate passes, visitor approvals, society billing & amenities.
+                  </Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                style={styles.joinCommBtnWrap}
+                onPress={() => setJoinModalVisible(true)}
+                activeOpacity={0.85}
+              >
+                <LinearGradient
+                  colors={palette.primaryGradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.joinCommBtn}
+                >
+                  <Ionicons name="key-outline" size={16} color="#fff" style={{ marginRight: 6 }} />
+                  <Text style={styles.joinCommBtnText}>Enter Invite Code</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
 
         {/* ── Pending Dues Quick Alert Banner (Conditional) ───────── */}
         {showFinance && pendingDuesTotal > 0 && (
@@ -810,8 +885,8 @@ export default function ProfileScreen() {
             { key: 'vehicles', visible: showParking, icon: 'car-sport-outline', label: 'My Vehicles', sublabel: 'Register plates for resident gate access', onPress: () => router.push('/profile/vehicles'), iconColor: '#2563EB', iconBg: '#DBEAFE' },
             { key: 'vehicle-care', visible: showVehicleCare, icon: 'car-sport-outline', label: 'Vehicle Care & Wash', sublabel: 'Doorstep wash, detailing & monthly plans', onPress: () => router.push('/vehicle-care'), iconColor: '#2563EB', iconBg: '#EFF6FF', badge: 'WASH', badgeBg: '#DBEAFE', badgeColor: '#2563EB' },
             { key: 'trusted', visible: showVisitors, icon: 'people-circle-outline', label: 'Trusted Visitors', sublabel: 'Recurring maid, driver and family entry', onPress: () => router.push('/visitors/trusted'), iconColor: '#059669', iconBg: '#D1FAE5' },
-            { key: 'packages', visible: showVisitors, icon: 'cube-outline', label: 'Package Room', sublabel: 'Delivery collection and OTPs', onPress: () => router.push('/packages'), iconColor: '#D97706', iconBg: '#FEF3C7' },
-            { key: 'intercom', visible: showVisitors, icon: 'videocam-outline', label: 'Resident Intercom', sublabel: 'Call the gate guard before entry', onPress: () => router.push('/intercom'), iconColor: '#4F46E5', iconBg: '#E0E7FF' },
+            { key: 'packages', visible: showVisitors, icon: 'cube-outline', label: 'Package Room', sublabel: 'Delivery collection and OTPs', onPress: () => router.push('/visitors/packages'), iconColor: '#D97706', iconBg: '#FEF3C7' },
+            { key: 'intercom', visible: showVisitors, icon: 'videocam-outline', label: 'Resident Intercom', sublabel: 'Call the gate guard before entry', onPress: () => router.push('/visitors/intercom'), iconColor: '#4F46E5', iconBg: '#E0E7FF' },
             { key: 'helpdesk', visible: showHelpdesk, icon: 'headset-outline', label: 'Smart Helpdesk', sublabel: 'Society maintenance complaints & support', onPress: () => router.push('/helpdesk'), iconColor: '#D97706', iconBg: '#FEF3C7', badge: totalTicketsCount > 0 ? `${totalTicketsCount} Open` : undefined, badgeBg: '#FEF3C7', badgeColor: '#D97706' },
             { key: 'food', visible: showFood, icon: 'restaurant-outline', label: 'Community Kitchen', sublabel: 'Home chefs, catering & daily meal orders', onPress: () => router.push('/food'), iconColor: '#E11D48', iconBg: '#FFE4E6' },
             { key: 'automation', visible: showSmartHome, icon: 'hardware-chip-outline', label: 'Smart Home & IoT', sublabel: 'Automations, scenes & smart device schedules', onPress: () => router.push('/automation'), iconColor: '#7C3AED', iconBg: '#EDE9FE', badge: 'IoT', badgeBg: '#EDE9FE', badgeColor: '#7C3AED' },
@@ -1035,18 +1110,81 @@ export default function ProfileScreen() {
         name={displayName}
         subtitle={[tower, flatNumber].filter(Boolean).join(' • ') || communityName}
       />
+
+      {/* Join Community Modal */}
+      <JoinCommunityModal
+        visible={joinModalVisible}
+        onClose={() => setJoinModalVisible(false)}
+        onSuccess={() => {
+          refetchProfile();
+          onRefresh();
+        }}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  // ── Standalone Join Community Action Card ────────────────────────
+  joinCommCardWrap: {
+    paddingHorizontal: 16,
+    marginTop: 14,
+  },
+  joinCommCard: {
+    borderWidth: 1,
+    borderRadius: RADIUS.xl,
+    padding: 16,
+    ...SHADOWS.sm,
+  },
+  joinCommRow: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'flex-start',
+  },
+  joinCommIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  joinCommInfo: {
+    flex: 1,
+  },
+  joinCommTitle: {
+    fontSize: 15,
+    fontFamily: FONTS.displayBold,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  joinCommSub: {
+    fontSize: 12,
+    lineHeight: 18,
+    marginBottom: 12,
+  },
+  joinCommBtnWrap: {
+    marginTop: 4,
+  },
+  joinCommBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 40,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 16,
+  },
+  joinCommBtnText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',
   },
   bodyWrap: {
     flex: 1,
-    backgroundColor: THEME.background,
+    backgroundColor: COLORS.background,
   },
   loadingContainer: {
     flex: 1,
@@ -1068,9 +1206,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 12,
-    backgroundColor: THEME.surface,
+    backgroundColor: COLORS.surface,
     borderBottomWidth: 1,
-    borderColor: THEME.border,
+    borderColor: COLORS.border,
     ...SHADOWS.sm,
   },
   topBarLeft: {
@@ -1080,12 +1218,12 @@ const styles = StyleSheet.create({
     fontSize: 19,
     fontFamily: FONTS.displayBold,
     fontWeight: '800',
-    color: THEME.textPrimary,
+    color: COLORS.text,
     letterSpacing: -0.3,
   },
   topBarSubtitle: {
     fontSize: 11.5,
-    color: THEME.textSecondary,
+    color: COLORS.textMuted,
     marginTop: 1,
     fontFamily: FONTS.medium,
   },

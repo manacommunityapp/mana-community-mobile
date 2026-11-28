@@ -3,7 +3,6 @@ import { LogBox } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 
 // Suppress dev warning and error overlays in the mobile app UI
-LogBox.ignoreAllLogs(true);
 LogBox.ignoreLogs([
   'Unknown child element passed to Stack',
   'Unknown child element passed to Tabs',
@@ -25,7 +24,9 @@ import { useDeviceSecurity } from '@/hooks/useDeviceSecurity';
 import { setupGlobalFonts } from '@/utils/globalFonts';
 import { initSentry, setUser, clearUser } from '@/utils/sentry';
 import { validateEnvConfig } from '@/utils/security';
+import { CONFIG } from '@/constants/config';
 import { offlineSyncService } from '@/services/offlineSyncService';
+import { backgroundSync } from '@/services/backgroundSync';
 import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { getPortalForRole } from '@/hooks/useRoleSwitcher';
 import { useAppBiometrics } from '@/hooks/useAppBiometrics';
@@ -35,7 +36,7 @@ import { ThemeProvider, useAppTheme } from '@/context/ThemeContext';
 
 SplashScreen.preventAutoHideAsync();
 initSentry();
-validateEnvConfig();
+validateEnvConfig(CONFIG.API_BASE_URL, CONFIG.WS_URL);
 offlineSyncService.init();
 
 const queryClient = new QueryClient({
@@ -55,6 +56,10 @@ function AuthGuard() {
   useIdleTimeout(isAuthenticated && !isPending, logout);
   useDeviceSecurity();
   useRealtimeSync(isAuthenticated && !isPending);
+
+  useEffect(() => {
+    if (isAuthenticated && user?.id) void backgroundSync.run();
+  }, [isAuthenticated, user?.id, user?.communityId]);
 
   useEffect(() => {
     if (isAuthenticated && user?.id) {
@@ -94,9 +99,20 @@ function AuthGuard() {
 
     // Fully verified — send to role-appropriate home
     if (inOnboarding || inAuth) {
-      const primaryRole = user?.roles?.[0] || user?.role || 'RESIDENT';
-      const portal = getPortalForRole(primaryRole);
-      router.replace((portal?.route ?? '/tabs/feed') as any);
+      const rawRoles = (user?.roles && user.roles.length > 0)
+        ? user.roles
+        : (user?.role ? [user.role] : []);
+      const upperRoles = rawRoles.map((r) => String(r).trim().toUpperCase());
+
+      // If user has USER or any resident role among their roles, land in resident home
+      const RESIDENT_ROLES = new Set(['USER', 'RESIDENT', 'MEMBER', 'OWNER', 'TENANT']);
+      if (upperRoles.length === 0 || upperRoles.some((r) => RESIDENT_ROLES.has(r))) {
+        router.replace('/tabs/feed');
+      } else {
+        const primaryRole = upperRoles[0] || 'RESIDENT';
+        const portal = getPortalForRole(primaryRole);
+        router.replace((portal?.route ?? '/tabs/feed') as any);
+      }
     }
   }, [isAuthenticated, isLoading, isPending, segments]);
 
@@ -219,6 +235,7 @@ function RootLayout() {
             <Stack.Screen name="send-money" />
             <Stack.Screen name="upi-history" />
             <Stack.Screen name="vehicle-care" />
+            <Stack.Screen name="jewellery" />
             <Stack.Screen name="calendar" />
             <Stack.Screen name="healthguard" />
             <Stack.Screen name="procurement" />
@@ -255,6 +272,7 @@ function RootLayout() {
             <Stack.Screen name="vendor-finance" />
             <Stack.Screen name="my-money" />
             <Stack.Screen name="bookings" />
+            <Stack.Screen name="mkit" />
           </Stack>
         </QueryClientProvider>
         </TenantProvider>

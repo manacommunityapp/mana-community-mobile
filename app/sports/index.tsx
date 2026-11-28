@@ -12,10 +12,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { sportsService, doesSportMatchFilter } from '@/services/sportsService';
 import { facilityService, FacilityDto } from '@/services/facilityService';
-import { auctionService } from '@/services/auctionService';
 import { commuteService } from '@/services/commuteService';
 import { SportsRegisterModal, RegistrationRecord } from '@/components/sports/SportsRegisterModal';
 import { COLORS, SHADOWS, RADIUS, SPACING, FONTS, CONFIG } from '@/constants/config';
+import { SPORT_EMOJI, getVenueName } from '@/constants/sports';
+import { secureLog } from '@/security';
 import { useAuth } from '@/hooks/useAuth';
 import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { resolveImageUrl } from '@/utils/imageUrlUtils';
@@ -43,20 +44,13 @@ const SPORT_FILTERS = [
   { id: 'SWIMMING',     label: 'Swimming',     emoji: '🏊' },
 ] as const;
 
-const SPORT_EMOJI_MAP: Record<string, string> = {
-  BADMINTON: '🏸', CRICKET: '🏏', FOOTBALL: '⚽', TENNIS: '🎾',
-  TABLE_TENNIS: '🏓', PICKLEBALL: '🏓', SWIMMING: '🏊',
-  SWIMMING_POOL: '🏊', BASKETBALL: '🏀', VOLLEYBALL: '🏐',
-  CHESS: '♟️', CARROM: '🎯', GYM: '💪', SQUASH: '🎾',
-};
-
 const MEDAL_ICONS = ['🥇', '🥈', '🥉'];
 const MEDAL_COLORS = ['#F59E0B', '#94A3B8', '#D97706'];
 
 // ── Sport-specific score formatting ───────────────────────────────
 function formatMatchScore(m: MatchDto): { home: string; away: string; detail?: string } {
-  const dispHome = (m as any).homeScoreDisplay;
-  const dispAway = (m as any).awayScoreDisplay;
+  const dispHome = m.homeScoreDisplay;
+  const dispAway = m.awayScoreDisplay;
   if (dispHome != null && String(dispHome).trim() !== '' && dispAway != null && String(dispAway).trim() !== '') {
     return {
       home: String(dispHome).trim(),
@@ -137,6 +131,7 @@ export default function SportsHubScreen() {
   const [customRegistrations, setCustomRegistrations] = useState<RegistrationRecord[]>([]);
   const [wsScores, setWsScores] = useState<Record<number, Partial<MatchDto>>>({});
   const [scoreFlash, setScoreFlash] = useState<number | null>(null);
+  const scoreFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stompHubRef = useRef<Client | null>(null);
 
   const isSportsAdmin = useMemo(() => {
@@ -153,7 +148,8 @@ export default function SportsHubScreen() {
   const { data: liveMatches = [], refetch: refetchLive, isRefetching: isRefetchingLive } = useQuery<MatchDto[]>({
     queryKey: ['sports-live', user?.communityId],
     queryFn: () => sportsService.getLiveMatches(user?.communityId),
-    refetchInterval: 15_000,
+    refetchInterval: 30_000,
+    staleTime: 10_000,
   });
 
   const { data: todayMatches = [], refetch: refetchToday } = useQuery<MatchDto[]>({
@@ -220,13 +216,19 @@ export default function SportsHubScreen() {
     ]);
   };
 
+  const liveIdsKey = useMemo(() => {
+    if (!liveMatches || liveMatches.length === 0) return '';
+    return liveMatches
+      .filter(m => m.status === 'LIVE' || (m.status as string) === 'IN_PROGRESS')
+      .map(m => m.id)
+      .sort((a, b) => a - b)
+      .join(',');
+  }, [liveMatches]);
+
   // ── WebSocket: real-time score push for live matches ─────────────
   useEffect(() => {
-    if (!liveMatches || liveMatches.length === 0) return;
-    const liveIds = liveMatches
-      .filter(m => m.status === 'LIVE' || (m.status as string) === 'IN_PROGRESS')
-      .map(m => m.id);
-    if (liveIds.length === 0) return;
+    if (!liveIdsKey) return;
+    const liveIds = liveIdsKey.split(',').map(Number);
 
     let client: Client;
     (async () => {
@@ -256,15 +258,20 @@ export default function SportsHubScreen() {
                 if (Object.keys(patch).length > 0) {
                   setWsScores(prev => ({ ...prev, [id]: { ...(prev[id] ?? {}), ...patch } }));
                   setScoreFlash(id);
-                  setTimeout(() => setScoreFlash(cur => cur === id ? null : cur), 900);
+                  if (scoreFlashTimer.current) clearTimeout(scoreFlashTimer.current);
+                  scoreFlashTimer.current = setTimeout(() => setScoreFlash(cur => cur === id ? null : cur), 900);
                 }
-              } catch {}
+              } catch (err) {
+                secureLog.warn(`[SportsHub] WS message parse error: ${err instanceof Error ? err.message : String(err)}`);
+              }
             };
             client.subscribe(`/topic/sports.match.${id}`, handleUpdate);
             client.subscribe(`/topic/match/${id}/state`,  handleUpdate);
           });
         },
-        onStompError: () => {},
+        onStompError: (frame) => {
+          secureLog.warn(`[SportsHub] STOMP error: ${frame.headers?.message || 'unknown'}`);
+        },
       });
       client.activate();
       stompHubRef.current = client;
@@ -272,24 +279,23 @@ export default function SportsHubScreen() {
     return () => {
       stompHubRef.current?.deactivate();
       stompHubRef.current = null;
+      if (scoreFlashTimer.current) clearTimeout(scoreFlashTimer.current);
     };
-  // reconnect only when the set of live match IDs changes
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveMatches?.map(m => m.id).join(',')]);
+  }, [liveIdsKey]);
 
   // ── Derived Data ──────────────────────────────────────────────
   const filteredLive = useMemo(() => {
     if (!liveMatches) return [];
     return selectedSport === 'ALL'
       ? liveMatches
-      : liveMatches.filter((m) => doesSportMatchFilter((m as any).rawSportName || m.sport, selectedSport));
+      : liveMatches.filter((m) => doesSportMatchFilter(m.rawSportName || m.sport, selectedSport));
   }, [liveMatches, selectedSport]);
 
   const filteredToday = useMemo(() => {
     if (!todayMatches) return [];
     return selectedSport === 'ALL'
       ? todayMatches
-      : todayMatches.filter((m) => doesSportMatchFilter((m as any).rawSportName || m.sport, selectedSport));
+      : todayMatches.filter((m) => doesSportMatchFilter(m.rawSportName || m.sport, selectedSport));
   }, [todayMatches, selectedSport]);
 
   const scheduledMatches = useMemo(() => {
@@ -438,7 +444,7 @@ export default function SportsHubScreen() {
     openTournamentsWithFilteredEvents.reduce((acc, t) => acc + (t.filteredEvents?.length || t.events?.length || 0), 0),
   [openTournamentsWithFilteredEvents]);
 
-  const communityLabel = (user as any)?.community?.name || (user as any)?.communityName || 'Mana Community';
+  const communityLabel = (typeof user?.community === 'object' ? user.community?.name : undefined) || user?.communityName || 'Mana Community';
 
   // ── Render Helpers ────────────────────────────────────────────
 
@@ -469,7 +475,7 @@ export default function SportsHubScreen() {
               </View>
               <View style={s.heroScoreCol}>
                 <Text style={[s.heroScoreBig, { fontSize: 22, letterSpacing: 1 }]}>VS</Text>
-                <Text style={s.heroLeadStatus}>{typeof next.venue === 'string' ? next.venue : (next.venue as any)?.name || 'Community Arena'}</Text>
+                <Text style={s.heroLeadStatus}>{getVenueName(next.venue) || 'Community Arena'}</Text>
                 {next.round && <Text style={[s.heroLeadStatus, { marginTop: 2, fontWeight: '800' }]}>{next.round}</Text>}
               </View>
               <View style={s.heroTeamCol}>
@@ -520,7 +526,7 @@ export default function SportsHubScreen() {
           <View style={s.heroScoreCol}>
             <View style={{ alignItems: 'center' }}>
               <Text style={[s.heroScoreBig, scoreFlash === activeLiveMatch.id && s.heroScoreFlash]}>
-                {(activeLiveMatch as any).homeScoreDisplay || (activeLiveMatch as any).awayScoreDisplay
+                {activeLiveMatch.homeScoreDisplay || activeLiveMatch.awayScoreDisplay
                   ? `${scoreInfo.home} : ${scoreInfo.away}`
                   : (
                     <>
@@ -568,10 +574,10 @@ export default function SportsHubScreen() {
             <Text style={s.heroTeamName} numberOfLines={1}>{activeLiveMatch.awayTeamName || 'Away'}</Text>
           </View>
         </TouchableOpacity>
-        {activeLiveMatch.venue && (
+        {Boolean(getVenueName(activeLiveMatch.venue)) && (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 2 }}>
             <Ionicons name="location-outline" size={10} color="#A5B4FC" />
-            <Text style={{ fontSize: 10, color: '#A5B4FC' }}>{typeof activeLiveMatch.venue === 'string' ? activeLiveMatch.venue : ''}</Text>
+            <Text style={{ fontSize: 10, color: '#A5B4FC' }}>{getVenueName(activeLiveMatch.venue)}</Text>
           </View>
         )}
         {filteredLive.length > 1 && (
@@ -713,7 +719,7 @@ export default function SportsHubScreen() {
             {profileStats.stats.length > 0 && (
               <View style={s.profileSportStatsRow}>
                 {profileStats.stats.slice(0, 4).map((ss, i) => {
-                  const e = SPORT_EMOJI_MAP[ss.sport?.toUpperCase()] || '🏅';
+                  const e = SPORT_EMOJI[ss.sport?.toUpperCase()] || '🏅';
                   const matches = ss.matchesPlayed || ss.matches || 0;
                   const winRate = ss.wins != null && matches > 0
                     ? Math.round((ss.wins / matches) * 100)
@@ -873,7 +879,7 @@ export default function SportsHubScreen() {
                     {displayEvents.length > 0 && <View style={s.eventsListWrap}>
                       {displayEvents.map((ev: DashboardEventCardDto) => {
                         const sportUp = (ev.sportName || '').toUpperCase().replace(/\s+/g, '_');
-                        const sportEmoji = SPORT_EMOJI_MAP[sportUp] || '🏅';
+                        const sportEmoji = SPORT_EMOJI[sportUp] || '🏅';
                         const isRegistered = ev.myRegistrationId != null || allRegistrations.some(r => String(r.id) === String(ev.id) || r.tournamentName === ev.name);
                         const max = ev.maxParticipants ?? 0;
                         const registered = ev.registeredCount ?? 0;
@@ -925,7 +931,7 @@ export default function SportsHubScreen() {
                             </View>
 
                             <View style={s.eventActionRow}>
-                              {ev.auctionStatus === 'ACTIVE' && (
+                              {['ACTIVE', 'LIVE'].includes(String(ev.auctionStatus).toUpperCase()) && (
                                 <TouchableOpacity
                                   style={s.auctionBadge}
                                   onPress={() => router.push(`/sports/auction/${ev.id}` as any)}
@@ -997,7 +1003,7 @@ export default function SportsHubScreen() {
               >
                 {allRegistrations.map(r => {
                   const isConfirmed = r.status === 'Confirmed';
-                  const emoji = SPORT_EMOJI_MAP[r.sport.toUpperCase().replace(/\s+/g, '_')] || '🏅';
+                  const emoji = SPORT_EMOJI[r.sport.toUpperCase().replace(/\s+/g, '_')] || '🏅';
                   const reg = r as any;
                   const cardWidth = allRegistrations.length > 1 ? Math.min(284, SCREEN_W - 76) : Math.max(260, SCREEN_W - 58);
                   return (
@@ -1106,10 +1112,10 @@ export default function SportsHubScreen() {
             </View>
           ) : (
             scheduledMatches.map((m, idx) => {
-              const sportEmoji = SPORT_EMOJI_MAP[m.sport?.toUpperCase()] || '🏅';
+              const sportEmoji = SPORT_EMOJI[m.sport?.toUpperCase()] || '🏅';
               const timeStr = m.scheduledAt ? safeFormat(m.scheduledAt, 'hh:mm a', 'Scheduled') : 'Scheduled';
               const dateStr = m.scheduledAt ? safeFormat(m.scheduledAt, 'dd MMM', '') : '';
-              const venue = typeof m.venue === 'string' ? m.venue : (m.venue as any)?.name || '';
+              const venue = getVenueName(m.venue);
               return (
                 <TouchableOpacity key={m.id || idx} style={[s.fixtureRow, idx > 0 && s.fixtureBorder]}
                   onPress={() => router.push(`/sports/match/${m.id}`)} activeOpacity={0.8}>
@@ -1172,7 +1178,7 @@ export default function SportsHubScreen() {
           ) : (
             <View style={s.resultsList}>
               {recentCompleted.map((res: any) => {
-                const sportEmoji = SPORT_EMOJI_MAP[res.sport?.toUpperCase()] || '🏅';
+                const sportEmoji = SPORT_EMOJI[res.sport?.toUpperCase()] || '🏅';
                 const score = formatMatchScore(res);
                 const winner = res.winnerTeamName;
                 const completedTime = res.endedAt || res.completedAt;
@@ -1212,10 +1218,10 @@ export default function SportsHubScreen() {
                       </View>
                     </View>
 
-                    {res.venue && (
+                    {Boolean(getVenueName(res.venue)) && (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 4 }}>
                         <Ionicons name="location-outline" size={9} color={COLORS.textMuted} />
-                        <Text style={{ fontSize: 9, color: COLORS.textMuted }}>{typeof res.venue === 'string' ? res.venue : ''}</Text>
+                        <Text style={{ fontSize: 9, color: COLORS.textMuted }}>{getVenueName(res.venue)}</Text>
                         {res.round && <><Text style={{ fontSize: 9, color: COLORS.textMuted }}> · </Text><Text style={{ fontSize: 9, color: COLORS.textMuted }}>{res.round}</Text></>}
                       </View>
                     )}
@@ -1252,7 +1258,7 @@ export default function SportsHubScreen() {
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.hScroll}>
               {sportsFacilities.map(court => {
-                const sportEmoji = SPORT_EMOJI_MAP[court.type?.toUpperCase()] || '🏟️';
+                const sportEmoji = SPORT_EMOJI[court.type?.toUpperCase()] || '🏟️';
                 return (
                   <TouchableOpacity key={court.id} style={s.courtCard}
                     onPress={() => router.push(`/sports/facility/${court.id}` as any)} activeOpacity={0.8}>

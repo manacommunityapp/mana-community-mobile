@@ -4,6 +4,7 @@ import {
   ScrollView, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import WorkspaceSwitcherBar from '@/components/common/WorkspaceSwitcherBar';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
@@ -75,6 +76,7 @@ export default function VendorDashboardScreen() {
 
   return (
     <SafeAreaView style={s.container} edges={['top']}>
+      <WorkspaceSwitcherBar />
       <ScrollView
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={VENDOR_COLORS.accent} />}
@@ -170,7 +172,7 @@ export default function VendorDashboardScreen() {
         </TouchableOpacity>
 
         {/* Availability toggle */}
-        <TouchableOpacity style={s.availCard} activeOpacity={0.8}>
+        <TouchableOpacity style={s.availCard} activeOpacity={0.8} onPress={() => router.push('/vendor/availability')}>
           <View style={s.availLeft}>
             <View style={s.availDot} />
             <View>
@@ -184,7 +186,7 @@ export default function VendorDashboardScreen() {
         {/* Upcoming bookings */}
         <View style={s.sectionHeader}>
           <Text style={s.sectionTitle}>Upcoming Bookings</Text>
-          <TouchableOpacity><Text style={s.seeAll}>See All</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push('/vendor/tabs/bookings')}><Text style={s.seeAll}>See All</Text></TouchableOpacity>
         </View>
         {upcomingBookings.map(b => (
           <View key={b.id} style={s.activityCard}>
@@ -211,7 +213,7 @@ export default function VendorDashboardScreen() {
         {/* Active work orders */}
         <View style={s.sectionHeader}>
           <Text style={s.sectionTitle}>Active Work Orders</Text>
-          <TouchableOpacity><Text style={s.seeAll}>See All</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push('/vendor/tabs/work-orders')}><Text style={s.seeAll}>See All</Text></TouchableOpacity>
         </View>
         {activeOrders.map(w => {
           const isUrgent = w.priority === 'URGENT' || w.priority === 'HIGH';

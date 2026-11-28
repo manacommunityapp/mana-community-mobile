@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { sportsService } from '@/services/sportsService';
+import { useAuth } from '@/hooks/useAuth';
 import { COLORS } from '@/constants/config';
 import type { SportsRaceResultResponse } from '@/types/api';
 
@@ -100,6 +101,14 @@ export default function RaceResultsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router  = useRouter();
   const matchId = Number(id);
+  const { user, hasRole, isAnyAdmin } = useAuth();
+
+  const canScore = Boolean(
+    user != null && (
+      isAnyAdmin ||
+      hasRole('ADMIN', 'COMMUNITY_ADMIN', 'SPORTS_ADMIN', 'SPORTS_REFEREE', 'MODERATOR')
+    )
+  );
 
   const [activeHeat, setActiveHeat] = useState<number | null>(null);
 
@@ -126,6 +135,15 @@ export default function RaceResultsScreen() {
           <Text style={s.back}>‹</Text>
         </TouchableOpacity>
         <Text style={s.title}>Race Results</Text>
+        {canScore && (
+          <TouchableOpacity
+            style={s.scorerBtn}
+            onPress={() => router.push(`/sports/race/score/${matchId}`)}
+            activeOpacity={0.8}
+          >
+            <Text style={s.scorerBtnText}>⏱ Live Scorer</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Heat filter */}
@@ -193,4 +211,6 @@ const s = StyleSheet.create({
   empty:       { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
   emptyIcon:   { fontSize: 40 },
   emptyText:   { fontSize: 15, color: COLORS.textMuted },
+  scorerBtn:   { backgroundColor: '#EEF2FF', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#C7D2FE' },
+  scorerBtnText: { fontSize: 12, fontWeight: '700', color: COLORS.primary },
 });
