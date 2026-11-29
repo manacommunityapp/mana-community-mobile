@@ -206,8 +206,8 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 12,
   },
-  rtlCard: { direction: 'rtl' },
-  rtlText: { textAlign: 'right' },
+  rtlCard: { alignItems: 'flex-end' },
+  rtlText: { textAlign: 'right', writingDirection: 'rtl' },
   promptHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   promptText: { flex: 1, fontSize: 15, fontWeight: '700', color: COLORS.text },
   speakerBtn: {

@@ -14,6 +14,18 @@ import type {
   SportsGenericLeaderboardEntry, SportsPlayerRankingResponse,
 } from '@/types/api';
 
+function generateCommandId(): string {
+  const c = (globalThis as any)?.crypto;
+  if (c && typeof c.randomUUID === 'function') {
+    return c.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    const v = ch === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 const BADGE_META_MAP: Record<string, { title: string; emoji: string; tier: 'legendary' | 'epic' | 'rare' | 'common' }> = {
   tournament_winner: { title: 'Tournament Champion', emoji: '🏆', tier: 'legendary' },
   runner_up:         { title: 'Runner-up',           emoji: '🥈', tier: 'epic' },
@@ -906,8 +918,28 @@ export const sportsService = {
     }
   },
 
+  async getMissedEvents(matchId: number, afterSequence = 0): Promise<any[]> {
+    try {
+      const res = await api.get<any[]>(`/tournament/match/${matchId}/events`, {
+        params: { afterSequence },
+      });
+      return Array.isArray(res.data) ? res.data : [];
+    } catch (err) {
+      logApiWarn('api', err);
+      return [];
+    }
+  },
+
+  async claimScorerLease(matchId: number, takeover = false): Promise<any> {
+    const res = await api.post(`/tournament/match/${matchId}/scorer-lease/claim`, null, {
+      params: { takeover },
+    });
+    return res.data;
+  },
+
   async recordCricketBall(matchId: number, data: import('@/types/api').BallEventRequest): Promise<any> {
-    const res = await api.post(`/tournament/match/${matchId}/ball`, data);
+    const payload = { ...data, commandId: data.commandId || generateCommandId() };
+    const res = await api.post(`/tournament/match/${matchId}/ball`, payload);
     return res.data;
   },
 
@@ -919,7 +951,8 @@ export const sportsService = {
   },
 
   async recordGenericScore(data: import('@/types/api').GenericScoreRequest): Promise<any> {
-    const res = await api.post('/tournament/match/generic/score', data);
+    const payload = { ...data, commandId: data.commandId || generateCommandId() };
+    const res = await api.post('/tournament/match/generic/score', payload);
     return res.data;
   },
 

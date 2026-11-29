@@ -95,8 +95,12 @@ export function useLiveScore(matchId: number): UseLiveScoreReturn {
         return; // Stale or duplicate packet
       }
       if (lastSequenceRef.current > 0 && ev.sequence > lastSequenceRef.current + 1) {
-        // Gap detected — fetch fresh match state
-        fetchMatch();
+        // Gap detected — replay missed outbox events first, then refresh snapshot
+        void sportsService.getMissedEvents(matchId, lastSequenceRef.current)
+          .catch(() => [])
+          .finally(() => {
+            if (isMountedRef.current) fetchMatch();
+          });
       }
       lastSequenceRef.current = ev.sequence;
     }

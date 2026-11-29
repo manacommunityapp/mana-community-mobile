@@ -803,6 +803,9 @@ export interface BallEventRequest {
   dismissalType?:     string;
   dismissedPlayerId?: number;
   fielderId?:         number;
+  commandId?:         string;
+  expectedVersion?:   number;
+  fencingToken?:      number;
 }
 
 export interface GenericScoreRequest {
@@ -819,6 +822,9 @@ export interface GenericScoreRequest {
   description?:   string;
   secondaryPlayerId?: number;
   teamSide?:      'A' | 'B';
+  commandId?:     string;
+  expectedVersion?: number;
+  fencingToken?:  number;
 }
 
 // ── Sports Community Challenges ────────────────────────────────

@@ -13,8 +13,6 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { CFPaymentGatewayService } from 'react-native-cashfree-pg-sdk';
-import { CFEnvironment, CFSession } from 'cashfree-pg-api-contract';
 import { COLORS, SPACING, RADIUS, SHADOWS } from '@/constants/config';
 import { paymentService } from '@/services/paymentService';
 import { interiorsMarketplaceService as service } from '@/services/interiorsMarketplaceService';
@@ -24,6 +22,17 @@ import type {
   InteriorProject,
   InteriorQuote,
 } from '@/types/interiors';
+
+let CFPaymentGatewayService: any = null;
+let CFSession: any = null;
+let CFEnvironment: any = null;
+try {
+  const sdk = require('react-native-cashfree-pg-sdk');
+  const contracts = require('cashfree-pg-api-contract');
+  CFPaymentGatewayService = sdk.CFPaymentGatewayService;
+  CFSession = contracts.CFSession;
+  CFEnvironment = contracts.CFEnvironment;
+} catch {}
 
 const STAGES = ['BRIEF_POSTED', 'QUOTES_RECEIVED', 'IN_EXECUTION', 'COMPLETED'] as const;
 
@@ -79,6 +88,9 @@ export default function InteriorProjectScreen() {
 
   const startCashfreePayment = async (m: InteriorPaymentMilestone) => {
     try {
+      if (!CFPaymentGatewayService || !CFSession) {
+        throw new Error('Cashfree payment is not available on this platform. Please use the mobile application.');
+      }
       const order = await service.createMilestoneCheckout(id, m.id);
       if (order.gateway !== 'CASHFREE' || !order.paymentSessionId) {
         throw new Error('Project not configured for Cashfree checkout.');

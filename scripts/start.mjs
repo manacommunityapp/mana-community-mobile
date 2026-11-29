@@ -51,6 +51,19 @@ function getLocalLanIp() {
 function startNodeBridgeProxy(proxyPort, targetPort) {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
+      // Handle CORS Preflight immediately for local dev
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, {
+          'Access-Control-Allow-Origin': req.headers.origin || '*',
+          'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, PATCH, OPTIONS',
+          'Access-Control-Allow-Headers': req.headers['access-control-request-headers'] || '*',
+          'Access-Control-Allow-Credentials': 'true',
+          'Access-Control-Max-Age': '86400',
+        });
+        res.end();
+        return;
+      }
+
       const options = {
         hostname: 'localhost',
         port: targetPort,
@@ -63,7 +76,12 @@ function startNodeBridgeProxy(proxyPort, targetPort) {
       };
 
       const proxyReq = http.request(options, (proxyRes) => {
-        res.writeHead(proxyRes.statusCode, proxyRes.headers);
+        const headers = { ...proxyRes.headers };
+        if (req.headers.origin) {
+          headers['access-control-allow-origin'] = req.headers.origin;
+          headers['access-control-allow-credentials'] = 'true';
+        }
+        res.writeHead(proxyRes.statusCode, headers);
         proxyRes.pipe(res, { end: true });
       });
 
