@@ -310,8 +310,9 @@ export const governanceService = {
 
   async getElections(): Promise<ElectionDto[]> {
     try {
-      const res = await api.get<ElectionDto[]>('/governance/elections');
-      return res.data ?? inMemoryElections;
+      const res = await api.get<any>('/governance/elections');
+      const raw = res.data?.data ?? res.data;
+      return Array.isArray(raw) && raw.length > 0 ? raw : inMemoryElections;
     } catch {
       return inMemoryElections;
     }
@@ -400,6 +401,36 @@ export const governanceService = {
   async openResolutionVoting(resolutionId: number, meetingId: number): Promise<any> {
     const res = await api.post<any>(`/governance/resolutions/${resolutionId}/open-voting`, { meetingId });
     return res.data;
+  },
+
+  async voteOnResolution(resolutionId: number, flatId: number, choice: 'FOR' | 'AGAINST' | 'ABSTAIN'): Promise<any> {
+    const res = await api.post<any>(`/governance/resolutions/${resolutionId}/vote`, { flatId, choice });
+    return res.data?.data ?? res.data;
+  },
+
+  async finalizeResolution(resolutionId: number): Promise<any> {
+    const res = await api.post<any>(`/governance/resolutions/${resolutionId}/finalize`, {});
+    return res.data?.data ?? res.data;
+  },
+
+  async getBylaws(communityId?: number): Promise<any> {
+    const res = await api.get<any>('/governance/bylaws', { params: communityId ? { communityId } : undefined });
+    return res.data?.data ?? res.data;
+  },
+
+  async updateBylaws(patch: Record<string, any>, communityId?: number): Promise<any> {
+    const res = await api.put<any>('/governance/bylaws', patch, { params: communityId ? { communityId } : undefined });
+    return res.data?.data ?? res.data;
+  },
+
+  async verifyVaultDocument(id: string | number): Promise<any> {
+    const res = await api.get<any>(`/governance/vault/${id}/verify`);
+    return res.data?.data ?? res.data;
+  },
+
+  async signoffApproval(id: number, decision: 'APPROVE' | 'REJECT', remarks?: string): Promise<any> {
+    const res = await api.post<any>(`/governance/approvals/${id}/signoff`, { decision, remarks });
+    return res.data?.data ?? res.data;
   },
 
   POSITION_LABELS,
