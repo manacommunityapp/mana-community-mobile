@@ -497,3 +497,9 @@ function filterSeedProducts(category?: FreshFoodProductCategory): FreshFoodProdu
   }
   return SEED_FRESH_PRODUCTS.filter((p) => p.category === category);
 }
+
+export async function skipNextDailyBasketDelivery(date?: string): Promise<DailyBasket> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+  const res = await apiClient.post<any>(`/api/v1/daily-basket/skip-next${qs}`, {});
+  return normalizeDailyBasket(res.data);
+}

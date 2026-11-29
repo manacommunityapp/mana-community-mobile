@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createMMKV, type MMKV } from 'react-native-mmkv';
+import type { MMKV } from 'react-native-mmkv';
 
 let mmkvInstance: MMKV | null = null;
 let mmkvInitialized = false;
@@ -8,9 +8,11 @@ function getMmkv(): MMKV | null {
   if (mmkvInitialized) return mmkvInstance;
   mmkvInitialized = true;
   try {
+    const { createMMKV } = require('react-native-mmkv');
     mmkvInstance = createMMKV({ id: 'mana_guard_wal_v1' });
   } catch {
-    // Expected in Expo Go / Jest / Web where Nitro JSI native binding is absent
+    // Expected in Expo Go / Jest / Web where Nitro JSI native binding is absent.
+    // Falls back cleanly to AsyncStorage.
     mmkvInstance = null;
   }
   return mmkvInstance;
