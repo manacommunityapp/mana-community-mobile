@@ -82,4 +82,10 @@ export const freshVendorService = {
     const res = await apiClient.post(`/v1/vendor/batches/${batchNumber}/release`, payload);
     return res.data;
   },
+
+  getDeliveryRoutes: async (date?: string): Promise<any[]> => {
+    const qs = date ? `?date=${date}` : '';
+    const res = await apiClient.get<any[]>(`/v1/fresh/manifests/routes${qs}`);
+    return res.data;
+  },
 };

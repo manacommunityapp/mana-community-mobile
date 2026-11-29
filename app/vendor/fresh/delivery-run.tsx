@@ -36,6 +36,33 @@ export default function FreshDeliveryRunScreen() {
 
   const loadDeliveries = async () => {
     try {
+      const routes = await freshVendorService.getDeliveryRoutes();
+      if (Array.isArray(routes) && routes.length > 0) {
+        const mapped: DropItem[] = [];
+        for (const r of routes) {
+          let stops: any[] = [];
+          try {
+            stops = typeof r.routeStopsJson === 'string' ? JSON.parse(r.routeStopsJson) : [];
+          } catch {
+            stops = [];
+          }
+          for (const s of stops) {
+            mapped.push({
+              id: String(s.fulfilmentGroupId || mapped.length + 1),
+              tower: s.address?.split('-')[0]?.trim() || `Stop #${s.sequence || mapped.length + 1}`,
+              flat: s.address || '',
+              resident: s.residentName || 'Resident',
+              orderNumber: s.orderNumber || `ORD-${mapped.length + 1}`,
+              items: `${s.specialInstructions || 'Ring doorbell'}${s.isCod ? ` • COD ₹${s.cashToCollect}` : ''}`,
+              status: 'PENDING',
+            });
+          }
+        }
+        if (mapped.length > 0) {
+          setDrops(mapped);
+          return;
+        }
+      }
       const groups = await freshVendorService.getVendorFulfilmentGroups(1);
       if (Array.isArray(groups) && groups.length > 0) {
         const mapped: DropItem[] = groups.map((g: any, idx: number) => ({
