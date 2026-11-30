@@ -56,9 +56,9 @@ export interface AdminDashboardStats {
   monthlyRevenue: number;
   monthlyExpenses: number;
   activeAlerts: number;
-  occupancyRate: number;
+  occupancyRate?: number;
   openTickets: number;
-  totalUnits: number;
+  totalUnits?: number;
 
   // 10-point Community Admin Dashboard parity fields
   ownerCount?: number;
@@ -90,6 +90,33 @@ export interface AnalyticsData {
 }
 
 // ── Backend response types ──────────────────────────────────────
+
+interface AdminDashboardStatsResponse {
+  totalUsers?: number;
+  pendingKycCount?: number;
+  activeVisitorsCount?: number;
+  expectedVisitorsTodayCount?: number;
+  facilityUtilizationPercent?: number | null;
+  openTicketsCount?: number;
+  ownerCount?: number;
+  tenantCount?: number;
+  outstandingDuesAmount?: number | string;
+  breachedSlaTicketsCount?: number;
+  eventAttendanceCount?: number;
+  contractRenewalsDueNext30DaysCount?: number;
+  residentCount?: number;
+  outstandingInvoiceCount?: number;
+  maintenanceCollectedThisMonthAmount?: number | string;
+  slaBreachedTicketsCount?: number;
+  monthlyFacilityBookingsCount?: number;
+  activeVendorContractsCount?: number;
+  contractsExpiringWithin30DaysCount?: number;
+  monthlyApprovedExpenseAmount?: number | string;
+  currentFinancialYearBudgetAmount?: number | string;
+  currentFinancialYearSpentAmount?: number | string;
+  communityPostsLast30DaysCount?: number;
+  pendingContentReportsCount?: number;
+}
 
 
 
@@ -219,7 +246,39 @@ interface FinanceVendorPaymentResponse {
 
 export const adminRoleService = {
   async getDashboardStats(): Promise<AdminDashboardStats> {
-    throw new Error('Admin dashboard metrics are not fully backed by live data yet.');
+    const { data } = await api.get<AdminDashboardStatsResponse>('/dashboard/admin/stats');
+    const residentCount = Number(data.residentCount ?? data.totalUsers ?? 0);
+    const maintenanceCollected = Number(data.maintenanceCollectedThisMonthAmount ?? 0);
+    const approvedExpenses = Number(data.monthlyApprovedExpenseAmount ?? 0);
+
+    return {
+      totalResidents: residentCount,
+      pendingApprovals: Number(data.pendingKycCount ?? 0),
+      monthlyRevenue: Number.isFinite(maintenanceCollected) ? maintenanceCollected : 0,
+      monthlyExpenses: Number.isFinite(approvedExpenses) ? approvedExpenses : 0,
+      // The current security alert feed consists of checked-in visitors.
+      activeAlerts: Number(data.activeVisitorsCount ?? 0),
+      openTickets: Number(data.openTicketsCount ?? 0),
+      ownerCount: Number(data.ownerCount ?? 0),
+      tenantCount: Number(data.tenantCount ?? 0),
+      residentCount,
+      maintenanceCollectedThisMonthAmount: Number.isFinite(maintenanceCollected) ? maintenanceCollected : 0,
+      outstandingInvoiceCount: Number(data.outstandingInvoiceCount ?? 0),
+      outstandingDuesAmount: Number(data.outstandingDuesAmount ?? 0),
+      activeVisitorsCount: Number(data.activeVisitorsCount ?? 0),
+      expectedVisitorsTodayCount: Number(data.expectedVisitorsTodayCount ?? 0),
+      slaBreachedTicketsCount: Number(data.slaBreachedTicketsCount ?? data.breachedSlaTicketsCount ?? 0),
+      eventAttendanceCount: Number(data.eventAttendanceCount ?? 0),
+      facilityUtilizationPercent: data.facilityUtilizationPercent == null
+        ? undefined
+        : Number(data.facilityUtilizationPercent),
+      monthlyFacilityBookingsCount: Number(data.monthlyFacilityBookingsCount ?? 0),
+      activeVendorContractsCount: Number(data.activeVendorContractsCount ?? 0),
+      contractsExpiringWithin30DaysCount: Number(data.contractsExpiringWithin30DaysCount ?? data.contractRenewalsDueNext30DaysCount ?? 0),
+      currentFinancialYearBudgetAmount: Number(data.currentFinancialYearBudgetAmount ?? 0),
+      currentFinancialYearSpentAmount: Number(data.currentFinancialYearSpentAmount ?? 0),
+      communityPostsLast30DaysCount: Number(data.communityPostsLast30DaysCount ?? 0),
+    };
   },
 
   async getApprovals(): Promise<AdminApproval[]> {

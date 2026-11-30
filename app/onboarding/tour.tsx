@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Dimensions, NativeScrollEvent, NativeSyntheticEvent, Animated,
+  Dimensions, NativeScrollEvent, NativeSyntheticEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -18,18 +18,32 @@ const SLIDES = [
     features: ['Community Feed', 'Events & RSVP', 'Polls & Voting', 'Push Notifications'],
   },
   {
+    emoji:    '🛡️',
+    color:    '#10B981',
+    title:    'Smart Gate & 24/7 Security',
+    desc:     'Digital gate passes for visitors, delivery PINs, automated staff clock-in, and one-tap emergency guard hotline.',
+    features: ['Guest QR Pass', 'Delivery PIN', 'Maid Log', 'Emergency SOS'],
+  },
+  {
+    emoji:    '🏟️',
+    color:    '#F59E0B',
+    title:    'Sports Arena & Tournaments',
+    desc:     'Book clubhouse courts in seconds, register for community tournaments, and track real-time scoreboards.',
+    features: ['Court Booking', 'Live Scoreboard', 'Society Cups', 'Player Ratings'],
+  },
+  {
     emoji:    '🛒',
-    color:    '#059669',
-    title:    'Buy · Sell · Trade',
-    desc:     'A full marketplace just for your community — buy pre-loved items, list what you no longer need, and bid in live resident auctions.',
-    features: ['Verified Listings', 'Live Auctions', 'Group Deals', 'Safe Handover'],
+    color:    '#A855F7',
+    title:    'Local Market & Live Auctions',
+    desc:     'Trade pre-loved goods, bid in resident auctions, and unlock bulk discounts with community group buying.',
+    features: ['Classifieds', 'Live Auctions', 'Group Deals', 'Free Giveaways'],
   },
   {
     emoji:    '⚡',
-    color:    '#F59E0B',
-    title:    'Everything in One Place',
-    desc:     'Pay maintenance dues, book amenities, raise helpdesk tickets, track your visitor gate passes — all from one app.',
-    features: ['Maintenance Payments', 'Court & Hall Booking', 'Visitor Gate Pass', 'Helpdesk Tickets'],
+    color:    '#06B6D4',
+    title:    'Maintenance Dues & Amenities',
+    desc:     'Pay monthly maintenance in one tap, reserve party halls, and track helpdesk tickets with automated resolution SLAs.',
+    features: ['Maintenance Pay', 'Clubhouse Booking', 'Quick Helpdesk', 'Polls & Notices'],
   },
 ];
 

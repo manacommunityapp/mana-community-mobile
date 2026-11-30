@@ -32,6 +32,8 @@ export function computeJitteredBackoff(attempt: number, rng: () => number = Math
 
 class WebSocketManager {
   private client: Client | null = null;
+  private connectingClient: Promise<Client | null> | null = null;
+  private connectionGeneration = 0;
   private tracked = new Map<number, TrackedSubscription>();
   private nextId = 1;
   private reconnectAttempt = 0;
@@ -139,6 +141,8 @@ class WebSocketManager {
    * Immediately tear down any potentially hung TCP socket and reconnect with reset backoff.
    */
   forceReconnect() {
+    this.connectionGeneration++;
+    this.connectingClient = null;
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -178,19 +182,38 @@ class WebSocketManager {
 
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      this.client?.deactivate().then(() => {
-        this.client = null;
-        if (this.tracked.size > 0) {
-          void this.ensureClient();
-        }
-      });
+      const staleClient = this.client;
+      if (!staleClient) {
+        if (this.tracked.size > 0) void this.ensureClient();
+        return;
+      }
+      void staleClient.deactivate()
+        .catch((error) => secureLog.warn('[STOMP] Disconnect before reconnect failed', error))
+        .finally(() => {
+          if (this.client !== staleClient) return;
+          this.client = null;
+          if (this.tracked.size > 0) void this.ensureClient();
+        });
     }, delay);
   }
 
   private async ensureClient(): Promise<Client | null> {
     if (this.client) return this.client;
+    if (this.connectingClient) return this.connectingClient;
 
+    const generation = this.connectionGeneration;
+    const pending = this.createClient(generation);
+    this.connectingClient = pending;
+    try {
+      return await pending;
+    } finally {
+      if (this.connectingClient === pending) this.connectingClient = null;
+    }
+  }
+
+  private async createClient(generation: number): Promise<Client | null> {
     const token = await tokenStore.getAccess();
+    if (generation !== this.connectionGeneration) return null;
     if (!token) {
       this.setState('IDLE');
       return null;
@@ -205,30 +228,35 @@ class WebSocketManager {
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
       onConnect: () => {
+        if (this.client !== client) return;
         this.reconnectAttempt = 0;
         this.setState('CONNECTED');
         this.tracked.forEach((t) => this.applySubscription(t));
       },
       onStompError: (frame) => {
+        if (this.client !== client) return;
         secureLog.warn('[STOMP] Protocol error', { message: frame.headers?.['message'] });
         this.scheduleReconnect();
       },
       onWebSocketError: (err) => {
+        if (this.client !== client) return;
         secureLog.warn('[STOMP] Transport error', err);
         this.scheduleReconnect();
       },
       onWebSocketClose: () => {
+        if (this.client !== client) return;
         if (this._state === 'CONNECTED' || this._state === 'CONNECTING') {
           this.scheduleReconnect();
         }
       },
       onDisconnect: () => {
+        if (this.client !== client) return;
         this.setState('DISCONNECTED');
       },
     });
 
-    client.activate();
     this.client = client;
+    client.activate();
     return client;
   }
 

@@ -1,5 +1,4 @@
-import { CONFIG } from '@/constants/config';
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? CONFIG.API_BASE_URL + '/api';
+import api from './apiClient';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -203,6 +202,7 @@ export interface ReviewRequest {
   rating: number;
   title: string;
   body: string;
+  reviewer_name?: string;
 }
 
 export interface CoachingSession {
@@ -853,16 +853,15 @@ export const experiencesService = {
     featured?: boolean;
   }): Promise<Experience[]> {
     try {
-      const qs = new URLSearchParams();
-      if (params?.category) qs.set('category', params.category);
-      if (params?.query) qs.set('q', params.query);
-      if (params?.community) qs.set('community', params.community);
-      if (params?.featured) qs.set('featured', 'true');
-      const r = await fetch(`${API_BASE}/v1/experiences?${qs}`);
-      if (r.ok) {
-        const d = await r.json();
-        if (Array.isArray(d) && d.length > 0) return d;
-      }
+      const { data } = await api.get<Experience[]>('/v1/experiences', {
+        params: {
+          category: params?.category,
+          query: params?.query,
+          community: params?.community,
+          featured: params?.featured ? true : undefined,
+        },
+      });
+      if (Array.isArray(data) && data.length > 0) return data;
     } catch {}
     let result = [...MOCK_EXPERIENCES];
     if (params?.category) result = result.filter(e => e.category === params.category);
@@ -880,20 +879,42 @@ export const experiencesService = {
 
   async getExperience(id: string): Promise<Experience | null> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/${id}`);
-      if (r.ok) return r.json();
+      const { data } = await api.get<{ experience?: Experience } | Experience>(`/v1/experiences/${encodeURIComponent(id)}`);
+      if (data) {
+        if ('experience' in data && data.experience) return data.experience;
+        return data as Experience;
+      }
     } catch {}
     return MOCK_EXPERIENCES.find(e => e.id === id) ?? null;
   },
 
   async getMyBookings(): Promise<ExperienceBooking[]> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/my-bookings`, {
-        headers: { 'Authorization': 'Bearer mock' },
-      });
-      if (r.ok) {
-        const d = await r.json();
-        if (Array.isArray(d)) return d;
+      const { data } = await api.get<any[]>('/v1/experiences/my-bookings');
+      if (Array.isArray(data)) {
+        return data.map((b: any) => ({
+          booking_id: b.booking_id || b.bookingId,
+          experience_id: b.experience_id || b.experienceId,
+          experience_title: b.experience_title || b.experienceTitle,
+          category: b.category,
+          emoji: b.emoji,
+          backdrop_color: b.backdrop_color || b.backdropColor,
+          ticket_type: b.ticket_type || b.ticketType,
+          attendee_count: b.attendee_count ?? b.attendeeCount ?? 1,
+          total_amount: b.total_amount ?? b.totalAmount ?? 0,
+          original_amount: b.original_amount ?? b.originalAmount,
+          discount_amount: b.discount_amount ?? b.discountAmount,
+          coupon_code: b.coupon_code || b.couponCode,
+          status: b.status,
+          booked_at: b.booked_at || b.bookedAt,
+          qr_data: b.qr_data || b.qrData,
+          qr_pass_code: b.qr_pass_code || b.qrPassCode || b.bookingId || b.booking_id,
+          venue: b.venue,
+          start_date: b.start_date || b.startDate,
+          start_time: b.start_time || b.startTime,
+          refund_status: b.refund_status || b.refundStatus,
+          family_members: b.family_members || b.familyMembers,
+        }));
       }
     } catch {}
     return MOCK_BOOKINGS;
@@ -901,14 +922,28 @@ export const experiencesService = {
 
   async bookExperience(req: BookingRequest): Promise<ExperienceBooking> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/book`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(req),
-      });
-      if (r.ok) {
-        const d = await r.json();
-        if (d?.booking_id) return d;
+      const { data } = await api.post<any>('/v1/experiences/book', req);
+      if (data?.booking_id || data?.bookingId) {
+        return {
+          booking_id: data.booking_id || data.bookingId,
+          experience_id: req.experience_id,
+          experience_title: data.experience_title || data.experienceTitle || '',
+          category: data.category || 'WORKSHOPS',
+          emoji: data.emoji || '✨',
+          backdrop_color: data.backdrop_color || data.backdropColor || '#059669',
+          ticket_type: req.ticket_type,
+          attendee_count: req.attendee_count,
+          total_amount: data.total_amount ?? data.totalAmount ?? 0,
+          status: (data.status || 'CONFIRMED') as BookingStatus,
+          booked_at: data.booked_at || data.bookedAt || new Date().toISOString(),
+          qr_data: data.qr_data || data.qrData || `${data.bookingId || data.booking_id}|${req.experience_id}`,
+          qr_pass_code: data.bookingId || data.booking_id,
+          venue: data.venue,
+          start_date: data.startDate || data.start_date,
+          start_time: data.startTime || data.start_time,
+          payment_ref: data.payment_ref,
+          upi_intent_url: data.upi_intent_url || data.upiIntentUrl,
+        };
       }
     } catch {}
     const exp = MOCK_EXPERIENCES.find(e => e.id === req.experience_id)!;
@@ -945,7 +980,7 @@ export const experiencesService = {
 
   async cancelBooking(bookingId: string): Promise<void> {
     try {
-      await fetch(`${API_BASE}/v1/experiences/bookings/${bookingId}/cancel`, { method: 'POST' });
+      await api.post(`/v1/experiences/bookings/${encodeURIComponent(bookingId)}/cancel`);
     } catch {}
   },
 
@@ -953,12 +988,22 @@ export const experiencesService = {
 
   async validateCoupon(code: string, experienceId: string, originalAmount: number): Promise<CouponResult> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/coupons/validate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, experience_id: experienceId, amount: originalAmount }),
+      const { data } = await api.post<any>('/v1/experiences/coupons/validate', {
+        code,
+        experienceId,
+        originalAmount,
       });
-      if (r.ok) return r.json();
+      if (data && typeof data.valid === 'boolean') {
+        return {
+          valid: data.valid,
+          code: data.code || code.toUpperCase(),
+          discount_type: (data.discountType || data.discount_type || 'PERCENT') as 'PERCENT' | 'FLAT',
+          discount_value: data.discountValue ?? data.discount_value ?? 0,
+          discount_amount: data.discountAmount ?? data.discount_amount ?? 0,
+          final_amount: data.finalAmount ?? data.final_amount ?? originalAmount,
+          message: data.message || 'Coupon applied',
+        };
+      }
     } catch {}
     const MOCK_COUPONS: Record<string, { type: 'PERCENT' | 'FLAT'; value: number }> = {
       'MANA10':   { type: 'PERCENT', value: 10 },
@@ -986,12 +1031,21 @@ export const experiencesService = {
 
   async joinWaitlist(experienceId: string, name: string, phone: string): Promise<WaitlistEntry> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/${experienceId}/waitlist`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, phone }),
+      const { data } = await api.post<any>('/v1/experiences/waitlist', {
+        experienceId,
+        name,
+        phone,
       });
-      if (r.ok) return r.json();
+      if (data?.waitlistId || data?.waitlist_id) {
+        return {
+          waitlist_id: data.waitlist_id || data.waitlistId,
+          experience_id: experienceId,
+          position: data.position || 1,
+          name,
+          phone,
+          joined_at: data.joinedAt || data.joined_at || new Date().toISOString(),
+        };
+      }
     } catch {}
     return {
       waitlist_id: `WL-${Date.now()}`,
@@ -1005,12 +1059,22 @@ export const experiencesService = {
 
   async requestRefund(bookingId: string, reason: string, amount: number): Promise<RefundRequest> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/bookings/${bookingId}/refund`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason, amount }),
+      const { data } = await api.post<any>('/v1/experiences/refund', {
+        bookingId,
+        reason,
+        amount,
       });
-      if (r.ok) return r.json();
+      if (data?.refundId || data?.refund_id) {
+        return {
+          refund_id: data.refund_id || data.refundId,
+          booking_id: bookingId,
+          reason,
+          amount_requested: data.amountRequested ?? data.amount_requested ?? amount,
+          status: (data.status || 'REQUESTED') as 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'PROCESSED',
+          requested_at: data.requestedAt || data.requested_at || new Date().toISOString(),
+          estimated_days: data.estimatedDays ?? data.estimated_days ?? 5,
+        };
+      }
     } catch {}
     return {
       refund_id: `REF-${Date.now()}`,
@@ -1025,23 +1089,48 @@ export const experiencesService = {
 
   async getMyOrganizedExperiences(): Promise<Experience[]> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/my-organized`, {
-        headers: { 'Authorization': 'Bearer mock' },
-      });
-      if (r.ok) {
-        const d = await r.json();
-        if (Array.isArray(d)) return d;
-      }
+      const { data } = await api.get<Experience[]>('/v1/experiences/organizer');
+      if (Array.isArray(data)) return data;
     } catch {}
     return MOCK_EXPERIENCES.filter(e => e.organizer_verified).slice(0, 4);
   },
 
   async getOrganizerReport(experienceId: string): Promise<OrganizerReport> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/${experienceId}/organizer-report`, {
-        headers: { 'Authorization': 'Bearer mock' },
-      });
-      if (r.ok) return r.json();
+      const { data } = await api.get<any>(`/v1/experiences/organizer/${encodeURIComponent(experienceId)}/report`);
+      if (data && (data.experienceId || data.experience_id)) {
+        return {
+          experience_id: data.experienceId || data.experience_id,
+          experience_title: data.experienceTitle || data.experience_title,
+          emoji: data.emoji,
+          backdrop_color: data.backdropColor || data.backdrop_color,
+          start_date: data.startDate || data.start_date,
+          venue: data.venue,
+          capacity: data.capacity,
+          registered_count: data.registeredCount ?? data.registered_count ?? 0,
+          checked_in_count: data.checkedInCount ?? data.checked_in_count ?? 0,
+          gross_revenue: data.grossRevenue ?? data.gross_revenue ?? 0,
+          platform_fee: data.platformFee ?? data.platform_fee ?? 0,
+          net_settlement: data.netSettlement ?? data.net_settlement ?? 0,
+          refunds_total: data.refundsTotal ?? data.refunds_total ?? 0,
+          ticket_breakdown: data.ticketBreakdown || data.ticket_breakdown || [],
+          coupon_usage_count: data.couponUsageCount ?? data.coupon_usage_count ?? 0,
+          attendees: (data.attendees || []).map((a: any) => ({
+            booking_id: a.bookingId || a.booking_id,
+            name: a.name,
+            phone: a.phone,
+            ticket_type: a.ticketType || a.ticket_type,
+            attendee_count: a.attendeeCount ?? a.attendee_count ?? 1,
+            amount_paid: a.amountPaid ?? a.amount_paid ?? 0,
+            status: a.status,
+            booked_at: a.bookedAt || a.booked_at,
+            checked_in: Boolean(a.checkedIn || a.checked_in),
+            checked_in_at: a.checkedInAt || a.checked_in_at,
+            coupon_used: a.couponUsed || a.coupon_used,
+            refund_status: a.refundStatus || a.refund_status,
+          })),
+        };
+      }
     } catch {}
     const exp = MOCK_EXPERIENCES.find(e => e.id === experienceId)!;
     const grossRevenue = exp.is_free ? 0 : (exp.price_individual ?? 0) * exp.registered_count;
@@ -1088,12 +1177,10 @@ export const experiencesService = {
 
   async getPartners(category?: PartnerCategory): Promise<Partner[]> {
     try {
-      const qs = category ? `?category=${category}` : '';
-      const r = await fetch(`${API_BASE}/v1/experiences/partners${qs}`);
-      if (r.ok) {
-        const d = await r.json();
-        if (Array.isArray(d) && d.length > 0) return d;
-      }
+      const { data } = await api.get<Partner[]>('/v1/experiences/partners', {
+        params: category ? { category } : undefined,
+      });
+      if (Array.isArray(data) && data.length > 0) return data;
     } catch {}
     let result = [...MOCK_PARTNERS];
     if (category) result = result.filter(p => p.category === category);
@@ -1102,18 +1189,30 @@ export const experiencesService = {
 
   async getPartner(id: string): Promise<Partner | null> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/partners/${id}`);
-      if (r.ok) return r.json();
+      const { data } = await api.get<Partner>(`/v1/experiences/partners/${encodeURIComponent(id)}`);
+      if (data) return data;
     } catch {}
     return MOCK_PARTNERS.find(p => p.id === id) ?? null;
   },
 
   async getExperienceReviews(experienceId: string): Promise<ExperienceReview[]> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/${experienceId}/reviews`);
-      if (r.ok) {
-        const d = await r.json();
-        if (Array.isArray(d)) return d;
+      const { data } = await api.get<any[]>(`/v1/experiences/${encodeURIComponent(experienceId)}/reviews`);
+      if (Array.isArray(data)) {
+        return data.map((r: any) => ({
+          review_id: r.reviewId || r.review_id || String(r.id),
+          experience_id: r.experienceId || r.experience_id || experienceId,
+          reviewer_name: r.reviewerName || r.reviewer_name || 'Resident',
+          reviewer_initials: r.reviewerInitials || r.reviewer_initials || 'RE',
+          rating: r.rating || 5,
+          title: r.title || '',
+          body: r.body || '',
+          attended_date: r.attendedDate || r.attended_date || '',
+          created_at: r.createdAt || r.created_at || '',
+          helpful_count: r.helpfulCount ?? r.helpful_count ?? 0,
+          verified_attendee: Boolean(r.verifiedAttendee ?? r.verified_attendee),
+          photos_count: r.photosCount ?? r.photos_count ?? 0,
+        }));
       }
     } catch {}
     return MOCK_REVIEWS.filter(rev => rev.experience_id === experienceId);
@@ -1121,12 +1220,29 @@ export const experiencesService = {
 
   async submitReview(req: ReviewRequest): Promise<ExperienceReview> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/reviews`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(req),
+      const { data } = await api.post<any>('/v1/experiences/reviews', {
+        experienceId: req.experience_id,
+        rating: req.rating,
+        title: req.title,
+        body: req.body,
+        reviewerName: req.reviewer_name,
       });
-      if (r.ok) return r.json();
+      if (data) {
+        return {
+          review_id: data.reviewId || data.review_id || `REV-${Date.now()}`,
+          experience_id: req.experience_id,
+          reviewer_name: data.reviewerName || data.reviewer_name || req.reviewer_name || 'You',
+          reviewer_initials: data.reviewerInitials || data.reviewer_initials || 'YO',
+          rating: data.rating || req.rating,
+          title: data.title || req.title,
+          body: data.body || req.body,
+          attended_date: data.attendedDate || data.attended_date || new Date().toISOString().split('T')[0],
+          created_at: data.createdAt || data.created_at || new Date().toISOString(),
+          helpful_count: data.helpfulCount ?? data.helpful_count ?? 0,
+          verified_attendee: true,
+          photos_count: 0,
+        };
+      }
     } catch {}
     return {
       review_id: `REV-${Date.now()}`,
@@ -1146,12 +1262,10 @@ export const experiencesService = {
 
   async getCoachingSessions(sport?: string): Promise<CoachingSession[]> {
     try {
-      const qs = sport ? `?sport=${sport}` : '';
-      const r = await fetch(`${API_BASE}/v1/experiences/coaching${qs}`);
-      if (r.ok) {
-        const d = await r.json();
-        if (Array.isArray(d) && d.length > 0) return d;
-      }
+      const { data } = await api.get<any[]>('/v1/experiences/coaching', {
+        params: sport ? { sport } : undefined,
+      });
+      if (Array.isArray(data) && data.length > 0) return data;
     } catch {}
     let result = [...MOCK_COACHING];
     if (sport) result = result.filter(s => s.sport.toLowerCase().includes(sport.toLowerCase()));
@@ -1162,33 +1276,22 @@ export const experiencesService = {
 
   async getUserInterests(): Promise<InterestTag[]> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/buddy/interests`);
-      if (r.ok) return r.json();
+      const { data } = await api.get<InterestTag[]>('/v1/experiences/buddy/interests');
+      if (Array.isArray(data) && data.length > 0) return data;
     } catch {}
     return ['CRICKET', 'MOVIES', 'YOGA'];
   },
 
   async saveUserInterests(interests: InterestTag[]): Promise<void> {
     try {
-      await fetch(`${API_BASE}/v1/experiences/buddy/interests`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ interests }),
-      });
+      await api.put('/v1/experiences/buddy/interests', { interests });
     } catch {}
   },
 
   async getBuddyRecommendations(interests: InterestTag[]): Promise<BuddyRecommendation[]> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/buddy/recommendations`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ interests }),
-      });
-      if (r.ok) {
-        const d = await r.json();
-        if (Array.isArray(d) && d.length > 0) return d;
-      }
+      const { data } = await api.post<BuddyRecommendation[]>('/v1/experiences/buddy/recommendations', { interests });
+      if (Array.isArray(data) && data.length > 0) return data;
     } catch {}
     const all = await experiencesService.getExperiences();
     const tagToCategory: Partial<Record<InterestTag, ExperienceCategory>> = {
@@ -1221,15 +1324,8 @@ export const experiencesService = {
 
   async buildItinerary(interests: InterestTag[], weekend: 'THIS' | 'NEXT'): Promise<ItineraryItem[]> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/buddy/itinerary`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ interests, weekend }),
-      });
-      if (r.ok) {
-        const d = await r.json();
-        if (Array.isArray(d) && d.length > 0) return d;
-      }
+      const { data } = await api.post<ItineraryItem[]>('/v1/experiences/buddy/itinerary', { interests, weekend });
+      if (Array.isArray(data) && data.length > 0) return data;
     } catch {}
     const now = new Date();
     const dayOfWeek = now.getDay();
@@ -1248,20 +1344,16 @@ export const experiencesService = {
 
   async getInterestMatches(): Promise<InterestMatch[]> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/buddy/matches`);
-      if (r.ok) return r.json();
+      const { data } = await api.get<InterestMatch[]>('/v1/experiences/buddy/matches');
+      if (Array.isArray(data)) return data;
     } catch {}
     return MOCK_INTEREST_MATCHES;
   },
 
   async sendBuddyMessage(text: string): Promise<BuddyMessage> {
     try {
-      const r = await fetch(`${API_BASE}/v1/experiences/buddy/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text }),
-      });
-      if (r.ok) return r.json();
+      const { data } = await api.post<BuddyMessage>('/v1/experiences/buddy/chat', { message: text });
+      if (data) return data;
     } catch {}
     const lower = text.toLowerCase();
     let response = "I'd love to help! Try asking me to suggest experiences, plan your weekend, or find residents with similar interests. 😊";

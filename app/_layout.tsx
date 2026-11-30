@@ -27,6 +27,7 @@ import { validateEnvConfig } from '@/utils/security';
 import { CONFIG } from '@/constants/config';
 import { offlineSyncService } from '@/services/offlineSyncService';
 import { backgroundSync } from '@/services/backgroundSync';
+import { registerBackgroundSyncTask } from '@/services/backgroundSyncTask';
 import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { getPortalForRole } from '@/hooks/useRoleSwitcher';
 import { useAppBiometrics } from '@/hooks/useAppBiometrics';
@@ -38,6 +39,7 @@ SplashScreen.preventAutoHideAsync();
 initSentry();
 validateEnvConfig(CONFIG.API_BASE_URL, CONFIG.WS_URL);
 offlineSyncService.init();
+void registerBackgroundSyncTask();
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -87,3 +87,41 @@ export async function setV1SunsetEnabled(enabled: boolean): Promise<{ v1SunsetEn
   });
   return data;
 }
+
+export async function listPartnerKeys(partnerId?: string): Promise<PartnerWebhookKeyRecord[]> {
+  const { data } = await api.get<PartnerWebhookKeyRecord[]>('/api/v1/partners/keys', {
+    params: partnerId ? { partnerId } : undefined,
+  });
+  return data;
+}
+
+export async function getPartnerQuota(partnerId: string): Promise<Record<string, any>> {
+  const { data } = await api.get<Record<string, any>>(`/api/v1/partners/keys/${encodeURIComponent(partnerId)}/quota`);
+  return data;
+}
+
+export async function simulateSandboxWebhook(payload: {
+  partnerId?: string;
+  keyId?: string;
+  method?: string;
+  path?: string;
+  payload?: string;
+}): Promise<Record<string, any>> {
+  const { data } = await api.post<Record<string, any>>('/api/v1/partners/sandbox/simulate', payload);
+  return data;
+}
+
+export async function getIntegrationHealth(): Promise<Record<string, any>> {
+  const { data } = await api.get<Record<string, any>>('/api/v1/integrations/health');
+  return data;
+}
+
+export async function initiateExotelMaskedCall(payload: {
+  communityId?: number;
+  flatId?: number;
+  fromNumber: string;
+  toNumber: string;
+}): Promise<Record<string, any>> {
+  const { data } = await api.post<Record<string, any>>('/api/v1/integrations/exotel/calls/connect', payload);
+  return data;
+}

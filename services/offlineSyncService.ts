@@ -1,4 +1,5 @@
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
+import { AppState } from 'react-native';
 import { backgroundSync } from './backgroundSync';
 
 let isOnline = true;
@@ -13,6 +14,9 @@ export const offlineSyncService = {
       isOnline = !!state.isConnected && state.isInternetReachable !== false;
       listeners.forEach((fn) => fn(isOnline));
       if (wasOffline && isOnline) void backgroundSync.run();
+    });
+    AppState.addEventListener('change', (state) => {
+      if (state === 'active') void backgroundSync.run();
     });
   },
 

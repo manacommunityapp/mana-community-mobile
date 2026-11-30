@@ -50,24 +50,29 @@ export default function AdminDashboardScreen() {
   const [approvals, setApprovals] = useState<AdminApproval[]>([]);
   const [alerts, setAlerts] = useState<SecurityAlert[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   const load = async () => {
-    const [st, ap, al] = await Promise.all([
+    const [statsResult, approvalsResult, alertsResult] = await Promise.allSettled([
       adminRoleService.getDashboardStats(),
       adminRoleService.getApprovals(),
       adminRoleService.getSecurityAlerts(),
     ]);
-    setStats(st);
-    setApprovals(ap);
-    setAlerts(al);
+    if (statsResult.status === 'fulfilled') setStats(statsResult.value);
+    if (approvalsResult.status === 'fulfilled') setApprovals(approvalsResult.value);
+    if (alertsResult.status === 'fulfilled') setAlerts(alertsResult.value);
+    setLoadError([statsResult, approvalsResult, alertsResult].some(result => result.status === 'rejected'));
   };
 
   useEffect(() => { load(); }, []);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await load();
-    setRefreshing(false);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const pendingApprovals = approvals.filter(a => a.status === 'PENDING').slice(0, 3);
@@ -94,9 +99,16 @@ export default function AdminDashboardScreen() {
           </View>
         </View>
 
+        {loadError && (
+          <TouchableOpacity style={s.loadError} onPress={load} accessibilityRole="button">
+            <Ionicons name="warning-outline" size={16} color="#B45309" />
+            <Text style={s.loadErrorText}>Some dashboard data couldn’t load. Tap to retry.</Text>
+          </TouchableOpacity>
+        )}
+
         {/* Stats grid */}
         <View style={s.statsGrid}>
-          <StatCard icon="people" label="Residents" value={String(stats?.totalResidents ?? 0)} color="#4F46E5" bg="#EEF2FF" sub={`${stats?.totalUnits ?? 0} units`} />
+          <StatCard icon="people" label="Residents" value={String(stats?.totalResidents ?? 0)} color="#4F46E5" bg="#EEF2FF" sub={stats?.totalUnits == null ? undefined : `${stats.totalUnits} units`} />
           <StatCard icon="hourglass" label="Approvals" value={String(stats?.pendingApprovals ?? 0)} color={ADMIN_COLORS.accent} bg={ADMIN_COLORS.accentLight} sub="pending" />
           <StatCard icon="trending-up" label="Revenue" value={`₹${((stats?.monthlyRevenue ?? 0) / 1000).toFixed(0)}k`} color="#059669" bg="#D1FAE5" sub="this month" />
           <StatCard icon="alert-circle" label="Alerts" value={String(stats?.activeAlerts ?? 0)} color="#EA580C" bg="#FFF7ED" sub="active" />
@@ -340,6 +352,12 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12,
   },
+  loadError: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    marginHorizontal: 12, marginBottom: 8, padding: 10,
+    borderRadius: RADIUS.md, backgroundColor: '#FFFBEB',
+  },
+  loadErrorText: { flex: 1, fontSize: 12, color: '#92400E' },
   greeting: { fontSize: 13, color: COLORS.textMuted, fontWeight: '500' },
   userName: { fontSize: 22, fontWeight: '800', color: COLORS.text, letterSpacing: -0.3 },
   roleBadge: {

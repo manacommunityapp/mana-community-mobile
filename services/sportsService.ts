@@ -46,6 +46,66 @@ function logApiWarn(method: string, err?: unknown) {
   secureLog.warn(`[sportsService.${method}] API failed: ${msg}`);
 }
 
+function httpStatus(err: unknown): number | undefined {
+  return (err as { response?: { status?: number } } | null)?.response?.status;
+}
+
+// The home feed and sports hub both consume this endpoint. Share an in-flight
+// request so mounting/refetching both screens does not hit the community limit.
+const liveFeedRequests = new Map<string, Promise<FeedLiveMatch[]>>();
+const upcomingFeedRequests = new Map<string, Promise<FeedLiveMatch[]>>();
+
+async function fetchLiveFeed(communityId?: number | null): Promise<FeedLiveMatch[]> {
+  const key = communityId ? String(communityId) : 'all';
+  const pending = liveFeedRequests.get(key);
+  if (pending) return pending;
+
+  const qs = communityId ? `?communityId=${communityId}` : '';
+  const request = (async () => {
+    let res = await api.get<FeedLiveMatch[]>(`/sports/live-feed${qs}`);
+    if ((!res.data || res.data.length === 0) && communityId) {
+      res = await api.get<FeedLiveMatch[]>('/sports/live-feed');
+    }
+    return Array.isArray(res.data) ? res.data : [];
+  })();
+
+  liveFeedRequests.set(key, request);
+  try {
+    return await request;
+  } finally {
+    if (liveFeedRequests.get(key) === request) liveFeedRequests.delete(key);
+  }
+}
+
+async function fetchUpcomingFeed(communityId?: number | null, limit = 15): Promise<FeedLiveMatch[]> {
+  const key = `${communityId || 'all'}:${limit}`;
+  const pending = upcomingFeedRequests.get(key);
+  if (pending) return pending;
+
+  // Community scope comes from the authenticated principal on the backend.
+  // Share this request across screens and avoid duplicate empty-feed retries.
+  const request = (async () => {
+    try {
+      const { data } = await api.get<FeedLiveMatch[]>(`/sports/upcoming-feed?limit=${limit}`);
+      return Array.isArray(data) ? data : [];
+    } catch (err) {
+      if (httpStatus(err) !== 503) throw err;
+      const retryAfterHeader = (err as { response?: { headers?: Record<string, string> } })
+        ?.response?.headers?.['retry-after'];
+      const retryDelay = Math.min(3000, Math.max(1000, Number(retryAfterHeader) * 1000 || 1000));
+      await new Promise(resolve => setTimeout(resolve, retryDelay));
+      const { data } = await api.get<FeedLiveMatch[]>(`/sports/upcoming-feed?limit=${limit}`);
+      return Array.isArray(data) ? data : [];
+    }
+  })();
+  upcomingFeedRequests.set(key, request);
+  try {
+    return await request;
+  } finally {
+    if (upcomingFeedRequests.get(key) === request) upcomingFeedRequests.delete(key);
+  }
+}
+
 function normalizeSportType(raw?: string | null): SportType {
   const s = String(raw || '').toUpperCase().replace(/\s+/g, '_');
   if (s.includes('CRICKET')) return 'CRICKET';
@@ -632,26 +692,16 @@ export const sportsService = {
   },
 
   async getFeedLiveMatches(communityId?: number | null): Promise<FeedLiveMatch[]> {
-    const qs = communityId ? `?communityId=${communityId}` : '';
     try {
-      let res = await api.get<FeedLiveMatch[]>(`/sports/live-feed${qs}`);
-      if ((!res.data || res.data.length === 0) && communityId) {
-        res = await api.get<FeedLiveMatch[]>('/sports/live-feed');
-      }
-      return Array.isArray(res.data) ? res.data : [];
+      return await fetchLiveFeed(communityId);
     } catch (err) { logApiWarn('api', err);
       return [];
     }
   },
 
   async getFeedUpcomingMatches(communityId?: number | null, limit = 15): Promise<FeedLiveMatch[]> {
-    const cid = communityId ? `&communityId=${communityId}` : '';
     try {
-      let res = await api.get<FeedLiveMatch[]>(`/sports/upcoming-feed?limit=${limit}${cid}`);
-      if ((!res.data || res.data.length === 0) && communityId) {
-        res = await api.get<FeedLiveMatch[]>(`/sports/upcoming-feed?limit=${limit}`);
-      }
-      return Array.isArray(res.data) ? res.data : [];
+      return await fetchUpcomingFeed(communityId, limit);
     } catch (err) { logApiWarn('api', err);
       return [];
     }
@@ -666,6 +716,19 @@ export const sportsService = {
       }
       return Array.isArray(res.data) ? res.data : [];
     } catch (err) { logApiWarn('api', err);
+      return [];
+    }
+  },
+
+  async getFeedDashboardMatches(
+    view: 'STRIP' | 'MATCHES' | 'RESULTS' = 'STRIP',
+    limit = 100,
+  ): Promise<FeedLiveMatch[]> {
+    try {
+      const res = await api.get<FeedLiveMatch[]>('/sports/feed/matches', { params: { view, limit } });
+      return Array.isArray(res.data) ? res.data : [];
+    } catch (err) {
+      logApiWarn('api', err);
       return [];
     }
   },
@@ -726,31 +789,19 @@ export const sportsService = {
   },
 
   async getLiveMatches(communityId?: number): Promise<MatchDto[]> {
-    const qs = communityId ? `?communityId=${communityId}` : '';
-    const collected: MatchDto[] = [];
+    // The feed is primary. Avoid downloading every tournament match list on
+    // every 30-second poll when the community feed already has live matches.
+    try {
+      const feedList = (await fetchLiveFeed(communityId)).map(feedMatchToMatchDto)
+        .filter((m) => m.status === 'LIVE');
+      if (feedList.length > 0) return dedupeMatchesById(feedList);
+    } catch (err) {
+      if (httpStatus(err) === 503) throw err;
+      logApiWarn('getLiveMatches feed', err);
+    }
 
-    // 1. Resident-accessible live feed + config live matches in parallel
-    const [feedList, cfgList] = await Promise.all([
-      (async () => {
-        try {
-          let res = await api.get<any[]>(`/sports/live-feed${qs}`);
-          if ((!res.data || res.data.length === 0) && communityId) {
-            res = await api.get<any[]>('/sports/live-feed');
-          }
-          return Array.isArray(res.data) ? res.data.map(feedMatchToMatchDto) : [];
-        } catch (err) { logApiWarn('api', err);
-          return [] as MatchDto[];
-        }
-      })(),
-      sportsService.fetchConfigMatchesAsDto({ maxConfigs: 8, maxPerConfig: 30 })
-        .then((all) => all.filter((m) => m.status === 'LIVE'))
-        .catch(() => [] as MatchDto[]),
-    ]);
-
-    collected.push(...feedList.filter((m) => m.status === 'LIVE'), ...cfgList);
-    if (collected.length > 0) return dedupeMatchesById(collected);
-
-    // 2. Admin endpoint fallback: /sports/matches/live
+    // Use the targeted live-match endpoint; downloading matches tournament by
+    // tournament here creates a large burst on every dashboard poll.
     try {
       const res = await api.get<any[]>('/sports/matches/live');
       if (Array.isArray(res.data) && res.data.length > 0) {
@@ -762,36 +813,29 @@ export const sportsService = {
   },
 
   async getTodayMatches(communityId?: number): Promise<MatchDto[]> {
-    const qs = communityId ? `&communityId=${communityId}` : '';
-
-    // Gather upcoming feed, recent completed feed, and tournament config matches in parallel
-    const [upList, recList, cfgMatches] = await Promise.all([
+    // Keep normal feed traffic to two requests. Use targeted legacy endpoints
+    // below if both feeds are empty rather than fanning out to every tournament.
+    const [upList, recList] = await Promise.all([
       (async () => {
         try {
-          let res = await api.get<any[]>(`/sports/upcoming-feed?limit=20${qs}`);
-          if ((!res.data || res.data.length === 0) && communityId) {
-            res = await api.get<any[]>('/sports/upcoming-feed?limit=20');
-          }
-          return Array.isArray(res.data) ? res.data.map(feedMatchToMatchDto) : [];
-        } catch (err) { logApiWarn('api', err);
+          return (await fetchUpcomingFeed(communityId, 20)).map(feedMatchToMatchDto);
+        } catch (err) {
+          if (httpStatus(err) === 503) throw err;
+          logApiWarn('api', err);
           return [] as MatchDto[];
         }
       })(),
       (async () => {
         try {
-          let res = await api.get<any[]>(`/sports/recent-completed?limit=20${qs}`);
-          if ((!res.data || res.data.length === 0) && communityId) {
-            res = await api.get<any[]>('/sports/recent-completed?limit=20');
-          }
+          const res = await api.get<any[]>('/sports/recent-completed?limit=20');
           return Array.isArray(res.data) ? res.data.map(feedMatchToMatchDto) : [];
         } catch (err) { logApiWarn('api', err);
           return [] as MatchDto[];
         }
       })(),
-      sportsService.fetchConfigMatchesAsDto({ maxConfigs: 8, maxPerConfig: 30 }).catch(() => [] as MatchDto[]),
     ]);
 
-    const merged = dedupeMatchesById([...upList, ...recList, ...cfgMatches]);
+    const merged = dedupeMatchesById([...upList, ...recList]);
     if (merged.length > 0) return merged;
 
     // Legacy fallbacks

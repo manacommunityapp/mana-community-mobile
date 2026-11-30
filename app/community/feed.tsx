@@ -5,6 +5,7 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
+  Alert,
   TextInput,
   ActivityIndicator,
   RefreshControl,
@@ -105,6 +106,7 @@ export default function CommunityFeedScreen() {
     mutationFn: (postId: number) => feedService.likePost(postId),
     onMutate: async (postId: number) => {
       await queryClient.cancelQueries({ queryKey: ['community-feed-all'] });
+      const previous = queryClient.getQueriesData({ queryKey: ['community-feed-all'] });
       queryClient.setQueriesData({ queryKey: ['community-feed-all'] }, (old: any) => {
         if (!old?.pages) return old;
         return {
@@ -125,6 +127,11 @@ export default function CommunityFeedScreen() {
           })),
         };
       });
+      return { previous };
+    },
+    onError: (err, _postId, context) => {
+      context?.previous.forEach(([key, value]) => queryClient.setQueryData(key, value));
+      Alert.alert('Could not like post', err instanceof Error ? err.message : 'Please try again.');
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['community-feed-all'] });
@@ -136,6 +143,8 @@ export default function CommunityFeedScreen() {
   const bookmarkMutation = useMutation({
     mutationFn: (postId: number) => feedService.toggleBookmark(postId),
     onMutate: async (postId: number) => {
+      await queryClient.cancelQueries({ queryKey: ['community-feed-all'] });
+      const previous = queryClient.getQueriesData({ queryKey: ['community-feed-all'] });
       queryClient.setQueriesData({ queryKey: ['community-feed-all'] }, (old: any) => {
         if (!old?.pages) return old;
         return {
@@ -151,6 +160,11 @@ export default function CommunityFeedScreen() {
           })),
         };
       });
+      return { previous };
+    },
+    onError: (err, _postId, context) => {
+      context?.previous.forEach(([key, value]) => queryClient.setQueryData(key, value));
+      Alert.alert('Could not update bookmark', err instanceof Error ? err.message : 'Please try again.');
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['community-feed-all'] });

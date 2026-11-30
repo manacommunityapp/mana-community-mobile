@@ -27,6 +27,32 @@ const listeners = new Set<SyncListener>();
 let currentStatus: SyncStatus = 'IDLE';
 let conflictLog: ConflictRecord[] = [];
 let running = false;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+const RETRY_BACKOFF_MS = [5_000, 15_000, 30_000, 60_000, 300_000];
+
+function clearRetryTimer(): void {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+}
+
+function scheduleRetry(identity: QueueIdentity, queue: QueuedRequest[]): void {
+  clearRetryTimer();
+  const pending = queue
+    .filter((item) => item.status === 'PENDING' && item.identity.userId === identity.userId && item.identity.communityId === identity.communityId)
+    .sort((a, b) => a.seqId - b.seqId);
+  if (pending.length === 0) return;
+
+  const attempts = Math.max(1, pending[0].retryCount);
+  const delayTier = Math.min(attempts - 1, RETRY_BACKOFF_MS.length - 1);
+  const delay = Math.round(RETRY_BACKOFF_MS[delayTier] * (0.8 + Math.random() * 0.4));
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    const activeIdentity = currentIdentity();
+    if (!activeIdentity || activeIdentity.userId !== identity.userId || activeIdentity.communityId !== identity.communityId) return;
+    void backgroundSync.run().catch(() => undefined);
+  }, delay);
+}
 
 function emit(pending: number) {
   for (const l of listeners) l(currentStatus, pending, conflictLog.length);
@@ -95,6 +121,7 @@ export const backgroundSync = {
     if (running) return { processed: 0, succeeded: 0, failed: 0, conflicts: [] };
     const identity = currentIdentity();
     if (!identity) return { processed: 0, succeeded: 0, failed: 0, conflicts: [] };
+    clearRetryTimer();
     running = true;
     try {
       const netState = await NetInfo.fetch();
@@ -116,6 +143,7 @@ export const backgroundSync = {
           q.operation.type === 'GATE_SCHOOL_BUS_ENTRY' ||
           q.operation.type === 'GATE_DIGITAL_PASS_SCAN',
       );
+      let gateBatchError: unknown = null;
 
       // Reconcile signed offline gate entries as an ordered atomic batch via /api/v1/sync/push
       if (gateQueued.length > 0 && identity.communityId != null) {
@@ -191,8 +219,8 @@ export const backgroundSync = {
             })
             .catch(() => undefined);
           await offlineGateEngine.registerAndRefreshRoster().catch(() => undefined);
-        } catch {
-          result.failed += gateQueued.length;
+        } catch (error) {
+          gateBatchError = error;
         }
       }
 
@@ -210,8 +238,9 @@ export const backgroundSync = {
           req.operation.type === 'GATE_SCHOOL_BUS_ENTRY' ||
           req.operation.type === 'GATE_DIGITAL_PASS_SCAN'
         ) {
-          // Already reconciled in batch above when online
-          return;
+          // Never acknowledge a gate operation unless its signed batch push
+          // succeeded and removed it from the durable queue above.
+          throw gateBatchError ?? new Error('Gate operation was not reconciled by the batch sync.');
         }
       });
       result.processed += processed.processed;
@@ -225,9 +254,16 @@ export const backgroundSync = {
       const remaining = (await requestQueue.getAll()).filter((item) => item.status === 'PENDING' && item.identity.userId === identity.userId && item.identity.communityId === identity.communityId);
       currentStatus = result.failed > 0 || processed.conflicts > 0 ? 'ERROR' : 'IDLE';
       emit(remaining.length);
+      if (result.failed > 0 && remaining.length > 0) {
+        scheduleRetry(identity, remaining);
+      } else {
+        clearRetryTimer();
+      }
       return result;
     } catch (error) {
       currentStatus = 'ERROR';
+      const queue = await requestQueue.getAll().catch(() => []);
+      scheduleRetry(identity, queue);
       throw error;
     } finally {
       running = false;

@@ -108,6 +108,7 @@
       ],
       "expo-image",
       "expo-localization",
+      "expo-background-task",
       [
         "expo-build-properties",
         {

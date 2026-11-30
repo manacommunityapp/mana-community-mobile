@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, Pressable, TouchableOpacity,
   StyleSheet, RefreshControl, ActivityIndicator, Alert, Share,
@@ -7,10 +7,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, FONTS, RADIUS, SHADOWS, getInitials } from '@/constants/config';
-import { THEME } from '@/constants/theme';
+import { FONTS, RADIUS, SHADOWS, getInitials } from '@/constants/config';
 import { useAppTheme } from '@/context/ThemeContext';
 import { useTenantContext } from '@/context/TenantContext';
 import { useAuth } from '@/hooks/useAuth';
@@ -23,7 +22,6 @@ import { visitorService } from '@/services/visitorService';
 import { residentGateService } from '@/services/residentGateService';
 import { paymentsService } from '@/services/paymentsService';
 import { notificationService } from '@/services/notificationService';
-import { insightsService } from '@/services/insightsService';
 import { profileService } from '@/services/profileService';
 import { authService } from '@/services/authService';
 import { smartHelpdeskService } from '@/services/smartHelpdeskService';
@@ -1175,7 +1173,7 @@ const KpiStrip = React.memo(function KpiStrip({
 
 const QuickActionsGrid = React.memo(function QuickActionsGrid({ onOpenSos }: { onOpenSos: () => void }) {
   const router = useRouter();
-  const { hasModule, hasRole, hasPermission, isSuperAdmin } = useAuth();
+  const { user, hasModule, hasRole, hasPermission, isSuperAdmin } = useAuth();
   const { palette } = useAppTheme();
   const [cat, setCat] = useState<HomeCat>('Safety & Help');
   const [showAll, setShowAll] = useState(false);
@@ -1207,6 +1205,24 @@ const QuickActionsGrid = React.memo(function QuickActionsGrid({ onOpenSos }: { o
     }
     if (a.route) router.push(a.route as any);
   };
+
+  const noCommunityModulesEnabled = Boolean(
+    user?.communityId != null && !isSuperAdmin && (user.enabledModules?.length ?? 0) === 0
+  );
+
+  if (noCommunityModulesEnabled) {
+    return (
+      <View style={styles.qaSection}>
+        <View style={styles.qaSectionHeader}>
+          <Text style={[styles.subSectionLabel, { color: palette.eyebrow }]}>QUICK ACTIONS</Text>
+          <Text style={[styles.subSectionMeta, { color: palette.textMuted }]}>0 services</Text>
+        </View>
+        <View style={[styles.qaGrid, { backgroundColor: palette.surface, borderColor: palette.borderLight }]}>
+          <Text style={[styles.qaEmptyText, { color: palette.textMuted }]}>No modules are enabled for this community.</Text>
+        </View>
+      </View>
+    );
+  }
 
   if (filteredActions.length === 0) return null;
 
@@ -1359,7 +1375,7 @@ const CommunityHighlightBanner = React.memo(function CommunityHighlightBanner({
 
 // ─── Feed Post Card ───────────────────────────────────────────────────────────
 
-const FeedPostCard = React.memo(function FeedPostCard({ post, liked, onLike }: { post: PostDto; liked: boolean; onLike: () => void }) {
+const FeedPostCard = React.memo(function FeedPostCard({ post, liked, liking, onLike }: { post: PostDto; liked: boolean; liking?: boolean; onLike: () => void }) {
   const router = useRouter();
   const { palette } = useAppTheme();
   const initials = useMemo(() => {
@@ -1493,7 +1509,7 @@ const FeedPostCard = React.memo(function FeedPostCard({ post, liked, onLike }: {
 
       {/* Actions */}
       <View style={[styles.feedActions, { borderTopColor: palette.borderLight }]}>
-        <Pressable onPress={onLike} style={[styles.feedActionBtn, { backgroundColor: palette.surfaceSubtle }]}>
+        <Pressable onPress={onLike} disabled={liking} style={[styles.feedActionBtn, { backgroundColor: palette.surfaceSubtle }, liking && { opacity: 0.55 }]}>
           <Ionicons name={liked ? 'heart' : 'heart-outline'} size={16} color={liked ? '#F43F5E' : palette.textMuted} />
           <Text style={[styles.feedActionText, { color: palette.textMuted }, liked && { color: '#F43F5E', fontWeight: '700' }]}>
             {Math.max(0, (post.likeCount ?? 0) + (liked && !post.liked ? 1 : !liked && post.liked ? -1 : 0))}
@@ -1760,12 +1776,34 @@ export default function HomeScreen() {
   const [showSosModal, setShowSosModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [showCommunitySwitcher, setShowCommunitySwitcher] = useState(false);
+  const [isRefreshingFeed, setIsRefreshingFeed] = useState(false);
+  const [pendingLikeIds, setPendingLikeIds] = useState<Set<number>>(() => new Set());
+  const pendingLikeIdsRef = useRef(new Set<number>());
+  const loadingMorePostsRef = useRef(false);
   const canUseSos = hasModule('EMERGENCY') || hasModule('SAFETY');
 
   // Server data - dynamically enabled when user is loaded
-  const { data: feedPage, isLoading, isError: feedError, refetch: refetchFeed } = useQuery({
-    queryKey: ['home-feed', activeUser?.communityId],
-    queryFn: () => feedService.getPosts(0, 20),
+  const feedQueryKey = ['home-feed', activeUser?.communityId] as const;
+  const {
+    data: feedPages,
+    isLoading,
+    isError: feedError,
+    refetch: refetchFeed,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: feedQueryKey,
+    queryFn: ({ pageParam }) => feedService.getPosts(pageParam, 20),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, _pages, lastPageParam) => {
+      const currentPage = Number(lastPageParam ?? lastPage.page ?? lastPage.number ?? 0);
+      if (lastPage.totalPages > currentPage + 1) return currentPage + 1;
+      // Some legacy feed responses are plain arrays with no total-page metadata.
+      // Fetch one more page when full, then stop when the server returns a short page.
+      if (lastPage.totalPages <= 1 && lastPage.content.length >= lastPage.size) return currentPage + 1;
+      return undefined;
+    },
     staleTime: 60_000,
     enabled: Boolean(activeUser),
   });
@@ -1886,7 +1924,7 @@ export default function HomeScreen() {
   const overdueTotal = overdueInvoices.reduce((s, inv) => s + (inv.balanceDue ?? 0), 0);
   // Only state dues when we actually know about overdue invoices; never claim "Paid".
   const passDuesLabel = overdueTotal > 0 ? `₹${overdueTotal.toLocaleString('en-IN')} overdue` : undefined;
-  const allPosts = feedPage?.content ?? [];
+  const allPosts = useMemo(() => feedPages?.pages.flatMap(page => page.content) ?? [], [feedPages]);
   const announcements = allPosts.filter((p) => p.official || p.postType === 'ANNOUNCEMENT' || p.type === 'ANNOUNCEMENT').slice(0, 2);
 
   // Check if admin has given this user access to post anything
@@ -1940,7 +1978,7 @@ export default function HomeScreen() {
     return allPosts;
   }, [allPosts, activeFilter]);
 
-  const feedPosts = filteredPosts.slice(0, 6);
+  const feedPosts = filteredPosts;
   const eventsCount = upcomingEvents.length;
   const eventsTodayCount = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
@@ -1963,45 +2001,69 @@ export default function HomeScreen() {
   const likeMutation = useMutation({
     mutationFn: (postId: number) => feedService.likePost(postId),
     onMutate: async (postId: number) => {
-      await qc.cancelQueries({ queryKey: ['home-feed'] });
-      const previous = qc.getQueryData(['home-feed']);
-      qc.setQueryData(['home-feed'], (old: any) => {
-        if (!old?.content) return old;
+      await qc.cancelQueries({ queryKey: feedQueryKey });
+      const previous = qc.getQueryData(feedQueryKey);
+      qc.setQueryData(feedQueryKey, (old: any) => {
+        if (!old?.pages) return old;
         return {
           ...old,
-          content: old.content.map((p: PostDto) => {
-            if (p.id === postId) {
-              const nowLiked = !p.liked;
-              return {
-                ...p,
-                liked: nowLiked,
-                likedByCurrentUser: nowLiked,
-                likeCount: nowLiked ? (p.likeCount || 0) + 1 : Math.max(0, (p.likeCount || 1) - 1),
-                likesCount: nowLiked ? (p.likesCount || 0) + 1 : Math.max(0, (p.likesCount || 1) - 1),
-              };
-            }
-            return p;
-          }),
+          pages: old.pages.map((page: any) => ({
+            ...page,
+            content: page.content.map((p: PostDto) => {
+              if (p.id === postId) {
+                const nowLiked = !p.liked;
+                return {
+                  ...p,
+                  liked: nowLiked,
+                  likedByCurrentUser: nowLiked,
+                  likeCount: nowLiked ? (p.likeCount || 0) + 1 : Math.max(0, (p.likeCount || 1) - 1),
+                  likesCount: nowLiked ? (p.likesCount || 0) + 1 : Math.max(0, (p.likesCount || 1) - 1),
+                };
+              }
+              return p;
+            }),
+          })),
         };
       });
       return { previous };
     },
-    onError: (_err, _postId, context) => {
-      if (context?.previous) qc.setQueryData(['home-feed'], context.previous);
+    onError: (err, _postId, context) => {
+      if (context?.previous) qc.setQueryData(feedQueryKey, context.previous);
+      Alert.alert('Could not like post', err instanceof Error ? err.message : 'Please try again.');
     },
-    onSettled: () => {
+    onSettled: (_data, _error, postId) => {
+      pendingLikeIdsRef.current.delete(postId);
+      setPendingLikeIds(new Set(pendingLikeIdsRef.current));
       qc.invalidateQueries({ queryKey: ['home-feed'] });
       qc.invalidateQueries({ queryKey: ['community-feed-all'] });
     },
   });
   const toggleLike = useCallback((id: string | number) => {
-    if (typeof id === 'number') likeMutation.mutate(id);
+    if (typeof id !== 'number' || pendingLikeIdsRef.current.has(id)) return;
+    pendingLikeIdsRef.current.add(id);
+    setPendingLikeIds(new Set(pendingLikeIdsRef.current));
+    likeMutation.mutate(id);
   }, [likeMutation]);
 
-  const onRefresh = useCallback(() => {
-    qc.invalidateQueries({
-      predicate: (q) => FEED_REFRESH_KEYS.includes(q.queryKey[0] as string),
-    });
+  const loadMorePosts = useCallback(async () => {
+    if (!hasNextPage || isFetchingNextPage || loadingMorePostsRef.current) return;
+    loadingMorePostsRef.current = true;
+    try {
+      await fetchNextPage();
+    } finally {
+      loadingMorePostsRef.current = false;
+    }
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+
+  const onRefresh = useCallback(async () => {
+    setIsRefreshingFeed(true);
+    try {
+      await qc.invalidateQueries({
+        predicate: (q) => FEED_REFRESH_KEYS.includes(q.queryKey[0] as string),
+      });
+    } finally {
+      setIsRefreshingFeed(false);
+    }
   }, [qc]);
 
   if (isLoading) {
@@ -2140,7 +2202,14 @@ export default function HomeScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={onRefresh} tintColor={palette.link} />}
+        refreshControl={<RefreshControl refreshing={isRefreshingFeed} onRefresh={onRefresh} tintColor={palette.link} />}
+        onScroll={({ nativeEvent }) => {
+          const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+          if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 700) {
+            void loadMorePosts();
+          }
+        }}
+        scrollEventThrottle={250}
       >
         {/* Community Highlight / Web LiveStrip — live matches on top; community highlight fallback only when enabled by admin */}
         <LiveMatchesStrip
@@ -2298,6 +2367,7 @@ export default function HomeScreen() {
               key={post.id}
               post={post}
               liked={Boolean(post.liked)}
+              liking={pendingLikeIds.has(Number(post.id))}
               onLike={() => toggleLike(post.id)}
             />
           ))
@@ -2336,6 +2406,13 @@ export default function HomeScreen() {
                 <Text style={styles.emptyPostBtnText}>+ Create Post</Text>
               </TouchableOpacity>
             ) : null}
+          </View>
+        )}
+
+        {isFetchingNextPage && (
+          <View style={styles.feedPaginationLoading}>
+            <ActivityIndicator size="small" color={palette.link} />
+            <Text style={[styles.feedPaginationText, { color: palette.textMuted }]}>Loading more posts…</Text>
           </View>
         )}
 
@@ -2414,6 +2491,8 @@ const styles = StyleSheet.create({
   flex1:            { flex: 1 },
   scrollContent:    { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 24 },
   bottomPad:        { height: 96 },
+  feedPaginationLoading: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingVertical: 16 },
+  feedPaginationText: { fontSize: 12, fontWeight: '600' },
 
   // ── Standalone Join Banner ────────────────────────────────────────────────
   joinBanner: {
@@ -2610,6 +2689,7 @@ const styles = StyleSheet.create({
   qaBadge:           { position: 'absolute', top: -5, right: -6, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 8 },
   qaBadgeText:       { color: '#fff', fontSize: 7, fontFamily: FONTS.bold },
   qaLabel:           { fontSize: 10.5, color: '#475569', textAlign: 'center', fontFamily: FONTS.bold, lineHeight: 13, maxWidth: 72 },
+  qaEmptyText:       { paddingVertical: 14, textAlign: 'center', fontSize: 12, fontFamily: FONTS.medium },
   qaShowMore:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E5EFEC' },
   qaShowMoreText:    { color: '#134E41', fontSize: 12, fontFamily: FONTS.bold },
 

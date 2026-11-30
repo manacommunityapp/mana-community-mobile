@@ -67,23 +67,51 @@ const MOCK_ITEMS: LostFoundItem[] = [
   },
 ];
 
+function normalizeLostFoundItem(raw: any): LostFoundItem {
+  return {
+    id: String(raw.id),
+    type: raw.type === 'FOUND' ? 'FOUND' : 'LOST',
+    title: raw.title || 'Untitled',
+    location: raw.location || 'Community Premises',
+    date: raw.date || raw.dateOccurred || (raw.createdAt ? new Date(raw.createdAt).toLocaleDateString() : 'Recently'),
+    description: raw.description || '',
+    reportedBy: raw.reportedBy || raw.reporterName || 'Resident',
+    contact: raw.contact || 'Via in-app chat',
+    status: (raw.status === 'RESOLVED' || raw.status === 'CLAIMED') ? 'RESOLVED' : 'OPEN',
+  };
+}
+
 export const lostFoundService = {
   async getItems(): Promise<LostFoundItem[]> {
-    try {
-      const res = await api.get<LostFoundItem[]>('/lost-found/items');
-      if (res.data?.length) return res.data;
-    } catch {
-      // fall through to mock
+    for (const path of ['/lost-found/items', '/marketplace/lost-and-found']) {
+      try {
+        const res = await api.get<any>(path);
+        const rawList = Array.isArray(res.data) ? res.data : (res.data?.content || []);
+        if (rawList.length > 0) {
+          return rawList.map(normalizeLostFoundItem);
+        }
+      } catch {
+        // try next path
+      }
     }
     return [...MOCK_ITEMS];
   },
 
   async createItem(data: CreateLostFoundRequest): Promise<LostFoundItem> {
-    try {
-      const res = await api.post<LostFoundItem>('/lost-found/items', data);
-      if (res.data) return res.data;
-    } catch {
-      // fall through to mock
+    const payload = {
+      title: data.title,
+      type: data.type,
+      location: data.location,
+      description: data.description,
+      contact: data.contact,
+    };
+    for (const path of ['/lost-found/items', '/marketplace/lost-and-found']) {
+      try {
+        const res = await api.post<any>(path, payload);
+        if (res.data) return normalizeLostFoundItem(res.data);
+      } catch {
+        // try next path
+      }
     }
     const mock: LostFoundItem = {
       id: `LF-${Math.floor(100 + Math.random() * 900)}`,
@@ -101,10 +129,13 @@ export const lostFoundService = {
   },
 
   async claimItem(itemId: string): Promise<void> {
-    try {
-      await api.post(`/lost-found/items/${itemId}/claim`);
-    } catch {
-      // mock: silently succeed — notification to reporter is server-side
+    for (const path of [`/lost-found/items/${itemId}/claim`, `/marketplace/lost-and-found/${itemId}/claim`]) {
+      try {
+        await api.post(path);
+        return;
+      } catch {
+        // try next path
+      }
     }
   },
 };

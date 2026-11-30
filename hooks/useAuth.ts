@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { authService } from '@/services/authService';
-import { tokenStore, setTenantCommunityId, setTenantContext } from '@/services/apiClient';
+import { tokenStore, setAuthExpiredHandler, setTenantContext } from '@/services/apiClient';
 import { switchActiveCommunityContext, type SwitchCommunityResponse } from '@/services/communityContextService';
 import type { UserProfileResponse, LoginRequest, RegisterRequest } from '@/types/api';
 import { ROLE_PERMISSIONS, ROLE_ALIASES, type UserRole } from '@/constants/permissions';
@@ -220,7 +220,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   hasModule: (moduleKey: string): boolean => {
-    const { enabledModules, isSuperAdmin } = get();
+    const { enabledModules, isSuperAdmin, user } = get();
     if (isSuperAdmin) return true;
     const normalizedKey = moduleKey.trim().toUpperCase();
 
@@ -232,7 +232,10 @@ export const useAuth = create<AuthState>((set, get) => ({
       return aliases.some(alias => upperMods.includes(alias.toUpperCase()));
     }
 
-    if (!enabledModules || enabledModules.length === 0) return true;
+    // A community user with no module list must fail closed. Empty/unknown
+    // configuration must not accidentally grant every community module.
+    // Preserve the unrestricted fallback only for users with no community.
+    if (!enabledModules || enabledModules.length === 0) return user?.communityId == null;
     const upperMods = enabledModules.map(m => (m || '').trim().toUpperCase());
     if (upperMods.includes(normalizedKey)) return true;
     const aliases = MODULE_ALIASES[normalizedKey] || [normalizedKey];
@@ -261,6 +264,7 @@ export const useAuth = create<AuthState>((set, get) => ({
       set({
         user: null, isAuthenticated: false, isLoading: false, isOffline: false,
         roles: [], permissions: [], enabledModules: [],
+        activePersona: 'RESIDENT', isPending: false, isRejected: false,
         isAdmin: false, isSuperAdmin: false, isGuard: false, isVendor: false, isAnyAdmin: false,
       });
     };
@@ -289,11 +293,11 @@ export const useAuth = create<AuthState>((set, get) => ({
         permissions,
         enabledModules: user.enabledModules || [],
         activePersona: resolvePrimaryPersona(roles),
-        isAdmin: isSuperAdmin || roleSet.has('ADMIN') || roleSet.has('COMMUNITY_ADMIN'),
+        isAdmin,
         isSuperAdmin,
-        isGuard: roleSet.has('GUARD') || roleSet.has('SECURITY_GUARD'),
-        isVendor: roleSet.has('VENDOR'),
-        isAnyAdmin: isSuperAdmin || roles.some(r => r.includes('ADMIN')),
+        isGuard,
+        isVendor,
+        isAnyAdmin,
       });
     };
 
@@ -313,6 +317,14 @@ export const useAuth = create<AuthState>((set, get) => ({
 
         // 401/403 means the server explicitly rejected the token — sign out.
         if (status === 401 || status === 403) {
+          await clearAndSignOut();
+          return;
+        }
+
+        // A failed refresh clears the token store. Don't restore an offline
+        // cached profile in that case; the server has ended this session.
+        const remainingAccessToken = await tokenStore.getAccess().catch(() => null);
+        if (!remainingAccessToken) {
           await clearAndSignOut();
           return;
         }
@@ -540,9 +552,12 @@ export const useAuth = create<AuthState>((set, get) => ({
       user: null,
       isAuthenticated: false,
       isOffline: false,
+      isPending: false,
+      isRejected: false,
       roles: [],
       permissions: [],
       enabledModules: [],
+      activePersona: 'RESIDENT',
       isAdmin: false,
       isSuperAdmin: false,
       isGuard: false,
@@ -587,4 +602,25 @@ export const useAuth = create<AuthState>((set, get) => ({
     return res;
   },
 }));
+
+setAuthExpiredHandler(() => {
+  setTenantContext(null);
+  useAuth.setState({
+    user: null,
+    isAuthenticated: false,
+    isLoading: false,
+    isOffline: false,
+    isPending: false,
+    isRejected: false,
+    roles: [],
+    permissions: [],
+    enabledModules: [],
+    activePersona: 'RESIDENT',
+    isAdmin: false,
+    isSuperAdmin: false,
+    isGuard: false,
+    isVendor: false,
+    isAnyAdmin: false,
+  });
+});
 

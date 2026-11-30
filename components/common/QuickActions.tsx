@@ -199,16 +199,18 @@ export function QuickActions() {
   const [activeCategory, setActiveCategory] = useState<QuickActionItem["category"]>("Safety & Help");
   const [showAllInCategory, setShowAllInCategory] = useState(false);
 
-  // Layer 1: filter tiles by community enabledModules (graceful fallback if not set)
+  // Filter module-backed tiles through the community-aware module gate.
   const enabledModules: string[] = user?.enabledModules ?? [];
+  const noCommunityModulesEnabled = Boolean(user?.communityId != null && enabledModules.length === 0);
   const visibleServices = useMemo(() => {
-    if (isSuperAdmin || enabledModules.length === 0) return ALL_COMMUNITY_SERVICES;
+    if (isSuperAdmin) return ALL_COMMUNITY_SERVICES;
+    if (noCommunityModulesEnabled) return [];
     return ALL_COMMUNITY_SERVICES.filter((item) => {
       const keys = MODULE_KEYS[item.id];
       if (!keys || keys.length === 0) return true; // always accessible base utilities
       return keys.some((k) => hasModule(k));
     });
-  }, [enabledModules, isSuperAdmin, hasModule]);
+  }, [enabledModules, isSuperAdmin, hasModule, noCommunityModulesEnabled]);
 
   // Dynamically determine available categories that have at least 1 service
   const availableCategories = useMemo(() => {
@@ -229,6 +231,20 @@ export function QuickActions() {
   const displayedActions = hasOverflow && !showAllInCategory
     ? categoryActions.slice(0, 7)
     : categoryActions;
+
+  if (visibleServices.length === 0) {
+    return (
+      <View style={s.wrapper}>
+        <View style={s.headerRow}>
+          <Text style={s.heading}>Quick Actions</Text>
+          <Text style={s.serviceCount}>0 services</Text>
+        </View>
+        <View style={s.gridCard}>
+          <Text style={s.emptyText}>No modules are enabled for this community.</Text>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={s.wrapper}>
@@ -400,6 +416,13 @@ const s = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 8,
     ...SHADOWS.sm,
+  },
+  emptyText: {
+    paddingVertical: 14,
+    color: "#64748B",
+    fontSize: 12,
+    fontFamily: FONTS.medium,
+    textAlign: "center",
   },
   grid: {
     flexDirection: "row",

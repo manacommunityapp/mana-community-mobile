@@ -110,7 +110,12 @@ export const authService = {
         await profileService.removePushToken(pushToken).catch(() => {});
       }
     } catch { /* ignore */ }
-    try { await api.post('/auth/logout'); } catch { /* ignore */ }
+    const refreshToken = await tokenStore.getRefresh().catch(() => null);
+    try {
+      // Mobile clients cannot rely on browser-managed HttpOnly cookies for
+      // revoking the rotating refresh token, so send it explicitly.
+      await api.post('/auth/logout', refreshToken ? { refreshToken } : {});
+    } catch { /* local sign-out still completes if the network is unavailable */ }
     await tokenStore.clearAll();
   },
 

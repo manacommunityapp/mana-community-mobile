@@ -68,13 +68,6 @@ interface DashboardStatsDto {
   openRegistrations?: number;
 }
 
-interface AdminOverviewResponse {
-  tournaments?: any[];
-  events?: any[];
-  totalTournaments?: number;
-  activeTournaments?: number;
-}
-
 interface AnalyticsOverviewResponse {
   totalTournaments?: number;
   totalMatches?: number;
@@ -82,6 +75,9 @@ interface AnalyticsOverviewResponse {
   totalTeams?: number;
   sportDistribution?: Record<string, number>;
   statusDistribution?: Record<string, number>;
+  topPlayers?: SportsAnalyticsData['topPlayers'];
+  participationTrend?: SportsAnalyticsData['participationTrend'];
+  sportPopularity?: SportsAnalyticsData['sportPopularity'];
 }
 
 // ── Unified Dashboard Response ──────────────────────────────────

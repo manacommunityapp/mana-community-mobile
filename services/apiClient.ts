@@ -80,6 +80,13 @@ export function setTenantContext(ctx: {
   if (ctx.userId !== undefined) _userId = ctx.userId ?? null;
 }
 
+let authExpiredHandler: (() => void | Promise<void>) | undefined;
+
+/** Lets the auth store clear its in-memory session when refresh is rejected. */
+export function setAuthExpiredHandler(handler: (() => void | Promise<void>) | undefined): void {
+  authExpiredHandler = handler;
+}
+
 export function getTenantContextState(): {
   communityId: number | null;
   towerId: number | null;
@@ -249,6 +256,17 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   const token = await tokenStore.getAccess();
   if (token) config.headers.Authorization = `Bearer ${token}`;
 
+  if (normalizeApiPath(config.url)?.includes('/auth/logout')) {
+    const refreshToken = await tokenStore.getRefresh();
+    if (refreshToken) {
+      let body: Record<string, unknown> = {};
+      try {
+        body = typeof config.data === 'string' ? JSON.parse(config.data) : (config.data || {});
+      } catch { /* replace malformed or empty body */ }
+      config.data = { ...body, refreshToken };
+    }
+  }
+
   const telemetryHeaders = buildTelemetryHeaders();
   Object.entries(telemetryHeaders).forEach(([k, v]) => {
     config.headers[k] = v;
@@ -273,10 +291,10 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
 
 // Auto-refresh on 401
 let refreshing = false;
-let refreshQueue: Array<{
+let refreshQueue: {
   resolve: (token: string) => void;
   reject: (err: unknown) => void;
-}> = [];
+}[] = [];
 
 api.interceptors.response.use(
   (res) => {
@@ -332,22 +350,29 @@ api.interceptors.response.use(
           throw new Error('No refresh token available');
         }
 
-        const { data } = await axios.post(`${CONFIG.API_BASE_URL}/api/auth/refresh`, {
+        const { data: responseBody } = await axios.post(`${CONFIG.API_BASE_URL}/api/auth/refresh`, {
           refreshToken,
-        });
-        await tokenStore.setAccess(data.token);
-        if (data.refreshToken) {
-          await tokenStore.setRefresh(data.refreshToken);
+        }, { timeout: 15_000 });
+        const data = (responseBody as { data?: unknown } | null)?.data
+          ?? responseBody as { token?: unknown; refreshToken?: unknown };
+        const newAccessToken = (data as { token?: unknown } | null)?.token;
+        const newRefreshToken = (data as { refreshToken?: unknown } | null)?.refreshToken;
+        if (typeof newAccessToken !== 'string' || typeof newRefreshToken !== 'string') {
+          throw new Error('Token refresh returned an invalid token pair');
         }
-        refreshQueue.forEach((p) => p.resolve(data.token));
+
+        await tokenStore.setAccess(newAccessToken);
+        await tokenStore.setRefresh(newRefreshToken);
+        refreshQueue.forEach((p) => p.resolve(newAccessToken));
         refreshQueue = [];
-        original.headers.Authorization = `Bearer ${data.token}`;
+        original.headers.Authorization = `Bearer ${newAccessToken}`;
         return api(original);
       } catch (refreshErr) {
-        await tokenStore.clearAll();
+        await tokenStore.clearAll().catch(() => undefined);
+        try { await authExpiredHandler?.(); } catch { /* local sign-out must not block request rejection */ }
         refreshQueue.forEach((p) => p.reject(refreshErr));
         refreshQueue = [];
-        // Redirect to login — handled by Expo Router's auth guard
+        // The registered auth-store handler signs out so the route guard returns to login.
         return Promise.reject(refreshErr);
       } finally {
         refreshing = false;

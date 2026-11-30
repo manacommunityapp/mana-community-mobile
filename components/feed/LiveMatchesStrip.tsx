@@ -139,68 +139,6 @@ function getMatchNarrative(m: FeedLiveMatch, live: boolean): { text: string; hig
   return { text: 'Live Match in Progress', highlight: true };
 }
 
-function mapConfigMatchToFeed(cfg: any, m: any): FeedLiveMatch {
-  return {
-    matchId: Number(m.id ?? m.matchId),
-    configId: Number(cfg.id),
-    eventId: cfg.eventId ?? null,
-    sportName: cfg.sportName || cfg.eventName || 'Sports',
-    tournamentName: cfg.tournamentName || 'Tournament',
-    eventName: cfg.eventName || null,
-    roundName: m.roundName || m.round || null,
-    teamAName: m.teamAName || m.homeName || 'Team A',
-    teamBName: m.teamBName || m.awayName || 'Team B',
-    teamAFlat: m.teamAFlat || m.homeFlat || null,
-    teamBFlat: m.teamBFlat || m.awayFlat || null,
-    scoreTeamA: m.scoreTeamA != null ? String(m.scoreTeamA) : (m.score1 != null ? String(m.score1) : null),
-    scoreTeamB: m.scoreTeamB != null ? String(m.scoreTeamB) : (m.score2 != null ? String(m.score2) : null),
-    status: m.status || 'SCHEDULED',
-    winnerName: m.winnerName || null,
-    scheduledAt: m.scheduledAt || null,
-    completedAt: m.completedAt || null,
-    venueName: m.venueName || m.courtName || null,
-  };
-}
-
-async function fetchConfigFeedMatches(
-  maxConfigs = 6,
-  maxPerConfig = 20,
-  onlyCompleted = false,
-): Promise<FeedLiveMatch[]> {
-  try {
-    const configs = await sportsService.getTournamentConfigs().catch(() => []);
-    const validConfigs = configs
-      .filter((c: any) => String(c?.status || '').toUpperCase() !== 'DRAFT')
-      .slice(0, maxConfigs);
-    if (validConfigs.length === 0) return [];
-
-    const nested = await Promise.all(
-      validConfigs.map(async (cfg: any): Promise<FeedLiveMatch[]> => {
-        try {
-          const cfgMatches = await sportsService.getMatchesByConfigId(Number(cfg.id)).catch(() => []);
-          return cfgMatches
-            .filter((m: any) => {
-              const id = Number(m?.id ?? m?.matchId);
-              if (!id) return false;
-              const status = String(m?.status || '').toUpperCase();
-              if (['BYE', 'AUTO_ADVANCED', 'CANCELLED', 'DRAFT'].includes(status)) return false;
-              if (m?.showInFeed === false) return false;
-              if (onlyCompleted && status !== 'COMPLETED') return false;
-              return true;
-            })
-            .slice(0, maxPerConfig)
-            .map((m: any) => mapConfigMatchToFeed(cfg, m));
-        } catch {
-          return [];
-        }
-      }),
-    );
-    return nested.flat();
-  } catch {
-    return [];
-  }
-}
-
 function MatchStripCard({
   match,
   compactWidth,
@@ -465,48 +403,7 @@ export function LiveMatchesStrip({
 
   const { data: stripMatches = [], isFetching: loadingStrip } = useQuery({
     queryKey: ['feed-live-strip', communityId],
-    queryFn: async () => {
-      try {
-        const [liveList, upcomingList] = await Promise.all([
-          sportsService.getFeedLiveMatches(communityId).catch(() => []),
-          sportsService.getFeedUpcomingMatches(communityId, 15).catch(() => []),
-        ]);
-        const combined = new Map<number, FeedLiveMatch>();
-        liveList.forEach((m) => {
-          if (m?.matchId) combined.set(m.matchId, m);
-        });
-        upcomingList.forEach((m) => {
-          if (m?.matchId && !combined.has(m.matchId)) combined.set(m.matchId, m);
-        });
-
-        // Fallback 2: inspect tournament configs if fewer than 3 valid matches
-        const validCount = Array.from(combined.values()).filter((m) => !isExcludedMatch(m)).length;
-        if (validCount < 3) {
-          const cfgMatches = await fetchConfigFeedMatches(4, 4);
-          cfgMatches.forEach((m) => {
-            if (m.matchId && !combined.has(m.matchId)) combined.set(m.matchId, m);
-          });
-        }
-
-        // Fallback 3: if still fewer than 3 valid matches, fetch generic / recent completed matches
-        const validAfterCfg = Array.from(combined.values()).filter((m) => !isExcludedMatch(m)).length;
-        if (validAfterCfg < 3) {
-          const [genericList, recent] = await Promise.all([
-            sportsService.getMatchesAsFeedList().catch(() => []),
-            sportsService.getFeedRecentCompletedMatches(communityId, 10).catch(() => []),
-          ]);
-          [...genericList, ...recent].forEach((m) => {
-            if (m?.matchId && !combined.has(m.matchId) && !isExcludedMatch(m)) {
-              combined.set(m.matchId, m);
-            }
-          });
-        }
-
-        return Array.from(combined.values());
-      } catch {
-        return [];
-      }
-    },
+    queryFn: () => sportsService.getFeedDashboardMatches('STRIP', 3),
     enabled,
     placeholderData: (prev) => prev,
     refetchInterval: 30_000,
@@ -515,20 +412,7 @@ export function LiveMatchesStrip({
 
   const { data: allModalMatches = [], isFetching: loadingAllModal } = useQuery({
     queryKey: ['feed-live-all', communityId],
-    queryFn: async () => {
-      const combined = new Map<number, FeedLiveMatch>();
-      stripMatches.forEach((m) => {
-        if (m?.matchId) combined.set(m.matchId, m);
-      });
-      const [cfgMatches, genericList] = await Promise.all([
-        fetchConfigFeedMatches(8, 30),
-        sportsService.getMatchesAsFeedList(),
-      ]);
-      [...cfgMatches, ...genericList].forEach((m) => {
-        if (m?.matchId && !combined.has(m.matchId)) combined.set(m.matchId, m);
-      });
-      return Array.from(combined.values());
-    },
+    queryFn: () => sportsService.getFeedDashboardMatches('MATCHES', 100),
     enabled: enabled && allMatchesModalOpen,
     staleTime: 20_000,
   });
@@ -536,26 +420,7 @@ export function LiveMatchesStrip({
   const { data: recentMatches = [], isFetching: loadingRecent } = useQuery({
     queryKey: ['feed-live-recent', communityId],
     queryFn: async () => {
-      const combined = new Map<number, FeedLiveMatch>();
-      const recentFeed = await sportsService.getFeedRecentCompletedMatches(communityId, 40);
-      recentFeed.forEach((m) => {
-        if (m?.matchId) combined.set(m.matchId, m);
-      });
-      stripMatches.forEach((m) => {
-        if (m?.matchId && String(m.status || '').toUpperCase() === 'COMPLETED' && !combined.has(m.matchId)) {
-          combined.set(m.matchId, m);
-        }
-      });
-      if (combined.size === 0) {
-        const [cfgCompleted, genericCompleted] = await Promise.all([
-          fetchConfigFeedMatches(8, 30, true),
-          sportsService.getMatchesAsFeedList('COMPLETED'),
-        ]);
-        [...cfgCompleted, ...genericCompleted].forEach((m) => {
-          if (m?.matchId && !combined.has(m.matchId)) combined.set(m.matchId, m);
-        });
-      }
-      return Array.from(combined.values());
+      return sportsService.getFeedDashboardMatches('RESULTS', 40);
     },
     enabled: enabled && recentResultsModalOpen,
     staleTime: 20_000,

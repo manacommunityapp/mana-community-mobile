@@ -9,6 +9,7 @@ import {
   FlatList,
   TextInput,
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Dimensions,
@@ -60,6 +61,9 @@ export function PostCommentSheet({ visible, onClose, post }: PostCommentSheetPro
     mutationFn: (commentId: number) => feedService.toggleCommentLike(commentId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['comments', postId] });
+    },
+    onError: (err) => {
+      Alert.alert('Could not like comment', err instanceof Error ? err.message : 'Please try again.');
     },
   });
 

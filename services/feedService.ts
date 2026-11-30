@@ -197,8 +197,8 @@ export const feedService = {
   async likePost(postId: number): Promise<void> {
     try {
       await api.post(`/posts/${postId}/like`);
-    } catch {
-      // Like failures are non-critical
+    } catch (err: any) {
+      throw new Error(err?.response?.data?.message || err?.message || 'Failed to like post. Please try again.');
     }
   },
 
@@ -231,24 +231,24 @@ export const feedService = {
   async toggleBookmark(postId: number): Promise<void> {
     try {
       await api.post(`/posts/${postId}/bookmark`);
-    } catch {
-      // Non-critical
+    } catch (err: any) {
+      throw new Error(err?.response?.data?.message || err?.message || 'Failed to update bookmark. Please try again.');
     }
   },
 
   async toggleCommentLike(commentId: number): Promise<void> {
     try {
       await api.post(`/posts/comments/${commentId}/like`);
-    } catch {
-      // Non-critical
+    } catch (err: any) {
+      throw new Error(err?.response?.data?.message || err?.message || 'Failed to like comment. Please try again.');
     }
   },
 
   async reactToPost(postId: number, reactionType: string): Promise<void> {
     try {
       await api.post(`/posts/${postId}/react`, { reactionType });
-    } catch {
-      // Non-critical
+    } catch (err: any) {
+      throw new Error(err?.response?.data?.message || err?.message || 'Failed to react to post. Please try again.');
     }
   },
 

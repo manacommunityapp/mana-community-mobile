@@ -347,10 +347,9 @@ export default function DiscoverScreen() {
 
   // Filter 12 categories by enabled modules & group filter
   const visibleCategories = useMemo(() => {
-    const enabledMods = user?.enabledModules ?? [];
     return DISCOVERY_CATEGORIES.filter((c) => {
       // Module check
-      const moduleAllowed = isSuperAdmin || enabledMods.length === 0 || !c.moduleKey || hasModule(c.moduleKey);
+      const moduleAllowed = isSuperAdmin || !c.moduleKey || hasModule(c.moduleKey);
       if (!moduleAllowed) return false;
 
       // Group check

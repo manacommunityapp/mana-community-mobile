@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  Dimensions, Animated, StatusBar, NativeSyntheticEvent,
-  NativeScrollEvent, Image, ActivityIndicator,
+  Animated, StatusBar, Image, ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,23 +15,8 @@ import {
   formatPublicCount,
 } from '@/services/platformPublicService';
 
-const { width } = Dimensions.get('window');
-const CARD_WIDTH = width - 32;
-
-function hexToRgba(hex: string, alpha: number): string {
-  const clean = hex.replace('#', '');
-  if (clean.length !== 6) return `rgba(99, 102, 241, ${alpha})`;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  if ([r, g, b].some(Number.isNaN)) return `rgba(99, 102, 241, ${alpha})`;
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
 export default function WelcomeScreen() {
   const router = useRouter();
-  const [activeSlide, setActiveSlide] = useState(0);
-  const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
   const {
     data: overview = DEFAULT_PUBLIC_OVERVIEW,
@@ -46,7 +30,6 @@ export default function WelcomeScreen() {
     retry: 1,
   });
 
-  const showcaseItems = overview.showcaseItems;
   const featuredSocieties = overview.featuredSocieties;
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -65,22 +48,7 @@ export default function WelcomeScreen() {
         Animated.timing(pulseAnim, { toValue: 1, duration: 2400, useNativeDriver: true }),
       ]),
     ).start();
-  }, []);
-
-  const CARD_STEP = CARD_WIDTH + 10;
-
-  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const offsetX = e.nativeEvent.contentOffset.x;
-    const index = Math.round(offsetX / CARD_STEP);
-    if (index >= 0 && index < showcaseItems.length && index !== activeSlide) {
-      setActiveSlide(index);
-    }
-  };
-
-  const scrollToSlide = (idx: number) => {
-    scrollRef.current?.scrollTo({ x: idx * CARD_STEP, animated: true });
-    setActiveSlide(idx);
-  };
+  }, [fadeAnim, pulseAnim, slideAnim]);
 
   return (
     <View style={s.container}>
@@ -122,8 +90,12 @@ export default function WelcomeScreen() {
           </TouchableOpacity>
         </Animated.View>
 
-        {/* ── Single-Screen Body (No Vertical Scroll) ── */}
-        <View style={s.pageBody}>
+        <ScrollView
+          style={s.bodyScroll}
+          contentContainerStyle={s.pageBody}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
           {/* ── Hero Brand Emblem & Typography ── */}
           <Animated.View
             style={[
@@ -166,7 +138,7 @@ export default function WelcomeScreen() {
             </View>
           </Animated.View>
 
-          {/* ── Live Community Pulse (DB-backed Stats) ── */}
+          {/* ── Live Community Pulse ── */}
           <Animated.View style={[s.pulseCardWrap, { opacity: fadeAnim }]}>
             <View style={s.pulseCard}>
               <View style={s.pulseStatsRow}>
@@ -178,9 +150,7 @@ export default function WelcomeScreen() {
                   {isLoading ? (
                     <ActivityIndicator size="small" color="#93C5FD" style={{ marginTop: 2 }} />
                   ) : (
-                    <Text style={s.pulseStatValue}>
-                      {formatPublicCount(overview.totalResidents)}
-                    </Text>
+                    <Text style={s.pulseStatValue}>{formatPublicCount(overview.totalResidents)}</Text>
                   )}
                 </View>
 
@@ -194,9 +164,7 @@ export default function WelcomeScreen() {
                   {isLoading ? (
                     <ActivityIndicator size="small" color="#FDE68A" style={{ marginTop: 2 }} />
                   ) : (
-                    <Text style={s.pulseStatValue}>
-                      {formatPublicCount(overview.totalSocieties)}
-                    </Text>
+                    <Text style={s.pulseStatValue}>{formatPublicCount(overview.totalSocieties)}</Text>
                   )}
                 </View>
 
@@ -210,9 +178,7 @@ export default function WelcomeScreen() {
                   {isLoading ? (
                     <ActivityIndicator size="small" color="#6EE7B7" style={{ marginTop: 2 }} />
                   ) : (
-                    <Text style={s.pulseStatValue}>
-                      {formatPublicCount(overview.totalCities)}
-                    </Text>
+                    <Text style={s.pulseStatValue}>{formatPublicCount(overview.totalCities)}</Text>
                   )}
                 </View>
               </View>
@@ -226,13 +192,10 @@ export default function WelcomeScreen() {
                   style={s.livePill}
                   onPress={() => { void refetch(); }}
                   activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel="Refresh community status"
                 >
-                  <View
-                    style={[
-                      s.liveDot,
-                      { backgroundColor: overview.isLive ? '#10B981' : '#94A3B8' },
-                    ]}
-                  />
+                  <View style={[s.liveDot, { backgroundColor: overview.isLive ? '#10B981' : '#94A3B8' }]} />
                   <Text style={s.livePillText}>
                     {isRefetching ? 'Refreshing…' : overview.isLive ? 'Live metrics' : 'Offline'}
                   </Text>
@@ -242,116 +205,7 @@ export default function WelcomeScreen() {
             </View>
           </Animated.View>
 
-          {/* ── Active Societies from Database (Compact Horizontal Strip) ── */}
-          {featuredSocieties.length > 0 && (
-            <Animated.View style={[s.societiesSection, { opacity: fadeAnim }]}>
-              <View style={s.sectionHeaderRow}>
-                <Text style={s.sectionTitle}>ACTIVE COMMUNITIES</Text>
-                <Text style={s.sectionCounter}>{featuredSocieties.length} featured</Text>
-              </View>
-
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={s.societiesScroll}
-              >
-                {featuredSocieties.map((soc) => {
-                  const metaParts = [
-                    soc.area || soc.city,
-                    typeof soc.residentCount === 'number' && soc.residentCount > 0
-                      ? `${soc.residentCount.toLocaleString('en-IN')} residents`
-                      : soc.type || null,
-                  ].filter(Boolean);
-                  return (
-                    <View key={soc.id} style={s.societyChipCard}>
-                      <View style={s.societyAvatar}>
-                        <Ionicons name="business-outline" size={13} color="#A5B4FC" />
-                      </View>
-                      <View style={s.societyChipBody}>
-                        <Text style={s.societyChipName} numberOfLines={1}>
-                          {soc.name}
-                        </Text>
-                        <Text style={s.societyChipMeta} numberOfLines={1}>
-                          {metaParts.join(' · ') || 'Verified society'}
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                })}
-              </ScrollView>
-            </Animated.View>
-          )}
-
-          {/* ── Interactive Feature Showcase Carousel (Compact) ── */}
-          <Animated.View style={[s.showcaseSection, { opacity: fadeAnim }]}>
-            <View style={s.sectionHeaderRow}>
-              <Text style={s.sectionTitle}>DISCOVER THE ECOSYSTEM</Text>
-              <Text style={s.sectionCounter}>
-                {Math.min(activeSlide + 1, showcaseItems.length)} of {showcaseItems.length}
-              </Text>
-            </View>
-
-            <ScrollView
-              ref={scrollRef}
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              onMomentumScrollEnd={handleScroll}
-              decelerationRate="fast"
-              snapToInterval={CARD_STEP}
-              snapToAlignment="center"
-              contentContainerStyle={s.showcaseScroll}
-            >
-              {showcaseItems.map((item) => (
-                <View key={item.itemKey} style={[s.showcaseCard, { width: CARD_WIDTH }]}>
-                  <View style={s.cardTopRow}>
-                    <View
-                      style={[
-                        s.cardEmojiBox,
-                        {
-                          backgroundColor: hexToRgba(item.accentColor, 0.16),
-                          borderColor: hexToRgba(item.accentColor, 0.34),
-                        },
-                      ]}
-                    >
-                      <Text style={{ fontSize: 18 }}>{item.emoji}</Text>
-                    </View>
-                    <View style={s.cardTitleBlock}>
-                      <Text style={s.cardTitle} numberOfLines={1}>{item.title}</Text>
-                      <Text style={[s.cardTagline, { color: item.accentColor }]} numberOfLines={1}>
-                        {item.tagline}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Text style={s.cardDesc} numberOfLines={2}>
-                    {item.description}
-                  </Text>
-
-                  <View style={s.tagRow}>
-                    {item.tags.slice(0, 4).map((tag) => (
-                      <View key={tag} style={s.featureTag}>
-                        <Ionicons name="checkmark-circle" size={10} color={item.accentColor} />
-                        <Text style={s.featureTagText}>{tag}</Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              ))}
-            </ScrollView>
-
-            <View style={s.dotsRow}>
-              {showcaseItems.map((_, i) => (
-                <TouchableOpacity
-                  key={i}
-                  onPress={() => scrollToSlide(i)}
-                  style={[s.dot, i === activeSlide ? s.dotActive : s.dotInactive]}
-                />
-              ))}
-            </View>
-          </Animated.View>
-
-          {/* ── Primary Action Deck (CTAs) ── */}
+          {/* ── Primary actions ── */}
           <Animated.View style={[s.actionDeck, { opacity: fadeAnim }]}>
             <TouchableOpacity
               style={s.primaryBtn}
@@ -414,7 +268,49 @@ export default function WelcomeScreen() {
               </Text>
             </View>
           </Animated.View>
-        </View>
+
+          {/* ── Active Societies from Database (Compact Horizontal Strip) ── */}
+          {featuredSocieties.length > 0 && (
+            <Animated.View style={[s.societiesSection, { opacity: fadeAnim }]}>
+              <View style={s.sectionHeaderRow}>
+                <Text style={s.sectionTitle}>ACTIVE COMMUNITIES</Text>
+                <Text style={s.sectionCounter}>{featuredSocieties.length} featured</Text>
+              </View>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={s.societiesScroll}
+              >
+                {featuredSocieties.map((soc) => {
+                  const metaParts = [
+                    soc.area || soc.city,
+                    typeof soc.residentCount === 'number' && soc.residentCount > 0
+                      ? `${soc.residentCount.toLocaleString('en-IN')} residents`
+                      : soc.type || null,
+                  ].filter(Boolean);
+                  return (
+                    <View key={soc.id} style={s.societyChipCard}>
+                      <View style={s.societyAvatar}>
+                        <Ionicons name="business-outline" size={13} color="#A5B4FC" />
+                      </View>
+                      <View style={s.societyChipBody}>
+                        <Text style={s.societyChipName} numberOfLines={1}>
+                          {soc.name}
+                        </Text>
+                        <Text style={s.societyChipMeta} numberOfLines={1}>
+                          {metaParts.join(' · ') || 'Verified society'}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            </Animated.View>
+          )}
+
+        </ScrollView>
+
       </SafeAreaView>
     </View>
   );
@@ -428,10 +324,15 @@ const s = StyleSheet.create({
   safeArea: {
     flex: 1,
   },
-  pageBody: {
+  bodyScroll: {
     flex: 1,
-    justifyContent: 'space-evenly',
-    paddingBottom: 8,
+  },
+  pageBody: {
+    flexGrow: 1,
+    justifyContent: 'flex-start',
+    gap: 20,
+    paddingTop: 10,
+    paddingBottom: 20,
   },
 
   ambientGlowTop: {
@@ -466,10 +367,10 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 4,
-    gap: 8,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 6,
+    gap: 10,
   },
   societyPill: {
     flexShrink: 1,
@@ -514,27 +415,27 @@ const s = StyleSheet.create({
 
   heroSection: {
     alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingTop: 2,
-    paddingBottom: 2,
+    paddingHorizontal: 22,
+    paddingTop: 8,
+    paddingBottom: 4,
   },
   emblemWrapper: {
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
+    marginBottom: 12,
   },
   emblemGlow: {
     position: 'absolute',
-    width: 82,
-    height: 82,
-    borderRadius: 26,
+    width: 100,
+    height: 100,
+    borderRadius: 32,
     backgroundColor: 'rgba(99, 102, 241, 0.45)',
   },
   emblemBox: {
-    width: 72,
-    height: 72,
-    borderRadius: 20,
+    width: 88,
+    height: 88,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
@@ -543,12 +444,12 @@ const s = StyleSheet.create({
     ...SHADOWS.lg,
   },
   emblemImg: {
-    width: 86,
-    height: 86,
+    width: 102,
+    height: 102,
   },
   titleWrap: {
     alignItems: 'center',
-    gap: 3,
+    gap: 7,
   },
   badgeCapsule: {
     backgroundColor: 'rgba(255, 255, 255, 0.10)',
@@ -559,14 +460,14 @@ const s = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.18)',
   },
   badgeCapsuleText: {
-    fontSize: 8.5,
+    fontSize: 9,
     fontWeight: '800',
     color: '#C7D2FE',
     letterSpacing: 0.8,
     fontFamily: FONTS.displayBold,
   },
   heroTitle: {
-    fontSize: 22,
+    fontSize: 28,
     fontWeight: '900',
     color: '#FFFFFF',
     letterSpacing: -0.4,
@@ -574,10 +475,10 @@ const s = StyleSheet.create({
     textAlign: 'center',
   },
   heroSub: {
-    fontSize: 11,
+    fontSize: 13,
     color: '#C7D2FE',
     textAlign: 'center',
-    lineHeight: 15,
+    lineHeight: 19,
     fontFamily: FONTS.regular,
     maxWidth: 300,
   },
@@ -671,9 +572,10 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 2,
+    marginBottom: 3,
   },
   sectionTitle: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '800',
     color: '#94A3B8',
     letterSpacing: 0.7,
@@ -699,7 +601,7 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    width: 175,
+    width: 205,
     backgroundColor: 'rgba(255, 255, 255, 0.06)',
     borderRadius: 12,
     paddingHorizontal: 10,
@@ -731,113 +633,16 @@ const s = StyleSheet.create({
     fontFamily: FONTS.regular,
   },
 
-  // Showcase Section
-  showcaseSection: {
-    paddingHorizontal: 16,
-    gap: 5,
-  },
-  showcaseScroll: {
-    gap: 10,
-  },
-  showcaseCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderRadius: 18,
-    paddingVertical: 11,
-    paddingHorizontal: 13,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    justifyContent: 'center',
-    gap: 6,
-    ...SHADOWS.md,
-  },
-  cardTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  cardEmojiBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  cardTitleBlock: {
-    flex: 1,
-    gap: 1,
-  },
-  cardTitle: {
-    fontSize: 13.5,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    fontFamily: FONTS.displayBold,
-  },
-  cardTagline: {
-    fontSize: 10,
-    fontWeight: '700',
-    fontFamily: FONTS.semiBold,
-  },
-  cardDesc: {
-    fontSize: 10.5,
-    color: '#E2E8F0',
-    lineHeight: 14.5,
-    fontFamily: FONTS.regular,
-  },
-  tagRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 5,
-  },
-  featureTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 7,
-    paddingHorizontal: 7,
-    paddingVertical: 4,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  featureTagText: {
-    fontSize: 9,
-    fontWeight: '600',
-    color: '#FFFFFF',
-    fontFamily: FONTS.medium,
-  },
-
-  dotsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 5,
-    marginTop: 2,
-  },
-  dot: {
-    height: 4,
-    borderRadius: 2,
-  },
-  dotActive: {
-    width: 18,
-    backgroundColor: '#FFFFFF',
-  },
-  dotInactive: {
-    width: 5,
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
-  },
-
   // Action Deck
   actionDeck: {
     paddingHorizontal: 16,
-    gap: 8,
-    flexShrink: 0,
+    gap: 10,
   },
   primaryBtn: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    paddingVertical: 11,
-    paddingHorizontal: 15,
+    paddingVertical: 14,
+    paddingHorizontal: 17,
     justifyContent: 'center',
     ...SHADOWS.lg,
   },
@@ -848,7 +653,7 @@ const s = StyleSheet.create({
     gap: 8,
   },
   primaryBtnTitle: {
-    fontSize: 14.5,
+    fontSize: 16,
     fontWeight: '800',
     color: '#1E1B4B',
     fontFamily: FONTS.displayEB,
@@ -879,8 +684,8 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
   },
   signInIconBadge: {
     width: 34,
@@ -890,7 +695,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   signInBtnTitle: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '800',
     color: '#FFFFFF',
     fontFamily: FONTS.displayBold,
