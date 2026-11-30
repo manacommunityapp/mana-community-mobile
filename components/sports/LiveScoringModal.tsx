@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import {
   View, Text, StyleSheet, Modal, TouchableOpacity,
   ScrollView, Alert, ActivityIndicator, TextInput,
@@ -26,7 +26,9 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
   );
 
   const isCricket = match.sport === 'CRICKET';
-  const isSetBased = ['BADMINTON', 'TABLE_TENNIS', 'VOLLEYBALL', 'TENNIS'].includes(match.sport);
+  const isSetBased = ['BADMINTON', 'TABLE_TENNIS', 'VOLLEYBALL', 'TENNIS', 'PICKLEBALL'].includes(match.sport);
+  const isFootball = match.sport === 'FOOTBALL';
+  const genericScoreLabel = isFootball ? 'Goal' : match.sport === 'BASKETBALL' ? 'Point' : 'Score';
 
   // ── Cricket Scoring Handlers ──────────────────────────────────
   const handleRecordBall = async (runs: number, isBoundary = false, isSix = false) => {
@@ -101,7 +103,7 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
   };
 
   // ── Generic / Set-based Scoring Handlers ──────────────────────
-  const handleGenericScore = async (teamId: number, teamName: string, points: number, eventType = 'POINT') => {
+  const handleGenericScore = async (teamId: number, points: number, eventType = 'POINT') => {
     setLoading(true);
     try {
       await sportsService.recordGenericScore({
@@ -110,7 +112,11 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
         eventType,
         pointsAwarded: points,
         matchMinute: eventMinute ? parseInt(eventMinute) : undefined,
+        playerName: customPlayer.trim() || undefined,
+        description: customDesc.trim() || undefined,
       });
+      setCustomPlayer('');
+      setCustomDesc('');
       onRefreshMatch?.();
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || 'Failed to update score';
@@ -142,7 +148,8 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
         eventType: type,
         pointsAwarded: 0,
         matchMinute: eventMinute ? parseInt(eventMinute) : undefined,
-        description: customDesc || defaultDesc,
+        playerName: customPlayer.trim() || undefined,
+        description: customDesc.trim() || defaultDesc,
       });
       setCustomDesc('');
       setCustomPlayer('');
@@ -170,8 +177,8 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
               await sportsService.updateMatchStatus(match.id, 'COMPLETED');
               onRefreshMatch?.();
               onClose();
-            } catch {
-              onClose();
+            } catch (err: any) {
+              Alert.alert('Could Not Finish Match', err?.response?.data?.message || err?.message || 'Please try again.');
             } finally {
               setLoading(false);
             }
@@ -324,13 +331,13 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
                     <View style={s.pointBtns}>
                       <TouchableOpacity
                         style={[s.pointBtn, s.pointAdd]}
-                        onPress={() => handleGenericScore(match.homeTeamId, match.homeTeamName, 1)}
+                        onPress={() => handleGenericScore(match.homeTeamId, 1)}
                       >
                         <Text style={s.pointAddText}>+1 Point</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[s.pointBtn, s.pointSub]}
-                        onPress={() => handleGenericScore(match.homeTeamId, match.homeTeamName, -1)}
+                        onPress={() => handleGenericScore(match.homeTeamId, -1)}
                       >
                         <Text style={s.pointSubText}>-1</Text>
                       </TouchableOpacity>
@@ -343,13 +350,13 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
                     <View style={s.pointBtns}>
                       <TouchableOpacity
                         style={[s.pointBtn, s.pointAdd]}
-                        onPress={() => handleGenericScore(match.awayTeamId, match.awayTeamName, 1)}
+                        onPress={() => handleGenericScore(match.awayTeamId, 1)}
                       >
                         <Text style={s.pointAddText}>+1 Point</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[s.pointBtn, s.pointSub]}
-                        onPress={() => handleGenericScore(match.awayTeamId, match.awayTeamName, -1)}
+                        onPress={() => handleGenericScore(match.awayTeamId, -1)}
                       >
                         <Text style={s.pointSubText}>-1</Text>
                       </TouchableOpacity>
@@ -372,9 +379,14 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
             )}
 
             {/* ── TIMED & POINT SPORTS (Football, Basketball, Other) ── */}
-            {!isCricket && !isSetBased && (
+            {!isCricket && !isSetBased && !['ATHLETICS', 'SWIMMING'].includes(match.sport) && (
               <View style={s.section}>
-                <Text style={s.sectionLabel}>Add Goal / Score:</Text>
+                <Text style={s.sectionLabel}>Add {genericScoreLabel} / Match Event:</Text>
+                <View style={s.eventInputRow}>
+                  <TextInput style={s.eventInput} value={customPlayer} onChangeText={setCustomPlayer} placeholder="Player name (optional)" placeholderTextColor={COLORS.textMuted} editable={!loading} />
+                  <TextInput style={[s.eventInput, s.eventMinuteInput]} value={eventMinute} onChangeText={setEventMinute} placeholder="Min" placeholderTextColor={COLORS.textMuted} keyboardType="number-pad" editable={!loading} />
+                </View>
+                <TextInput style={s.eventInput} value={customDesc} onChangeText={setCustomDesc} placeholder="Commentary (optional)" placeholderTextColor={COLORS.textMuted} maxLength={160} editable={!loading} />
                 <View style={s.genericScoreRow}>
                   {/* Home Team */}
                   <View style={s.teamScoreBox}>
@@ -382,13 +394,13 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
                     <View style={s.pointBtns}>
                       <TouchableOpacity
                         style={[s.pointBtn, s.pointAdd]}
-                        onPress={() => handleGenericScore(match.homeTeamId, match.homeTeamName, 1, 'GOAL')}
+                        onPress={() => handleGenericScore(match.homeTeamId, 1, isFootball ? 'GOAL' : 'POINT')}
                       >
-                        <Text style={s.pointAddText}>+1 Goal/Pt</Text>
+                        <Text style={s.pointAddText}>+1 {genericScoreLabel}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[s.pointBtn, s.pointSub]}
-                        onPress={() => handleGenericScore(match.homeTeamId, match.homeTeamName, -1)}
+                        onPress={() => handleGenericScore(match.homeTeamId, -1)}
                       >
                         <Text style={s.pointSubText}>-1</Text>
                       </TouchableOpacity>
@@ -401,13 +413,13 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
                     <View style={s.pointBtns}>
                       <TouchableOpacity
                         style={[s.pointBtn, s.pointAdd]}
-                        onPress={() => handleGenericScore(match.awayTeamId, match.awayTeamName, 1, 'GOAL')}
+                        onPress={() => handleGenericScore(match.awayTeamId, 1, isFootball ? 'GOAL' : 'POINT')}
                       >
-                        <Text style={s.pointAddText}>+1 Goal/Pt</Text>
+                        <Text style={s.pointAddText}>+1 {genericScoreLabel}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[s.pointBtn, s.pointSub]}
-                        onPress={() => handleGenericScore(match.awayTeamId, match.awayTeamName, -1)}
+                        onPress={() => handleGenericScore(match.awayTeamId, -1)}
                       >
                         <Text style={s.pointSubText}>-1</Text>
                       </TouchableOpacity>
@@ -416,6 +428,7 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
                 </View>
 
                 {/* Event Tags */}
+                {isFootball && <>
                 <Text style={s.subLabel}>Quick Event Logger:</Text>
                 <View style={s.eventChips}>
                   <TouchableOpacity style={s.eventChip} onPress={() => handleCustomEvent('CARD', 'Yellow Card awarded')}>
@@ -431,6 +444,7 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
                     <Text style={s.eventChipText}>⚠️ Foul / Penalty</Text>
                   </TouchableOpacity>
                 </View>
+                </>}
 
                 {/* Actions */}
                 <View style={[s.actionRow, { marginTop: 16 }]}>
@@ -623,6 +637,9 @@ const s = StyleSheet.create({
   wicketBtnText: { fontSize: 13, fontWeight: '900', color: '#fff', letterSpacing: 0.5 },
   // Generic Point
   genericScoreRow: { flexDirection: 'row', gap: 10 },
+  eventInputRow: { flexDirection: 'row', gap: 8, marginVertical: 8 },
+  eventInput: { flex: 1, minHeight: 40, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADIUS.md, paddingHorizontal: 10, color: COLORS.text, fontSize: 13 },
+  eventMinuteInput: { flex: 0.35, textAlign: 'center' },
   teamScoreBox: {
     flex: 1,
     backgroundColor: COLORS.surfaceAlt,

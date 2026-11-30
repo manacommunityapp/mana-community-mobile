@@ -11,6 +11,7 @@ import { sportsService } from '@/services/sportsService';
 import { useAuth } from '@/hooks/useAuth';
 import { COLORS, FONTS, RADIUS, SHADOWS } from '@/constants/config';
 import { THEME as BASE_THEME } from '@/constants/theme';
+import type { SportsChallengeDto, SportType } from '@/types/api';
 
 const THEME = {
   ...BASE_THEME,
@@ -23,7 +24,6 @@ const THEME = {
     border: COLORS.border,
   },
 };
-import type { SportsChallengeDto, SportType } from '@/types/api';
 
 const SPORTS_FILTERS: { label: string; value: SportType | 'ALL'; emoji: string }[] = [
   { label: 'All',           value: 'ALL',          emoji: '⚡' },
@@ -32,6 +32,14 @@ const SPORTS_FILTERS: { label: string; value: SportType | 'ALL'; emoji: string }
   { label: 'Table Tennis',  value: 'TABLE_TENNIS', emoji: '🏓' },
   { label: 'Tennis',        value: 'TENNIS',       emoji: '🎾' },
   { label: 'Football',      value: 'FOOTBALL',     emoji: '⚽' },
+  { label: 'Pickleball',    value: 'PICKLEBALL',   emoji: '🏓' },
+  { label: 'Basketball',    value: 'BASKETBALL',   emoji: '🏀' },
+  { label: 'Volleyball',    value: 'VOLLEYBALL',   emoji: '🏐' },
+  { label: 'Chess',         value: 'CHESS',        emoji: '♟️' },
+  { label: 'Carrom',        value: 'CARROM',       emoji: '🎯' },
+  { label: 'Swimming',      value: 'SWIMMING',     emoji: '🏊' },
+  { label: 'Athletics',     value: 'ATHLETICS',    emoji: '🏃' },
+  { label: 'Squash',        value: 'SQUASH',       emoji: '🎾' },
 ];
 
 export default function SportsChallengesScreen() {

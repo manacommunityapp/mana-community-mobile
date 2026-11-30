@@ -14,7 +14,7 @@ import { FACILITY_EMOJI } from '@/constants/sports';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-function buildDateStrip(): Array<{ label: string; sub: string; iso: string }> {
+function buildDateStrip(): { label: string; sub: string; iso: string }[] {
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   return Array.from({ length: 8 }, (_, i) => {
     const d = new Date();
@@ -57,7 +57,7 @@ export default function FacilityBookingScreen() {
   });
 
   // Live slots
-  const { data: slots = [], isLoading: loadingSlots, refetch: refetchSlots } = useQuery({
+  const { data: slots = [], isLoading: loadingSlots } = useQuery({
     queryKey: ['facility-slots', id, selectedDate],
     queryFn: () => facilityService.getSlots(id!, selectedDate),
     enabled: Boolean(id),

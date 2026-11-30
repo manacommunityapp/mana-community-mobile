@@ -107,23 +107,6 @@ export function TournamentBracketView({ tournamentId, matches, loading }: Props)
       });
     });
 
-    // If no matches are found, generate mock tournament draw for visual clarity
-    if (Object.keys(roundMap).length === 0) {
-      roundMap['QUARTER FINAL'] = [
-        { id: 'QF-1', roundName: 'QUARTER FINAL', roundIndex: 4, homeTeam: 'Seed #1 (A1)', awayTeam: 'Seed #8 (B4)', status: 'SCHEDULED' },
-        { id: 'QF-2', roundName: 'QUARTER FINAL', roundIndex: 4, homeTeam: 'Seed #4 (A2)', awayTeam: 'Seed #5 (B3)', status: 'SCHEDULED' },
-        { id: 'QF-3', roundName: 'QUARTER FINAL', roundIndex: 4, homeTeam: 'Seed #2 (B1)', awayTeam: 'Seed #7 (A4)', status: 'SCHEDULED' },
-        { id: 'QF-4', roundName: 'QUARTER FINAL', roundIndex: 4, homeTeam: 'Seed #3 (B2)', awayTeam: 'Seed #6 (A3)', status: 'SCHEDULED' },
-      ];
-      roundMap['SEMI FINAL'] = [
-        { id: 'SF-1', roundName: 'SEMI FINAL', roundIndex: 5, homeTeam: 'Winner QF 1', awayTeam: 'Winner QF 2', status: 'SCHEDULED' },
-        { id: 'SF-2', roundName: 'SEMI FINAL', roundIndex: 5, homeTeam: 'Winner QF 3', awayTeam: 'Winner QF 4', status: 'SCHEDULED' },
-      ];
-      roundMap['FINAL'] = [
-        { id: 'FN-1', roundName: 'FINAL', roundIndex: 6, homeTeam: 'Winner SF 1', awayTeam: 'Winner SF 2', status: 'SCHEDULED' },
-      ];
-    }
-
     return Object.entries(roundMap)
       .sort(([, a], [, b]) => (a[0]?.roundIndex || 0) - (b[0]?.roundIndex || 0))
       .map(([name, items]) => ({ name, matches: items }));
@@ -134,6 +117,15 @@ export function TournamentBracketView({ tournamentId, matches, loading }: Props)
       <View style={s.centerBox}>
         <ActivityIndicator size="small" color={COLORS.primary} />
         <Text style={s.loadingText}>Loading playoff draw...</Text>
+      </View>
+    );
+  }
+
+  if (rounds.length === 0) {
+    return (
+      <View style={s.centerBox}>
+        <Ionicons name="git-network-outline" size={32} color="#9CA3AF" />
+        <Text style={[s.loadingText, { marginTop: 8 }]}>No playoff rounds or matches scheduled yet</Text>
       </View>
     );
   }

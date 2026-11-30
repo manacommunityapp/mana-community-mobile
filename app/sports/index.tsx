@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Client } from '@stomp/stompjs';
 import { tokenStore } from '@/services/apiClient';
 import {
@@ -14,11 +14,10 @@ import { sportsService, doesSportMatchFilter } from '@/services/sportsService';
 import { facilityService, FacilityDto } from '@/services/facilityService';
 import { commuteService } from '@/services/commuteService';
 import { SportsRegisterModal, RegistrationRecord } from '@/components/sports/SportsRegisterModal';
-import { COLORS, SHADOWS, RADIUS, SPACING, FONTS, CONFIG } from '@/constants/config';
+import { COLORS, SHADOWS, RADIUS, CONFIG } from '@/constants/config';
 import { SPORT_EMOJI, getVenueName } from '@/constants/sports';
 import { secureLog } from '@/security';
 import { useAuth } from '@/hooks/useAuth';
-import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { resolveImageUrl } from '@/utils/imageUrlUtils';
 import { formatTournamentDateRange, safeFormat, parseSafeDate } from '@/utils/dateUtils';
 import type {
@@ -42,6 +41,8 @@ const SPORT_FILTERS = [
   { id: 'CHESS',        label: 'Chess',        emoji: '♟️' },
   { id: 'CARROM',       label: 'Carrom',       emoji: '🎯' },
   { id: 'SWIMMING',     label: 'Swimming',     emoji: '🏊' },
+  { id: 'ATHLETICS',    label: 'Athletics',    emoji: '🏃' },
+  { id: 'SQUASH',       label: 'Squash',       emoji: '🎾' },
 ] as const;
 
 const MEDAL_ICONS = ['🥇', '🥈', '🥉'];
@@ -111,19 +112,9 @@ function getCountdown(dateVal: any): string | null {
   return `${mins}m left`;
 }
 
-function getMatchStatusColor(status: string): string {
-  switch (status) {
-    case 'LIVE': case 'IN_PROGRESS': return '#EF4444';
-    case 'COMPLETED': return '#10B981';
-    case 'SCHEDULED': return '#F59E0B';
-    default: return COLORS.textMuted;
-  }
-}
-
 export default function SportsHubScreen() {
   const router = useRouter();
   const { user, isAnyAdmin, isAdmin, isSuperAdmin, hasRole, hasAnyPermission } = useAuth();
-  useModuleGuard('SPORTS');
   const [selectedSport, setSelectedSport] = useState<string>('ALL');
   const [liveIndex, setLiveIndex] = useState(0);
   const [showRegisterModal, setShowRegisterModal] = useState(false);
@@ -452,7 +443,6 @@ export default function SportsHubScreen() {
     if (!activeLiveMatch) {
       if (scheduledMatches.length > 0) {
         const next = scheduledMatches[0];
-        const scoreInfo = formatMatchScore(next);
         return (
           <TouchableOpacity activeOpacity={0.9} onPress={() => router.push(`/sports/match/${next.id}`)} style={{ padding: 18, gap: 10 }}>
             <View style={s.heroHeader}>

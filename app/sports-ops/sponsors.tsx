@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { sportsOpsService, TournamentSponsor } from '../../services/sportsOpsService';
@@ -8,20 +8,27 @@ const TIER_COLORS: Record<string, string> = {
 };
 
 export default function SponsorsScreen() {
-  const [tournamentId, setTournamentId] = useState('1');
+  const [tournamentId, setTournamentId] = useState('');
   const [sponsors, setSponsors] = useState<TournamentSponsor[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const load = () => {
-    const tid = parseInt(tournamentId);
-    if (!tid) return;
+  const load = useCallback(async () => {
+    const tid = Number(tournamentId);
+    if (!Number.isInteger(tid) || tid <= 0) {
+      setSponsors([]);
+      return;
+    }
     setLoading(true);
-    sportsOpsService.listSponsors(tid)
-      .then(setSponsors)
-      .finally(() => setLoading(false));
-  };
+    try {
+      setSponsors(await sportsOpsService.listSponsors(tid));
+    } catch {
+      setSponsors([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [tournamentId]);
 
-  useEffect(() => { load(); }, [tournamentId]);
+  useEffect(() => { void load(); }, [load]);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -32,6 +39,8 @@ export default function SponsorsScreen() {
       </View>
       {loading ? (
         <View style={styles.center}><ActivityIndicator size="large" color="#2563eb" /></View>
+      ) : !tournamentId ? (
+        <View style={styles.empty}><Text style={styles.emptyTxt}>Enter a tournament ID to view its sponsors.</Text></View>
       ) : sponsors.length === 0 ? (
         <View style={styles.empty}><Text style={styles.emptyTxt}>No sponsors for this tournament.</Text></View>
       ) : (

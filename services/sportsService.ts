@@ -121,6 +121,37 @@ function tournamentToDashboardCard(t: any): import('@/types/api').DashboardTourn
   };
 }
 
+function normalizeRegistrationDto(r: any): import('@/types/api').DashboardMyRegistrationDto {
+  const event = r?.event || {};
+  const user = r?.user || {};
+  const partner = r?.partner || {};
+  const category = r?.category || {};
+  const familyMember = r?.familyMember || {};
+  const partnerFamilyMember = r?.partnerFamilyMember || {};
+  return {
+    id: Number(r?.id ?? 0),
+    eventId: r?.eventId ?? event.id ?? null,
+    eventName: r?.eventName ?? event.name ?? null,
+    eventDateStart: r?.eventDateStart ?? event.eventDateStart ?? null,
+    sportName: r?.sportName ?? event.sport?.name ?? null,
+    categoryName: r?.categoryName ?? category.name ?? null,
+    eventRegistrationStatus: r?.eventRegistrationStatus ?? event.registrationStatus ?? event.status ?? null,
+    status: r?.status ?? null,
+    matchType: r?.matchType ?? r?.format?.format ?? null,
+    captainNomination: Boolean(r?.captainNomination),
+    captainConfirmation: Boolean(r?.captainConfirmation),
+    familyMemberId: r?.familyMemberId ?? familyMember.id ?? null,
+    playerName: r?.playerName ?? user.fullName ?? user.name ?? familyMember.name ?? null,
+    relation: r?.relation ?? familyMember.relation ?? null,
+    userId: r?.userId ?? user.id ?? null,
+    flatNumber: r?.flatNumber ?? user.flatNo ?? null,
+    proposedTeamName: r?.proposedTeamName ?? null,
+    partnerUserId: r?.partnerUserId ?? partner.id ?? null,
+    partnerName: r?.partnerName ?? partner.fullName ?? partner.name ?? partnerFamilyMember.name ?? null,
+    partnerFlatNumber: r?.partnerFlatNumber ?? partner.flatNo ?? null,
+  };
+}
+
 function normalizeTournamentDto(t: any): TournamentDto & Record<string, any> {
   const rawEvents = Array.isArray(t.sportsEvents) ? t.sportsEvents : (Array.isArray(t.events) ? t.events : []);
   const firstEv = rawEvents[0];
@@ -306,7 +337,7 @@ export const sportsService = {
       if (list.length > 0) {
         return filterAndPage(list);
       }
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     // 2. Try all tournaments
     try {
@@ -315,7 +346,7 @@ export const sportsService = {
       if (list.length > 0) {
         return filterAndPage(list);
       }
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     // 3. Fallback to /sports/tournaments if supported
     try {
@@ -333,7 +364,7 @@ export const sportsService = {
     try {
       const res = await api.get<any>(`/tournaments/${id}`);
       if (res.data) return normalizeTournamentDto(res.data);
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
     try {
       const page = await sportsService.getTournaments();
       const matched = (page.content || []).find((t: any) => {
@@ -342,7 +373,7 @@ export const sportsService = {
         return evs.some((ev: any) => Number(ev?.id) === Number(id));
       });
       if (matched) return normalizeTournamentDto(matched);
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
     const res = await api.get<any>(`/sports/tournaments/${id}`);
     return normalizeTournamentDto(res.data);
   },
@@ -404,7 +435,7 @@ export const sportsService = {
         const flat = nested.flat();
         if (flat.length > 0) return flat;
       }
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     // 2. Fallback to legacy endpoint
     try {
@@ -416,93 +447,43 @@ export const sportsService = {
   },
 
   async getMyTeams(): Promise<TeamDto[]> {
-    const collected: TeamDto[] = [];
-    const seen = new Set<string>();
-
-    // 1. Try auction captain/team registrations (/auction/teams/captain/mine)
+    // The backend currently exposes the user's auction teams here. Event registrations
+    // are separate resources and must not be presented as teams with team actions.
     try {
-      const res = await api.get<any[]>('/auction/teams/captain/mine');
-      if (Array.isArray(res.data)) {
-        for (const tm of res.data) {
-          const tid = Number(tm.id ?? tm.teamId);
-          if (!tid) continue;
-          const key = `auction-${tid}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          collected.push({
-            id: tid,
-            name: tm.teamName || tm.name || 'Team',
-            captainId: Number(tm.captainUserId ?? tm.captainId ?? 0),
-            captainName: tm.captainName || 'Captain',
-            tournamentId: Number(tm.tournamentId ?? tm.eventId ?? tm.configId ?? 0),
-            sport: normalizeSportType(tm.sportName || tm.sport),
-            members: Array.isArray(tm.players)
-              ? tm.players.map((p: any) => ({
-                  userId: Number(p.userId ?? p.id ?? 0),
-                  name: p.playerName || p.fullName || p.name || 'Player',
-                  flat: p.flatNumber || p.flatNo,
-                  role: p.isCaptain ? 'CAPTAIN' : 'PLAYER',
-                }))
-              : [],
-            status: 'APPROVED',
-            wins: tm.wins ?? 0,
-            losses: tm.losses ?? 0,
-            draws: tm.draws ?? 0,
-            points: tm.points ?? 0,
-            goalsFor: 0,
-            goalsAgainst: 0,
-            logoEmoji: tm.logoEmoji || '🏅',
-            isMyTeam: true,
-            isCaptain: true,
-          });
-        }
-      }
-    } catch (_e) { /* fallback */ }
-
-    // 2. Supplement from user sports event registrations & tournament squads (zero 404s; /sports/teams/my does not exist on backend)
-    try {
-      const [regs, tournsPage] = await Promise.all([
-        sportsService.getMyRegistrations(),
-        sportsService.getTournaments().catch(() => ({ content: [] } as any)),
-      ]);
-      const tourns = tournsPage?.content || [];
-      for (const r of regs as any[]) {
-        if (String(r.status || '').toUpperCase() === 'WITHDRAWN') continue;
-        const regTeamName = r.proposedTeamName || r.teamName || r.playerName || r.eventName || 'My Entry';
-        const matchedTourn = tourns.find((t: any) =>
-          Number(t.id) === Number(r.tournamentId) ||
-          (t.sportsEvents || t.events || []).some((ev: any) => Number(ev?.id) === Number(r.eventId))
-        );
-        const resolvedTournId = Number(r.tournamentId || matchedTourn?.id || r.eventId || 0);
-        const key = `reg-${r.id}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        collected.push({
-          id: Number(r.id),
-          name: `${regTeamName}${r.categoryName ? ` · ${r.categoryName}` : ''}`,
-          captainId: 0,
-          captainName: r.playerName || 'Resident',
-          tournamentId: resolvedTournId,
-          sport: normalizeSportType(r.sportName),
-          members: [
-            { userId: 0, name: r.playerName || 'You', flat: r.flatNumber || r.flatNo, role: r.captainNomination ? 'CAPTAIN' : 'PLAYER' },
-            ...(r.partnerName ? [{ userId: Number(r.partnerUserId ?? 1), name: r.partnerName, flat: r.partnerFlatNumber, role: 'PLAYER' as const }] : []),
-          ],
-          status: ['CONFIRMED', 'APPROVED', 'REGISTERED', 'ACTIVE'].includes(String(r.status || '').toUpperCase()) ? 'APPROVED' : 'PENDING',
-          wins: 0,
-          losses: 0,
-          draws: 0,
-          points: 0,
+      const res = await api.get<any>('/auction/teams/captain/mine');
+      const rows = Array.isArray(res.data) ? res.data : (res.data?.content || []);
+      return rows.flatMap((tm: any): TeamDto[] => {
+        const id = Number(tm.id ?? tm.teamId);
+        if (!Number.isFinite(id) || id <= 0) return [];
+        return [{
+          id,
+          name: tm.teamName || tm.name || 'Team',
+          captainId: Number(tm.captainUserId ?? tm.captainId ?? 0),
+          captainName: tm.captainName || 'Captain',
+          tournamentId: Number(tm.tournamentId ?? tm.eventId ?? tm.configId ?? 0),
+          sport: normalizeSportType(tm.sportName || tm.sport),
+          members: Array.isArray(tm.players)
+            ? tm.players.map((p: any) => ({
+                userId: Number(p.userId ?? p.id ?? 0),
+                name: p.playerName || p.fullName || p.name || 'Player',
+                flat: p.flatNumber || p.flatNo,
+                role: p.isCaptain ? 'CAPTAIN' : 'PLAYER',
+              }))
+            : [],
+          status: 'APPROVED',
+          wins: tm.wins ?? 0,
+          losses: tm.losses ?? 0,
+          draws: tm.draws ?? 0,
+          points: tm.points ?? 0,
           goalsFor: 0,
           goalsAgainst: 0,
-          logoEmoji: '🏅',
+          logoEmoji: tm.logoEmoji || '🏅',
           isMyTeam: true,
-          isCaptain: Boolean(r.captainNomination),
-        });
-      }
-    } catch (_e) { /* fallback */ }
-
-    return collected;
+          isCaptain: true,
+        }];
+      });
+    } catch { /* fallback */ }
+    return [];
   },
 
   async registerTeam(data: RegisterTeamRequest): Promise<TeamDto> {
@@ -532,26 +513,18 @@ export const sportsService = {
         isMyTeam: true,
         isCaptain: true,
       };
-    } catch {
-      const res = await api.post<TeamDto>('/sports/teams', data);
-      return res.data;
+    } catch (err) {
+      logApiWarn('api', err);
+      throw err;
     }
   },
 
   async leaveTeam(teamId: number): Promise<void> {
-    try {
-      await api.delete(`/auction/teams/${teamId}/leave`);
-      return;
-    } catch (_e) { /* fallback */ }
-    await api.delete(`/sports/teams/${teamId}/leave`);
+    await api.delete(`/auction/teams/${teamId}/leave`);
   },
 
   async dissolveTeam(teamId: number): Promise<void> {
-    try {
-      await api.delete(`/auction/teams/${teamId}/dissolve`);
-      return;
-    } catch (_e) { /* fallback */ }
-    await api.delete(`/sports/teams/${teamId}`);
+    await api.delete(`/auction/teams/${teamId}/dissolve`);
   },
 
   async addTeamMember(teamId: number, userId: number): Promise<void> {
@@ -793,7 +766,7 @@ export const sportsService = {
       if (Array.isArray(res.data) && res.data.length > 0) {
         return res.data.map(feedMatchToMatchDto);
       }
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     return [];
   },
@@ -835,7 +808,7 @@ export const sportsService = {
     try {
       const res = await api.get<MatchDto[]>('/sports/matches/today');
       if (Array.isArray(res.data) && res.data.length > 0) return res.data;
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     try {
       const res = await api.get<PageResponse<MatchDto>>('/sports/matches', {
@@ -843,7 +816,7 @@ export const sportsService = {
       });
       const all = res.data?.content || [];
       if (all.length > 0) return all.map((m: any) => feedMatchToMatchDto(m));
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     return [];
   },
@@ -863,20 +836,20 @@ export const sportsService = {
           venueName: inner.venueName || d.venueName,
         });
       }
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     // 2. Try live match state endpoint
     try {
       const res = await api.get<any>(`/tournament/match/${id}/live`);
       if (res.data) return feedMatchToMatchDto({ ...res.data, matchId: res.data.matchId ?? id });
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     // 3. Search combined resident matches list
     try {
       const page = await sportsService.getMatches();
       const found = (page.content || []).find((m) => Number(m.id) === Number(id));
       if (found) return found;
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     const res = await api.get<MatchDto>(`/sports/matches/${id}`);
     return feedMatchToMatchDto(res.data);
@@ -899,7 +872,7 @@ export const sportsService = {
           timestamp: b.createdAt || new Date().toISOString(),
         }));
       }
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
     try {
       const res = await api.get<MatchEventDto[]>(`/sports/matches/${matchId}/events`);
       return Array.isArray(res.data) ? res.data : [];
@@ -974,7 +947,7 @@ export const sportsService = {
     try {
       const res = await api.put<any>(`/sports/matches/${matchId}/status`, { status });
       return feedMatchToMatchDto(res.data);
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
     const res = await api.patch<MatchDto>(`/sports/matches/${matchId}`, { status });
     return res.data;
   },
@@ -1010,7 +983,7 @@ export const sportsService = {
           }));
         }
       }
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     // 2. Fallback to legacy standings endpoint
     try {
@@ -1031,7 +1004,7 @@ export const sportsService = {
     try {
       const res = await api.get<import('@/types/api').DashboardStatsDto>('/sports/dashboard/stats');
       if (res.data) return res.data;
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     // Resident-accessible fallback: compute stats from available tournaments & matches
     try {
@@ -1054,11 +1027,11 @@ export const sportsService = {
     try {
       const res = await api.get<import('@/types/api').DashboardUpcomingEventDto[]>('/sports/dashboard/upcoming');
       if (Array.isArray(res.data) && res.data.length > 0) return res.data;
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
     try {
       const res = await api.get<import('@/types/api').DashboardUpcomingEventDto[]>('/sports/dashboard/upcoming-events');
       if (Array.isArray(res.data) && res.data.length > 0) return res.data;
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     // Resident-accessible fallback: extract upcoming events from /tournaments/community
     try {
@@ -1099,7 +1072,7 @@ export const sportsService = {
     try {
       const res = await api.get<import('@/types/api').DashboardTournamentCardDto[]>('/sports/dashboard/open-tournaments');
       if (Array.isArray(res.data) && res.data.length > 0) return res.data;
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     // 2. Fallback to community tournaments endpoint and map to DashboardTournamentCardDto
     try {
@@ -1121,7 +1094,7 @@ export const sportsService = {
         );
         return (openOnly.length > 0 ? openOnly : nonDraft).map(tournamentToDashboardCard);
       }
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     // 3. Fallback to /sports/tournaments/open
     try {
@@ -1131,7 +1104,7 @@ export const sportsService = {
       if (list.length > 0) {
         return list.map(tournamentToDashboardCard);
       }
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     // 4. Fallback to all tournaments
     try {
@@ -1143,7 +1116,7 @@ export const sportsService = {
       if (nonDraft.length > 0) {
         return nonDraft.map(tournamentToDashboardCard);
       }
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     return [];
   },
@@ -1152,7 +1125,7 @@ export const sportsService = {
     try {
       const res = await api.get<import('@/types/api').DashboardTournamentCardDto[]>('/sports/dashboard/closed-tournaments');
       if (Array.isArray(res.data) && res.data.length > 0) return res.data;
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
     try {
       const res = await api.get<any>('/sports/tournaments/closed');
       return Array.isArray(res.data) ? res.data : [];
@@ -1164,15 +1137,15 @@ export const sportsService = {
   async getMyRegistrations(): Promise<import('@/types/api').DashboardMyRegistrationDto[]> {
     try {
       const res = await api.get<import('@/types/api').DashboardMyRegistrationDto[]>('/sports/dashboard/my-registrations');
-      if (Array.isArray(res.data)) return res.data;
-    } catch (_e) { /* fallback */ }
+      if (Array.isArray(res.data)) return res.data.map(normalizeRegistrationDto);
+    } catch { /* fallback */ }
     try {
       const res = await api.get<any>('/sports/schedule/registrations/mine');
-      if (Array.isArray(res.data)) return res.data;
-    } catch (_e) { /* fallback */ }
+      if (Array.isArray(res.data)) return res.data.map(normalizeRegistrationDto);
+    } catch { /* fallback */ }
     try {
       const res = await api.get<any>('/sports/registrations/mine');
-      return Array.isArray(res.data) ? res.data : [];
+      return Array.isArray(res.data) ? res.data.map(normalizeRegistrationDto) : [];
     } catch (err) { logApiWarn('api', err);
       return [];
     }
@@ -1276,7 +1249,7 @@ export const sportsService = {
           displayValue: item.displayValue || `${item.score ?? item.value ?? 0} pts`,
         }));
       }
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     // Fallback: build leaderboard from /sports/rankings or tournament leaderboard
     try {
@@ -1294,7 +1267,7 @@ export const sportsService = {
           topBadge: r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : undefined,
         }));
       }
-    } catch (_e) { /* fallback */ }
+    } catch { /* fallback */ }
 
     return [];
   },

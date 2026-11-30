@@ -92,7 +92,7 @@ const rc = StyleSheet.create({
   source:     { fontSize: 10, color: COLORS.textMuted, fontStyle: 'italic' },
 });
 
-const SPORTS = ['All', 'CRICKET', 'BADMINTON', 'FOOTBALL', 'PICKLEBALL', 'TENNIS', 'TABLE_TENNIS', 'BASKETBALL', 'SWIMMING'];
+const SPORTS = ['All', 'CRICKET', 'BADMINTON', 'FOOTBALL', 'PICKLEBALL', 'TENNIS', 'TABLE_TENNIS', 'BASKETBALL', 'VOLLEYBALL', 'CHESS', 'CARROM', 'SWIMMING', 'ATHLETICS', 'SQUASH'];
 
 export default function RankingsScreen() {
   const router = useRouter();

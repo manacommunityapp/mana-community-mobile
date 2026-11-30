@@ -8,6 +8,8 @@ export const SPORT_EMOJI: Record<string, string> = {
   BASKETBALL: '🏀',
   VOLLEYBALL: '🏐',
   SWIMMING: '🏊',
+  ATHLETICS: '🏃',
+  SQUASH: '🎾',
   CHESS: '♟️',
   CARROM: '🎯',
   OTHER: '🏅',

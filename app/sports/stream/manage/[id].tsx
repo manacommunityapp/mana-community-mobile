@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TextInput, TouchableOpacity,
   ScrollView, ActivityIndicator, Alert,
@@ -45,13 +45,13 @@ export default function StreamManageScreen() {
 
   const [commentary, setCommentary] = useState('');
 
-  async function fetch() {
+  const fetchStream = useCallback(async () => {
     try { setStream(await sportsService.getStream(matchId)); }
     catch (err) { secureLog.warn(`[StreamManage] fetch failed: ${err instanceof Error ? err.message : String(err)}`); }
     finally { setLoading(false); }
-  }
+  }, [matchId]);
 
-  useEffect(() => { fetch(); }, [matchId]);
+  useEffect(() => { void fetchStream(); }, [fetchStream]);
 
   async function goLive() {
     if (!stream?.cameras.length) {

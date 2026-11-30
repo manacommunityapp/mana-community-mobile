@@ -1,7 +1,7 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Alert, ActivityIndicator, TextInput, Switch, Platform,
+  Alert, ActivityIndicator, TextInput, Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -9,7 +9,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { sportsService } from '@/services/sportsService';
 import { useLiveScore } from '@/hooks/useLiveScore';
 import { useAuth } from '@/hooks/useAuth';
-import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { useAppBack } from '@/hooks/useAppBack';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
 import { SPORT_EMOJI } from '@/constants/sports';
@@ -23,7 +22,6 @@ export default function MatchLiveScoringScreen() {
   const matchId = Number(id);
   const router = useRouter();
   const { user, hasRole, isAnyAdmin } = useAuth();
-  useModuleGuard('SPORTS');
 
   const { goBack } = useAppBack({
     fallbackRoute: matchId ? `/sports/match/${matchId}` : '/sports/matches',
@@ -49,6 +47,10 @@ export default function MatchLiveScoringScreen() {
   const sport = match?.sport || 'CRICKET';
   const isCricket = sport === 'CRICKET';
   const isSetBased = ['BADMINTON', 'TABLE_TENNIS', 'VOLLEYBALL', 'TENNIS', 'PICKLEBALL'].includes(sport);
+  const isRaceSport = ['ATHLETICS', 'SWIMMING'].includes(sport);
+  const isFootball = sport === 'FOOTBALL';
+  const genericScoreLabel = isFootball ? 'Goal' : sport === 'BASKETBALL' ? 'Point' : 'Score';
+  const genericScoreEmoji = isFootball ? '⚽' : sport === 'BASKETBALL' ? '🏀' : '🎯';
 
   // Active theme palette based on sunlight mode
   const palette = useMemo(() => {
@@ -206,10 +208,12 @@ export default function MatchLiveScoringScreen() {
         eventType: sport === 'FOOTBALL' ? 'GOAL' : 'POINT',
         teamSide: team,
         points: pts,
+        description: customDesc.trim() || undefined,
         playerName: customPlayer.trim() || undefined,
         minute: eventMinute ? Number(eventMinute) : undefined,
       });
       setCustomPlayer('');
+      setCustomDesc('');
       refetch();
     } catch (err: any) {
       Alert.alert('Scoring Error', err?.response?.data?.message || err?.message || 'Failed to record score');
@@ -226,11 +230,12 @@ export default function MatchLiveScoringScreen() {
         matchId,
         eventType: 'CARD',
         teamSide: team,
-        description: `${cardColor} CARD`,
+        description: [cardColor + ' CARD', customDesc.trim()].filter(Boolean).join(' · '),
         playerName: customPlayer.trim() || undefined,
         minute: eventMinute ? Number(eventMinute) : undefined,
       });
       setCustomPlayer('');
+      setCustomDesc('');
       refetch();
     } catch (err: any) {
       Alert.alert('Error', err?.response?.data?.message || err?.message || 'Failed to record card');
@@ -521,9 +526,49 @@ export default function MatchLiveScoringScreen() {
         )}
 
         {/* Generic (Football / Basketball) Scoring Console */}
-        {!isCricket && !isSetBased && !isDone && (
+        {isRaceSport && !isDone && canScore && (
+          <TouchableOpacity
+            style={[styles.undoBtn, { minHeight: MIN_TOUCH_TARGET_DP, marginTop: 12 }]}
+            onPress={() => router.push(`/sports/race/score/${matchId}` as never)}
+            accessibilityRole="button"
+          >
+            <Ionicons name="stopwatch-outline" size={18} color={palette.text} />
+            <Text style={[styles.undoBtnText, { color: palette.text }]}>Open Race Scorer</Text>
+          </TouchableOpacity>
+        )}
+
+        {!isCricket && !isSetBased && !isRaceSport && !isDone && (
           <View style={[styles.consoleCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
-            <Text style={[styles.consoleTitle, { color: palette.text }]}>Goals & Match Events</Text>
+            <Text style={[styles.consoleTitle, { color: palette.text }]}>{genericScoreLabel}s & Match Events</Text>
+
+            <View style={styles.eventMetaFields}>
+              <TextInput
+                style={[styles.eventInput, { color: palette.text, borderColor: palette.border }]}
+                value={customPlayer}
+                onChangeText={setCustomPlayer}
+                placeholder="Player name (optional)"
+                placeholderTextColor={palette.subtext}
+                editable={canScore && !loading}
+              />
+              <TextInput
+                style={[styles.eventInput, styles.minuteInput, { color: palette.text, borderColor: palette.border }]}
+                value={eventMinute}
+                onChangeText={setEventMinute}
+                placeholder="Min"
+                placeholderTextColor={palette.subtext}
+                keyboardType="number-pad"
+                editable={canScore && !loading}
+              />
+            </View>
+            <TextInput
+              style={[styles.eventInput, { color: palette.text, borderColor: palette.border }]}
+              value={customDesc}
+              onChangeText={setCustomDesc}
+              placeholder="Commentary (optional)"
+              placeholderTextColor={palette.subtext}
+              editable={canScore && !loading}
+              maxLength={160}
+            />
 
             <View style={styles.genericEventRow}>
               <View style={styles.setTeamBox}>
@@ -535,24 +580,16 @@ export default function MatchLiveScoringScreen() {
                   onPress={() => handleGenericGoal('A', 1)}
                   style={[styles.goalBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
                 >
-                  <Text style={styles.goalBtnText}>⚽ +1 Goal</Text>
+                  <Text style={styles.goalBtnText}>{genericScoreEmoji} +1 {genericScoreLabel}</Text>
                 </TouchableOpacity>
-                <View style={styles.cardsRow}>
-                  <TouchableOpacity
-                    disabled={loading || !canScore}
-                    onPress={() => handleCardEvent('A', 'YELLOW')}
-                    style={[styles.cardBtn, { backgroundColor: '#FDE047' }]}
-                  >
+                {isFootball && <View style={styles.cardsRow}>
+                  <TouchableOpacity disabled={loading || !canScore} onPress={() => handleCardEvent('A', 'YELLOW')} style={[styles.cardBtn, { backgroundColor: '#FDE047' }]}>
                     <Text style={styles.cardBtnText}>🟨</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity
-                    disabled={loading || !canScore}
-                    onPress={() => handleCardEvent('A', 'RED')}
-                    style={[styles.cardBtn, { backgroundColor: '#EF4444' }]}
-                  >
+                  <TouchableOpacity disabled={loading || !canScore} onPress={() => handleCardEvent('A', 'RED')} style={[styles.cardBtn, { backgroundColor: '#EF4444' }]}>
                     <Text style={styles.cardBtnText}>🟥</Text>
                   </TouchableOpacity>
-                </View>
+                </View>}
               </View>
 
               <View style={styles.setTeamBox}>
@@ -564,24 +601,16 @@ export default function MatchLiveScoringScreen() {
                   onPress={() => handleGenericGoal('B', 1)}
                   style={[styles.goalBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
                 >
-                  <Text style={styles.goalBtnText}>⚽ +1 Goal</Text>
+                  <Text style={styles.goalBtnText}>{genericScoreEmoji} +1 {genericScoreLabel}</Text>
                 </TouchableOpacity>
-                <View style={styles.cardsRow}>
-                  <TouchableOpacity
-                    disabled={loading || !canScore}
-                    onPress={() => handleCardEvent('B', 'YELLOW')}
-                    style={[styles.cardBtn, { backgroundColor: '#FDE047' }]}
-                  >
+                {isFootball && <View style={styles.cardsRow}>
+                  <TouchableOpacity disabled={loading || !canScore} onPress={() => handleCardEvent('B', 'YELLOW')} style={[styles.cardBtn, { backgroundColor: '#FDE047' }]}>
                     <Text style={styles.cardBtnText}>🟨</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity
-                    disabled={loading || !canScore}
-                    onPress={() => handleCardEvent('B', 'RED')}
-                    style={[styles.cardBtn, { backgroundColor: '#EF4444' }]}
-                  >
+                  <TouchableOpacity disabled={loading || !canScore} onPress={() => handleCardEvent('B', 'RED')} style={[styles.cardBtn, { backgroundColor: '#EF4444' }]}>
                     <Text style={styles.cardBtnText}>🟥</Text>
                   </TouchableOpacity>
-                </View>
+                </View>}
               </View>
             </View>
 
@@ -793,6 +822,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   setWinText: { color: '#059669', fontSize: 12, fontFamily: 'DMSans-Bold' },
+  eventMetaFields: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  eventInput: { minHeight: 42, flex: 1, paddingHorizontal: 10, borderWidth: 1, borderRadius: RADIUS.md, fontSize: 13 },
+  minuteInput: { flex: 0.35, textAlign: 'center' },
   genericEventRow: { flexDirection: 'row', gap: 16, marginTop: 8 },
   goalBtn: {
     backgroundColor: '#10B981',

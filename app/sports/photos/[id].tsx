@@ -16,7 +16,6 @@ import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import {
   validateImageFile,
   showFileValidationError,
-  getSafeErrorMessage,
   verifyServerUploadRejection,
 } from '@/security';
 import { formatDistanceToNow } from 'date-fns';

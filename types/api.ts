@@ -640,7 +640,7 @@ export interface CommunitySettingsDto {
 export type SportType =
   | 'CRICKET' | 'FOOTBALL' | 'BADMINTON' | 'TABLE_TENNIS'
   | 'BASKETBALL' | 'VOLLEYBALL' | 'CHESS' | 'CARROM'
-  | 'TENNIS' | 'PICKLEBALL' | 'SWIMMING' | 'OTHER';
+  | 'TENNIS' | 'PICKLEBALL' | 'SWIMMING' | 'ATHLETICS' | 'SQUASH' | 'OTHER';
 
 export type TournamentFormat  = 'KNOCKOUT' | 'ROUND_ROBIN' | 'LEAGUE' | 'SWISS';
 export type TournamentStatus  = 'UPCOMING' | 'REGISTRATION_OPEN' | 'ONGOING' | 'COMPLETED' | 'CANCELLED';
@@ -931,6 +931,12 @@ export interface DashboardMyRegistrationDto {
   familyMemberId?: number | null;
   playerName?: string | null;
   relation?: string | null;
+  userId?: number | null;
+  flatNumber?: string | null;
+  proposedTeamName?: string | null;
+  partnerUserId?: number | null;
+  partnerName?: string | null;
+  partnerFlatNumber?: string | null;
 }
 
 export interface SportsDashboardResponseDto {

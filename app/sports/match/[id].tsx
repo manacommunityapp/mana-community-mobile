@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, FlatList,
+  View, Text, StyleSheet, ScrollView,
   ActivityIndicator, TouchableOpacity, Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,10 +8,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useLiveScore } from '@/hooks/useLiveScore';
 import { useAuth } from '@/hooks/useAuth';
-import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
 import { SPORT_EMOJI, getVenueName, getVenueDisplay } from '@/constants/sports';
-import { format, formatDistanceToNow } from 'date-fns';
 import { safeFormat } from '@/utils/dateUtils';
 import { shareMatch } from '@/utils/sportsShare';
 import { LiveScoringModal } from '@/components/sports/LiveScoringModal';
@@ -169,8 +167,7 @@ export default function LiveMatchScreen() {
   const flashAnim = useRef(new Animated.Value(0)).current;
   const [showScorer, setShowScorer] = useState(false);
 
-  const { match, events, isLoading, connected, matchEnded, refetch } = useLiveScore(Number(id));
-  useModuleGuard('SPORTS');
+  const { match, events, isLoading, connected, refetch } = useLiveScore(Number(id));
 
   // Derive venue string for ride search
   const venueStr = match ? getVenueName(match.venue) : '';
@@ -200,7 +197,7 @@ export default function LiveMatchScreen() {
         Animated.timing(flashAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
       ]).start();
     }
-  }, [events.length]);
+  }, [events.length, flashAnim]);
 
   if (isLoading) {
     return (
@@ -231,6 +228,7 @@ export default function LiveMatchScreen() {
 
   const isLive  = match.status === 'LIVE';
   const isDone  = match.status === 'COMPLETED';
+  const isRaceSport = match.sport === 'ATHLETICS' || match.sport === 'SWIMMING';
 
   return (
     <SafeAreaView style={scr.container} edges={['top']}>
@@ -303,7 +301,7 @@ export default function LiveMatchScreen() {
           {/* Official Scorer trigger buttons */}
           {canScore && !isDone && (
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-              <TouchableOpacity
+              {!isRaceSport && <TouchableOpacity
                 style={[scr.scorerTriggerBtn, { flex: 1 }]}
                 onPress={() => setShowScorer(true)}
                 activeOpacity={0.85}
@@ -312,14 +310,14 @@ export default function LiveMatchScreen() {
                   <Ionicons name="flash" size={12} color="#fff" />
                 </View>
                 <Text style={scr.scorerTriggerText}>Quick Sheet</Text>
-              </TouchableOpacity>
+              </TouchableOpacity>}
               <TouchableOpacity
                 style={[scr.scorerTriggerBtn, { flex: 1, backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}
-                onPress={() => router.push(`/sports/match/score/${id}`)}
+                onPress={() => router.push(isRaceSport ? `/sports/race/score/${id}` as never : `/sports/match/score/${id}`)}
                 activeOpacity={0.85}
               >
                 <Ionicons name="expand" size={14} color={COLORS.primary} />
-                <Text style={[scr.scorerTriggerText, { color: COLORS.primary }]}>Fullscreen Scorer</Text>
+                <Text style={[scr.scorerTriggerText, { color: COLORS.primary }]}>{isRaceSport ? 'Race Scorer' : 'Fullscreen Scorer'}</Text>
               </TouchableOpacity>
             </View>
           )}

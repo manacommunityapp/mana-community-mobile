@@ -9,7 +9,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { sportsService } from '@/services/sportsService';
 import { useAuth } from '@/hooks/useAuth';
-import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { useAppBack } from '@/hooks/useAppBack';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
 import { MIN_TOUCH_TARGET_DP } from '@/utils/accessibilityAndPermissions';
@@ -28,7 +27,6 @@ export default function RaceScoringScreen() {
   const router = useRouter();
   const qc = useQueryClient();
   const { user, hasRole, isAnyAdmin } = useAuth();
-  useModuleGuard('SPORTS');
 
   const { goBack } = useAppBack({
     fallbackRoute: matchId ? `/sports/match/race-results?matchId=${matchId}` : '/sports/matches',
@@ -44,13 +42,16 @@ export default function RaceScoringScreen() {
   // Stopwatch state
   const [stopwatchRunning, setStopwatchRunning] = useState(false);
   const [elapsedTime, setElapsedTime] = useState(0);
+  const elapsedTimeRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     if (stopwatchRunning) {
-      const startTime = Date.now() - elapsedTime;
+      const startTime = Date.now() - elapsedTimeRef.current;
       timerRef.current = setInterval(() => {
-        setElapsedTime(Date.now() - startTime);
+        const nextElapsedTime = Date.now() - startTime;
+        elapsedTimeRef.current = nextElapsedTime;
+        setElapsedTime(nextElapsedTime);
       }, 50);
     } else if (timerRef.current) {
       clearInterval(timerRef.current);
@@ -70,7 +71,7 @@ export default function RaceScoringScreen() {
   const [notes, setNotes] = useState('');
 
   // Fetch results
-  const { data: results = [], isLoading, refetch } = useQuery({
+  const { data: results = [], isLoading } = useQuery({
     queryKey: ['race-results', matchId],
     queryFn: () => sportsService.getRaceResults(matchId),
     enabled: !!matchId,

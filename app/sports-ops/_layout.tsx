@@ -1,6 +1,9 @@
 import { Stack } from 'expo-router';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 
 export default function SportsOpsLayout() {
+  useModuleGuard('SPORTS');
+
   return (
     <Stack>
       <Stack.Screen name="index" options={{ title: 'Sports Operations' }} />

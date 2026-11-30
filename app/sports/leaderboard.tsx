@@ -10,7 +10,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { sportsService } from '@/services/sportsService';
 import { BadgeCard } from '@/components/sports/BadgeCard';
 import { COLORS, SHADOWS, RADIUS, getInitials } from '@/constants/config';
-import { SPORT_EMOJI } from '@/constants/sports';
 import type { LeaderboardCategory, SportType } from '@/types/api';
 
 const SPORTS_FILTER: { key: SportType | 'ALL'; label: string }[] = [
@@ -22,6 +21,12 @@ const SPORTS_FILTER: { key: SportType | 'ALL'; label: string }[] = [
   { key: 'TENNIS',     label: '🎾 Tennis'     },
   { key: 'TABLE_TENNIS',label: '🏓 TT'        },
   { key: 'BASKETBALL',  label: '🏀 Basketball'},
+  { key: 'VOLLEYBALL',  label: '🏐 Volleyball' },
+  { key: 'CHESS',       label: '♟️ Chess' },
+  { key: 'CARROM',      label: '🎯 Carrom' },
+  { key: 'SWIMMING',    label: '🏊 Swimming' },
+  { key: 'ATHLETICS',   label: '🏃 Athletics' },
+  { key: 'SQUASH',      label: '🎾 Squash' },
 ];
 
 const CATEGORIES: { key: LeaderboardCategory; label: string; desc: string }[] = [

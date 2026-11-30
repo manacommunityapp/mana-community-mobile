@@ -1,7 +1,7 @@
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, FlatList, TouchableOpacity,
-  ActivityIndicator, Alert, RefreshControl, Modal,
+  ActivityIndicator, Alert, Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -14,7 +14,6 @@ import type {
   SportsAuctionConfigResponse,
   SportsAuctionPlayerResponse,
   SportsAuctionTeamResponse,
-  SportsAuctionStatsResponse,
   PlayerWithBidResponse,
 } from '@/types/api';
 
@@ -39,7 +38,7 @@ export default function SportsAuctionDetailScreen() {
   const [selectedTeamId, setSelectedTeamId] = useState<number | null>(null);
   const [showTeamPicker, setShowTeamPicker] = useState(false);
 
-  const { data: baseData, isLoading: loading, refetch } = useQuery({
+  const { data: baseData, isLoading: loading } = useQuery({
     queryKey: ['auction-detail', configId],
     queryFn: async () => {
       const [cfg, st, pl, tm, myTeams] = await Promise.all([

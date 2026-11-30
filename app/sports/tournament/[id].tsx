@@ -6,7 +6,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
-import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -37,7 +36,6 @@ function CategoryCard({
 }) {
   const sportEmoji = SPORT_EMOJI[(ev.sportName ?? '').toUpperCase().replace(/\s+/g, '_')] ?? '🏅';
   const isOpen = (ev.registrationStatus ?? '').toUpperCase() === 'REGISTRATION_OPEN';
-  const isClosed = !isOpen;
   const isRegistered = ev.myRegistrationId != null;
   const max = ev.maxParticipants ?? 0;
   const registered = ev.registeredCount ?? 0;
@@ -203,7 +201,6 @@ export default function TournamentDetailScreen() {
   const { id }   = useLocalSearchParams<{ id: string }>();
   const router   = useRouter();
   const { user, isAnyAdmin, isAdmin, isSuperAdmin, hasRole } = useAuth();
-  useModuleGuard('SPORTS');
   const [tab, setTab] = useState<Tab>('Overview');
 
   const isSportsAdmin = Boolean(
@@ -259,12 +256,6 @@ export default function TournamentDetailScreen() {
     sportGroupsMap.get(sport)!.events.push(ev);
   });
   const sportGroups = Array.from(sportGroupsMap.entries());
-
-  const { data: teams = [], isLoading: loadingTeams } = useQuery({
-    queryKey: ['tournament-teams', id],
-    queryFn:  () => sportsService.getTeams(Number(id)),
-    enabled:  tab === 'Schedule',
-  });
 
   const { data: matchesPage, isLoading: loadingMatches } = useQuery({
     queryKey: ['tournament-matches', id],

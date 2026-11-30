@@ -8,7 +8,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { sportsService } from '@/services/sportsService';
-import { COLORS, SHADOWS, RADIUS, getInitials } from '@/constants/config';
+import { COLORS, SHADOWS, getInitials } from '@/constants/config';
 import type { PlayerReaction, MatchRatingPlayerDto } from '@/types/api';
 
 const REACTIONS: { key: PlayerReaction; emoji: string; label: string }[] = [

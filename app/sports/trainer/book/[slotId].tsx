@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/hooks/useAuth';
 import { sportsTrainerService } from '@/services/sportsTrainerService';
@@ -27,7 +27,6 @@ export default function BookSlotScreen() {
   const router = useRouter();
   const { slotId, trainerName } = useLocalSearchParams<{ slotId: string; trainerName?: string }>();
   const { user } = useAuth();
-  const communityId = user?.communityId ?? (typeof user?.community === 'object' ? user.community?.id : undefined);
   const queryClient = useQueryClient();
 
   const [tower, setTower]           = useState('');

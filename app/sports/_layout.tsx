@@ -1,7 +1,10 @@
 import { Stack } from 'expo-router';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 
 export default function SportsLayout() {
+  useModuleGuard('SPORTS');
+
   return (
     <ErrorBoundary fallbackTitle="Sports module error">
     <Stack screenOptions={{ headerShown: false }}>

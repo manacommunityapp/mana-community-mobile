@@ -98,13 +98,15 @@ const ss = StyleSheet.create({
 function PulsingDot() {
   const pulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    Animated.loop(
+    const animation = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, { toValue: 1.6, duration: 700, useNativeDriver: true }),
         Animated.timing(pulse, { toValue: 1,   duration: 700, useNativeDriver: true }),
       ])
-    ).start();
-  }, []);
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [pulse]);
   return (
     <View style={{ alignItems: 'center', justifyContent: 'center', width: 16, height: 16 }}>
       <Animated.View style={[c.livePulseRing, { transform: [{ scale: pulse }] }]} />

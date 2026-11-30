@@ -9,7 +9,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { sportsService } from '@/services/sportsService';
 import { TournamentCard } from '@/components/sports/TournamentCard';
-import { SPORT_EMOJI } from '@/constants/sports';
 import { useAuth } from '@/hooks/useAuth';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import type { SportType } from '@/types/api';
@@ -27,6 +26,8 @@ const SPORTS_LIST: { key: SportType | 'ALL'; label: string; emoji: string }[] = 
   { key: 'SWIMMING',   label: 'Swimming',   emoji: '🏊' },
   { key: 'CHESS',        label: 'Chess',         emoji: '♟️' },
   { key: 'CARROM',       label: 'Carrom',        emoji: '🎯' },
+  { key: 'ATHLETICS',    label: 'Athletics',     emoji: '🏃' },
+  { key: 'SQUASH',       label: 'Squash',        emoji: '🎾' },
 ];
 
 const STATUS_TABS = [
@@ -83,7 +84,7 @@ export default function TournamentsScreen() {
         </View>
         <TouchableOpacity
           style={s.headerCreateBtn}
-          onPress={() => router.push('/sports/create-team')}
+          onPress={() => router.push('/sports/my-teams')}
           activeOpacity={0.8}
         >
           <Ionicons name="people-outline" size={16} color={COLORS.primary} />

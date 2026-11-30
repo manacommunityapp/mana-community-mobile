@@ -29,7 +29,6 @@ export default function SportsAnalyticsScreen() {
   if (!data) return <View style={s.container} />;
 
   const maxSportCount = Math.max(...data.tournamentsBySport.map(d => d.count), 1);
-  const maxMatchCount = Math.max(...data.matchesByStatus.map(d => d.count), 1);
   const maxParticipation = Math.max(...data.participationTrend.map(d => d.players), 1);
 
   const barColors = ['#059669', '#34D399', '#4F46E5', '#D97706', '#DC2626', '#7C3AED'];
@@ -47,21 +46,21 @@ export default function SportsAnalyticsScreen() {
 
         <View style={s.section}>
           <Text style={s.sectionTitle}>Tournaments by Sport</Text>
-          {data.tournamentsBySport.map((item, i) => (
-            <View key={item.sport} style={s.barRow}>
-              <Text style={s.barLabel}>{item.sport}</Text>
-              <View style={s.barTrack}>
-                <View style={[s.barFill, { width: `${(item.count / maxSportCount) * 100}%`, backgroundColor: barColors[i % barColors.length] }]} />
+          {data.tournamentsBySport.length === 0 ? <Text style={s.emptyText}>No tournament distribution data available.</Text> : data.tournamentsBySport.map((item, i) => (
+              <View key={item.sport} style={s.barRow}>
+                <Text style={s.barLabel}>{item.sport}</Text>
+                <View style={s.barTrack}>
+                  <View style={[s.barFill, { width: `${(item.count / maxSportCount) * 100}%`, backgroundColor: barColors[i % barColors.length] }]} />
+                </View>
+                <Text style={s.barValue}>{item.count}</Text>
               </View>
-              <Text style={s.barValue}>{item.count}</Text>
-            </View>
           ))}
         </View>
 
         <View style={s.section}>
           <Text style={s.sectionTitle}>Matches by Status</Text>
           <View style={s.donutRow}>
-            {data.matchesByStatus.map((item, i) => {
+            {data.matchesByStatus.length === 0 ? <Text style={s.emptyText}>No match status data available.</Text> : data.matchesByStatus.map((item, i) => {
               const total = data.matchesByStatus.reduce((s, d) => s + d.count, 0);
               const pct = total > 0 ? Math.round((item.count / total) * 100) : 0;
               return (
@@ -79,22 +78,24 @@ export default function SportsAnalyticsScreen() {
 
         <View style={s.section}>
           <Text style={s.sectionTitle}>Participation Trend</Text>
-          <View style={s.chartRow}>
-            {data.participationTrend.map(item => (
-              <View key={item.month} style={s.chartCol}>
-                <View style={s.chartBarWrap}>
-                  <View style={[s.chartBar, { height: `${(item.players / maxParticipation) * 100}%` }]} />
+          {data.participationTrend.length === 0 ? <Text style={s.emptyText}>No participation history available.</Text> : (
+            <View style={s.chartRow}>
+              {data.participationTrend.map(item => (
+                <View key={item.month} style={s.chartCol}>
+                  <View style={s.chartBarWrap}>
+                    <View style={[s.chartBar, { height: `${(item.players / maxParticipation) * 100}%` }]} />
+                  </View>
+                  <Text style={s.chartLabel}>{item.month}</Text>
+                  <Text style={s.chartValue}>{item.players}</Text>
                 </View>
-                <Text style={s.chartLabel}>{item.month}</Text>
-                <Text style={s.chartValue}>{item.players}</Text>
-              </View>
-            ))}
-          </View>
+              ))}
+            </View>
+          )}
         </View>
 
         <View style={s.section}>
           <Text style={s.sectionTitle}>Top Players</Text>
-          {data.topPlayers.map((p, i) => (
+          {data.topPlayers.length === 0 ? <Text style={s.emptyText}>No player ranking data available.</Text> : data.topPlayers.map((p, i) => (
             <View key={p.name} style={s.playerRow}>
               <Text style={s.rankText}>#{i + 1}</Text>
               <View style={s.playerInfo}>
@@ -111,7 +112,7 @@ export default function SportsAnalyticsScreen() {
 
         <View style={s.section}>
           <Text style={s.sectionTitle}>Sport Popularity</Text>
-          {data.sportPopularity.map(item => (
+          {data.sportPopularity.length === 0 ? <Text style={s.emptyText}>No sport popularity data available.</Text> : data.sportPopularity.map(item => (
             <View key={item.sport} style={s.popRow}>
               <Text style={s.popSport}>{item.sport}</Text>
               <View style={s.popStats}>
@@ -146,6 +147,7 @@ const s = StyleSheet.create({
     borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.sm,
   },
   sectionTitle: { fontSize: 14, fontWeight: '700', color: COLORS.text, marginBottom: 12 },
+  emptyText: { fontSize: 12, color: COLORS.textMuted, paddingVertical: 6 },
 
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   barLabel: { fontSize: 12, fontWeight: '600', color: COLORS.textMuted, width: 80 },

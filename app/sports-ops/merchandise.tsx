@@ -1,33 +1,50 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { sportsOpsService, TournamentMerchandise, MerchandiseOrder } from '../../services/sportsOpsService';
 
 export default function MerchandiseScreen() {
   const [tab, setTab] = useState<'shop' | 'orders'>('shop');
-  const [tournamentId, setTournamentId] = useState('1');
+  const [tournamentId, setTournamentId] = useState('');
   const [items, setItems] = useState<TournamentMerchandise[]>([]);
   const [orders, setOrders] = useState<MerchandiseOrder[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const loadItems = () => {
-    const tid = parseInt(tournamentId);
-    if (!tid) return;
+  const loadItems = useCallback(async () => {
+    const tid = Number(tournamentId);
+    if (!Number.isInteger(tid) || tid <= 0) {
+      setItems([]);
+      return;
+    }
     setLoading(true);
-    sportsOpsService.listMerchandise(tid).then(setItems).finally(() => setLoading(false));
-  };
-  const loadOrders = () => {
+    try {
+      setItems(await sportsOpsService.listMerchandise(tid));
+    } catch {
+      setItems([]);
+      Alert.alert('Could Not Load Merchandise', 'Please check the tournament ID and try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, [tournamentId]);
+  const loadOrders = useCallback(async () => {
     setLoading(true);
-    sportsOpsService.myMerchandiseOrders().then(setOrders).finally(() => setLoading(false));
-  };
+    try {
+      setOrders(await sportsOpsService.myMerchandiseOrders());
+    } catch {
+      setOrders([]);
+      Alert.alert('Could Not Load Orders', 'Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  useEffect(() => { if (tab === 'shop') loadItems(); else loadOrders(); }, [tab, tournamentId]);
+  useEffect(() => { if (tab === 'shop') void loadItems(); else void loadOrders(); }, [tab, loadItems, loadOrders]);
 
   const order = async (item: TournamentMerchandise) => {
     try {
       await sportsOpsService.orderMerchandise(item.id, 1);
       Alert.alert('Success', `Ordered ${item.itemName}`);
-      loadItems();
+          await loadItems();
     } catch {
       Alert.alert('Error', 'Order failed. Item may be out of stock.');
     }
@@ -53,7 +70,9 @@ export default function MerchandiseScreen() {
       {loading ? (
         <View style={styles.center}><ActivityIndicator size="large" color="#2563eb" /></View>
       ) : tab === 'shop' ? (
-        items.length === 0 ? (
+        !tournamentId ? (
+          <View style={styles.empty}><Text style={styles.emptyTxt}>Enter a tournament ID to browse merchandise.</Text></View>
+        ) : items.length === 0 ? (
           <View style={styles.empty}><Text style={styles.emptyTxt}>No merchandise available.</Text></View>
         ) : (
           <FlatList

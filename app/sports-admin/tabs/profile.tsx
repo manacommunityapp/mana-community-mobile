@@ -84,15 +84,15 @@ export default function SportsAdminProfileScreen() {
             <Text style={s.sectionHeader}>Quick Stats</Text>
             <View style={s.metricsRow}>
               <View style={s.metricCard}>
-                <Text style={s.metricValue}>{stats.totalTournaments}</Text>
+                <Text style={s.metricValue}>{stats.totalTournaments ?? '—'}</Text>
                 <Text style={s.metricLabel}>Tournaments</Text>
               </View>
               <View style={s.metricCard}>
-                <Text style={s.metricValue}>{stats.activeTournaments}</Text>
+                <Text style={s.metricValue}>{stats.activeTournaments ?? '—'}</Text>
                 <Text style={s.metricLabel}>Active</Text>
               </View>
               <View style={s.metricCard}>
-                <Text style={s.metricValue}>{stats.totalPlayers}</Text>
+                <Text style={s.metricValue}>{stats.totalPlayers ?? '—'}</Text>
                 <Text style={s.metricLabel}>Players</Text>
               </View>
             </View>

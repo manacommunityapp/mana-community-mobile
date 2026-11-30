@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   FlatList, RefreshControl,
@@ -18,15 +18,15 @@ export default function TournamentsScreen() {
   const [filter, setFilter] = useState<string>('All');
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     const data = await sportsAdminService.getTournaments(
       undefined,
       filter === 'All' ? undefined : filter,
     );
     setTournaments(data);
-  };
+  }, [filter]);
 
-  useEffect(() => { load(); }, [filter]);
+  useEffect(() => { void load(); }, [load]);
 
   const onRefresh = async () => {
     setRefreshing(true);

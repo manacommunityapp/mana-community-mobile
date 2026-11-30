@@ -9,10 +9,9 @@ import { WebView } from 'react-native-webview';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
+import { COLORS, RADIUS } from '@/constants/config';
 import { useAuth } from '@/hooks/useAuth';
 import { sportsService } from '@/services/sportsService';
-import type { SportsStreamResponse } from '@/types/api';
 
 export default function StreamViewerScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();

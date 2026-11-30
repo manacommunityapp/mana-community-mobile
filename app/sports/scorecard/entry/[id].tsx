@@ -205,7 +205,10 @@ export default function ScorecardEntryScreen() {
       if (match.homeOvers != null && !team1Overs) setTeam1Overs(String(match.homeOvers));
       if (match.awayOvers != null && !team2Overs) setTeam2Overs(String(match.awayOvers));
     }
-  }, [existingCard, match]);
+  }, [
+    existingCard, match, team1Name, team1Total, team1Wkts, team1Overs,
+    team2Name, team2Total, team2Wkts, team2Overs,
+  ]);
 
   const saveMutation = useMutation({
     mutationFn: () => sportsService.saveScorecard(Number(id), {

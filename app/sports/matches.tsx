@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
   ScrollView, ActivityIndicator, RefreshControl,
@@ -11,7 +11,9 @@ import { sportsService, doesSportMatchFilter } from '@/services/sportsService';
 import { ScoreCard } from '@/components/sports/ScoreCard';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import { format, addDays, isSameDay, isToday as checkIsToday } from 'date-fns';
-import type { SportType } from '@/types/api';
+import type { MatchDto, SportType } from '@/types/api';
+
+const EMPTY_MATCHES: MatchDto[] = [];
 
 const SPORTS_LIST: { key: SportType | 'ALL'; label: string; emoji: string }[] = [
   { key: 'ALL',          label: 'All Sports',    emoji: '🏅' },
@@ -23,6 +25,11 @@ const SPORTS_LIST: { key: SportType | 'ALL'; label: string; emoji: string }[] = 
   { key: 'VOLLEYBALL',   label: 'Volleyball',    emoji: '🏐' },
   { key: 'CHESS',        label: 'Chess',         emoji: '♟️' },
   { key: 'CARROM',       label: 'Carrom',        emoji: '🎯' },
+  { key: 'TENNIS',       label: 'Tennis',        emoji: '🎾' },
+  { key: 'PICKLEBALL',   label: 'Pickleball',    emoji: '🏓' },
+  { key: 'SWIMMING',     label: 'Swimming',      emoji: '🏊' },
+  { key: 'ATHLETICS',    label: 'Athletics',     emoji: '🏃' },
+  { key: 'SQUASH',       label: 'Squash',        emoji: '🎾' },
 ];
 
 function buildDateOptions() {
@@ -59,7 +66,7 @@ export default function MatchScheduleScreen() {
     refetchInterval: statusFilter === 'LIVE' ? 15_000 : false,
   });
 
-  const allMatches = matchesPage?.content ?? [];
+  const allMatches = matchesPage?.content ?? EMPTY_MATCHES;
   const matches = useMemo(() => {
     return allMatches.filter((m: any) => {
       if (sportFilter !== 'ALL' && !doesSportMatchFilter(m.rawSportName || m.sport, sportFilter)) {

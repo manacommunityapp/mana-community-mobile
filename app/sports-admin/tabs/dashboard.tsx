@@ -95,11 +95,18 @@ export default function SportsAdminDashboardScreen() {
           </View>
         </View>
 
+        {stats && !stats.dataAvailable && (
+          <View style={s.dataNotice}>
+            <Ionicons name="cloud-offline-outline" size={16} color="#92400E" />
+            <Text style={s.dataNoticeText}>Sports dashboard data is unavailable. Pull to refresh and try again.</Text>
+          </View>
+        )}
+
         <View style={s.statsGrid}>
-          <StatCard icon="trophy" label="Tournaments" value={String(stats?.totalTournaments ?? 0)} color={SPORTS_ADMIN_COLORS.accent} bg={SPORTS_ADMIN_COLORS.accentLight} sub={`${stats?.activeTournaments ?? 0} active`} />
-          <StatCard icon="pulse" label="Live Matches" value={String(stats?.liveMatches ?? 0)} color="#DC2626" bg="#FEE2E2" sub="in progress" />
-          <StatCard icon="people" label="Teams" value={String(stats?.totalTeams ?? 0)} color="#4F46E5" bg="#EEF2FF" sub="registered" />
-          <StatCard icon="fitness" label="Players" value={String(stats?.totalPlayers ?? 0)} color="#D97706" bg="#FEF3C7" sub="participating" />
+          <StatCard icon="trophy" label="Tournaments" value={String(stats?.totalTournaments ?? '—')} color={SPORTS_ADMIN_COLORS.accent} bg={SPORTS_ADMIN_COLORS.accentLight} sub={`${stats?.activeTournaments ?? '—'} active`} />
+          <StatCard icon="pulse" label="Live Matches" value={String(stats?.liveMatches ?? '—')} color="#DC2626" bg="#FEE2E2" sub="in progress" />
+          <StatCard icon="people" label="Teams" value={String(stats?.totalTeams ?? '—')} color="#4F46E5" bg="#EEF2FF" sub="registered" />
+          <StatCard icon="fitness" label="Players" value={String(stats?.totalPlayers ?? '—')} color="#D97706" bg="#FEF3C7" sub="participating" />
         </View>
 
         {/* Quick Operations Bar */}
@@ -231,6 +238,8 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12,
   },
+  dataNotice: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 10, padding: 11, borderRadius: RADIUS.md, backgroundColor: '#FEF3C7' },
+  dataNoticeText: { flex: 1, color: '#92400E', fontSize: 12, fontWeight: '600' },
   greeting: { fontSize: 13, color: COLORS.textMuted, fontWeight: '500' },
   userName: { fontSize: 22, fontWeight: '800', color: COLORS.text, letterSpacing: -0.3 },
   roleBadge: {

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, Modal, TouchableOpacity,
-  TextInput, ScrollView, ActivityIndicator, Alert, Linking,
+  TextInput, ScrollView, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -102,7 +102,6 @@ export function SportsRegisterModal({ visible, onClose, onRegistered, initialEve
 
   // Team state
   const [teamName, setTeamName] = useState('');
-  const [captainName, setCaptainName] = useState('');
   const [logoEmoji, setLogoEmoji] = useState('⚽');
   const [squadSize, setSquadSize] = useState(8);
   const [memberSearch, setMemberSearch] = useState('');
@@ -185,7 +184,6 @@ export function SportsRegisterModal({ visible, onClose, onRegistered, initialEve
     if (user) {
       setParticipantName(user.fullName || user.name || '');
       setParticipantFlat(user.flatNo || user.flatNumber || '');
-      setCaptainName(user.fullName || user.name || '');
       if (user.dateOfBirth) {
         const calculated = calculateAge(user.dateOfBirth);
         if (calculated != null) setParticipantAge(String(calculated));
