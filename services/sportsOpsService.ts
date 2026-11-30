@@ -167,4 +167,19 @@ export const sportsOpsService = {
   listMerchandise: (tournamentId: number) => apiClient.get<TournamentMerchandise[]>(`${BASE}/merchandise?tournamentId=${tournamentId}`).then(r => r.data).catch(e => wrapError('Failed to load merchandise', e)),
   orderMerchandise: (merchandiseId: number, quantity: number) => apiClient.post<MerchandiseOrder>(`${BASE}/merchandise/${merchandiseId}/order`, { quantity }).then(r => r.data).catch(e => wrapError('Failed to place merchandise order', e)),
   myMerchandiseOrders: () => apiClient.get<MerchandiseOrder[]>(`${BASE}/merchandise/my-orders`).then(r => r.data).catch(e => wrapError('Failed to load your orders', e)),
+
+  // Facility booking
+  cancelFacilityBooking: (bookingId: number) => apiClient.post(`/api/sports/vendor/bookings/${bookingId}/cancel`, {}).then(r => r.data).catch(e => wrapError('Failed to cancel booking', e)),
+  myFacilityBookings: () => apiClient.get<any[]>('/api/sports/vendor/bookings/my').then(r => r.data).catch(e => wrapError('Failed to load your bookings', e)),
+
+  // Trainer booking reschedule
+  rescheduleTrainerBooking: (bookingId: number, newSlotId: number, data: { userName: string; tower?: string; flatNumber?: string }) =>
+    apiClient.post(`/api/sports/trainer-bookings/${bookingId}/reschedule?newSlotId=${newSlotId}`, data).then(r => r.data).catch(e => wrapError('Failed to reschedule booking', e)),
+
+  // Trainer application status
+  myTrainerApplication: () => apiClient.get<any>('/api/sports/trainers/my-application').then(r => r.data).catch(() => null),
+
+  // Registration actions
+  withdrawRegistration: (registrationId: number, reason?: string) =>
+    apiClient.delete(`/api/sports/register/${registrationId}`, { params: { reason } }).then(() => void 0).catch(e => wrapError('Failed to withdraw registration', e)),
 };
