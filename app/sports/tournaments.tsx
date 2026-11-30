@@ -11,6 +11,7 @@ import { sportsService } from '@/services/sportsService';
 import { TournamentCard } from '@/components/sports/TournamentCard';
 import { SPORT_EMOJI } from '@/constants/sports';
 import { useAuth } from '@/hooks/useAuth';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import type { SportType } from '@/types/api';
 
@@ -40,6 +41,7 @@ const STATUS_TABS = [
 export default function TournamentsScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  useModuleGuard('SPORTS');
   const params = useLocalSearchParams<{ sport?: string }>();
   const [sport,  setSport]  = useState<SportType | 'ALL'>((params.sport as SportType) || 'ALL');
   const [status, setStatus] = useState<string | undefined>(undefined);

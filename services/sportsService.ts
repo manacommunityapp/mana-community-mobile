@@ -1360,37 +1360,10 @@ export const sportsService = {
         return res.data;
       }
     } catch (err: any) {
-      secureLog.warn('[sportsService] Create challenge API unavailable, saving to session', err?.message);
+      secureLog.warn('[sportsService] Create challenge API failed', err?.message);
+      throw new Error('Could not create challenge. Please try again later.');
     }
-    const emojiMap: Record<string, { emoji: string; color: string; bg: string }> = {
-      BADMINTON:    { emoji: '🏸', color: '#7C3AED', bg: '#F5F3FF' },
-      CRICKET:      { emoji: '🏏', color: '#2563EB', bg: '#EFF6FF' },
-      TABLE_TENNIS: { emoji: '🏓', color: '#4F46E5', bg: '#EEF2FF' },
-      TENNIS:       { emoji: '🎾', color: '#059669', bg: '#ECFDF5' },
-      FOOTBALL:     { emoji: '⚽', color: '#EA580C', bg: '#FFF7ED' },
-      BASKETBALL:   { emoji: '🏀', color: '#D97706', bg: '#FFFBEB' },
-      VOLLEYBALL:   { emoji: '🏐', color: '#0891B2', bg: '#ECFEFF' },
-    };
-    const style = emojiMap[req.sport] || { emoji: '🏅', color: '#4F46E5', bg: '#EEF2FF' };
-    const newChallenge: SportsChallengeDto = {
-      id: Date.now(),
-      title: req.title,
-      sport: req.sport,
-      creatorId: req.creatorId ?? 0,
-      creatorName: req.creatorName ?? 'You (Host)',
-      creatorFlat: req.creatorFlat ?? 'Resident',
-      format: req.format,
-      venue: req.venue || 'Clubhouse Sports Arena',
-      scheduledTime: req.scheduledTime || 'Scheduled',
-      status: 'OPEN',
-      emoji: style.emoji,
-      color: style.color,
-      bg: style.bg,
-      notes: req.notes,
-      createdAt: new Date().toISOString(),
-    };
-    sessionChallenges.unshift(newChallenge);
-    return newChallenge;
+    throw new Error('Challenge creation returned no data.');
   },
 
   async acceptChallenge(challengeId: number, challengerName = 'You', challengerFlat = 'Resident'): Promise<SportsChallengeDto> {

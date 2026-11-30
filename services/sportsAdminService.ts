@@ -158,12 +158,12 @@ export const sportsAdminService = {
       };
     } catch {
       return {
-        totalTournaments: 5,
-        activeTournaments: 2,
-        liveMatches: 1,
-        totalTeams: 50,
-        totalPlayers: 91,
-        upcomingMatches: 8,
+        totalTournaments: 0,
+        activeTournaments: 0,
+        liveMatches: 0,
+        totalTeams: 0,
+        totalPlayers: 0,
+        upcomingMatches: 0,
       };
     }
   },
@@ -207,10 +207,7 @@ export const sportsAdminService = {
         registrationDeadline: t.registrationDeadline || t.registrationDateEnd,
       }));
     } catch {
-      let filtered = sampleTournaments;
-      if (sport) filtered = filtered.filter(t => t.sport === sport);
-      if (status) filtered = filtered.filter(t => t.status === status);
-      return filtered;
+      return [];
     }
   },
 
@@ -232,9 +229,7 @@ export const sportsAdminService = {
         scoreB: m.scoreB?.toString(),
       }));
     } catch {
-      let filtered = sampleMatches;
-      if (status) filtered = filtered.filter(m => m.status === status);
-      return filtered;
+      return [];
     }
   },
 
@@ -254,7 +249,7 @@ export const sportsAdminService = {
         scoreB: m.scoreB?.toString(),
       }));
     } catch {
-      return sampleMatches.filter(m => m.status === 'LIVE');
+      return [];
     }
   },
 
@@ -268,22 +263,30 @@ export const sportsAdminService = {
             sport: formatSport(sport),
             count: count as number,
           }))
-        : SAMPLE_ANALYTICS.tournamentsBySport;
+        : [];
 
       const matchesByStatus = data.statusDistribution
         ? Object.entries(data.statusDistribution).map(([status, count]) => ({
             status: formatStatus(status),
             count: count as number,
           }))
-        : SAMPLE_ANALYTICS.matchesByStatus;
+        : [];
 
       return {
-        ...SAMPLE_ANALYTICS,
         tournamentsBySport,
         matchesByStatus,
+        topPlayers: data.topPlayers ?? [],
+        participationTrend: data.participationTrend ?? [],
+        sportPopularity: data.sportPopularity ?? [],
       };
     } catch {
-      return SAMPLE_ANALYTICS;
+      return {
+        tournamentsBySport: [],
+        matchesByStatus: [],
+        topPlayers: [],
+        participationTrend: [],
+        sportPopularity: [],
+      };
     }
   },
 
