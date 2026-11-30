@@ -190,6 +190,9 @@ export default function StreamViewerScreen() {
               mediaPlaybackRequiresUserAction={false}
               allowsFullscreenVideo
               javaScriptEnabled
+              originWhitelist={['https://*']}
+              sharedCookiesEnabled={false}
+              thirdPartyCookiesEnabled={false}
             />
           </View>
         ) : (

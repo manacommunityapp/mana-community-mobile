@@ -100,9 +100,7 @@ export function resolveImageUrl(url?: string | null, fallback: string = ''): str
   }
 
   // 3. Localhost, loopback, or stale decommissioned server IP rewrites:
-  // e.g. http://localhost:8080/api/files/1 -> http://3.111.198.165:8081/api/files/1
-  // E.g. http://10.0.2.2:8081/files/1 -> http://3.111.198.165:8081/api/files/1
-  // E.g. http://3.109.145.130:8081/api/files/1 -> http://3.111.198.165:8081/api/files/1
+  // Rewrites legacy localhost/loopback/old-IP URLs to the current API_BASE_URL.
   const localOrStaleMatch = trimmed.match(
     /^https?:\/\/(?:localhost|127\.0\.0\.1|10\.0\.2\.2|3\.109\.145\.130)(?::\d+)?(\/.*)?$/i
   );
