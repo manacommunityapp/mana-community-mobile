@@ -7,6 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { sportsService } from '@/services/sportsService';
+import { useAuth } from '@/hooks/useAuth';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { useAppBack } from '@/hooks/useAppBack';
 import { COLORS } from '@/constants/config';
 
@@ -105,10 +107,22 @@ const ei = StyleSheet.create({
 });
 
 export default function ScorecardEntryScreen() {
+  useModuleGuard('SPORTS');
+  const { hasRole, isAnyAdmin } = useAuth();
+  const canScore = isAnyAdmin || hasRole('ADMIN', 'SUPER_ADMIN', 'SPORTS_ADMIN', 'SPORTS_REFEREE', 'MODERATOR');
+
   const { id }   = useLocalSearchParams<{ id: string }>();
   const router   = useRouter();
   const { goBack } = useAppBack({ fallbackRoute: `/sports/scorecard/${id}` });
   const qc       = useQueryClient();
+
+  if (!canScore) {
+    return (
+      <SafeAreaView style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.background }}>
+        <Text style={{ fontSize: 16, color: COLORS.textMuted }}>You don't have permission to edit scorecards.</Text>
+      </SafeAreaView>
+    );
+  }
 
   const { data: match } = useQuery({
     queryKey: ['match', id],

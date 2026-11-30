@@ -144,26 +144,27 @@ export interface MerchandiseOrder {
 
 const BASE = '/api/sports-ops';
 
+function wrapError(label: string, err: unknown): never {
+  const msg = err instanceof Error ? err.message : String(err);
+  throw new Error(`${label}: ${msg}`);
+}
+
 export const sportsOpsService = {
-  mySubscriptions: () => apiClient.get<CourtSlotSubscription[]>(`${BASE}/subscriptions/my`).then(r => r.data),
-  cancelSubscription: (id: number) => apiClient.put<CourtSlotSubscription>(`${BASE}/subscriptions/${id}/cancel`, {}).then(r => r.data),
-  listOpenSessions: () => apiClient.get<OpenPlaySession[]>(`${BASE}/open-play`).then(r => r.data),
-  joinSession: (sessionId: number) => apiClient.post(`${BASE}/open-play/${sessionId}/join`, {}).then(r => r.data),
-  listDeposits: () => apiClient.get<SportsNoShowDeposit[]>(`${BASE}/deposits/my`).then(r => r.data),
-  listAllRatings: () => apiClient.get<PlayerRating[]>(`${BASE}/ratings`).then(r => r.data),
-  submitRating: (data: Partial<PlayerRating>) => apiClient.post<PlayerRating>(`${BASE}/ratings`, data).then(r => r.data),
-  listPackages: () => apiClient.get<CoachPackage[]>(`${BASE}/coach-packages`).then(r => r.data),
-  enrollPackage: (packageId: number) => apiClient.post<CoachPackageEnrollment>(`${BASE}/coach-packages/${packageId}/enroll`, {}).then(r => r.data),
-  listEnrollments: () => apiClient.get<CoachPackageEnrollment[]>(`${BASE}/coach-packages/enrollments`).then(r => r.data),
-  // Waitlist
-  myWaitlist: () => apiClient.get<CourtSlotWaitlist[]>(`${BASE}/waitlist/my`).then(r => r.data),
-  // Referees
-  myRefereeAssignments: () => apiClient.get<RefereeAssignment[]>(`${BASE}/referees/my`).then(r => r.data),
-  confirmReferee: (id: number) => apiClient.put(`${BASE}/referees/${id}/confirm`, {}).then(r => r.data),
-  // Sponsors
-  listSponsors: (tournamentId: number) => apiClient.get<TournamentSponsor[]>(`${BASE}/sponsors?tournamentId=${tournamentId}`).then(r => r.data),
-  // Merchandise
-  listMerchandise: (tournamentId: number) => apiClient.get<TournamentMerchandise[]>(`${BASE}/merchandise?tournamentId=${tournamentId}`).then(r => r.data),
-  orderMerchandise: (merchandiseId: number, quantity: number) => apiClient.post<MerchandiseOrder>(`${BASE}/merchandise/${merchandiseId}/order`, { quantity }).then(r => r.data),
-  myMerchandiseOrders: () => apiClient.get<MerchandiseOrder[]>(`${BASE}/merchandise/my-orders`).then(r => r.data),
+  mySubscriptions: () => apiClient.get<CourtSlotSubscription[]>(`${BASE}/subscriptions/my`).then(r => r.data).catch(e => wrapError('Failed to load subscriptions', e)),
+  cancelSubscription: (id: number) => apiClient.put<CourtSlotSubscription>(`${BASE}/subscriptions/${id}/cancel`, {}).then(r => r.data).catch(e => wrapError('Failed to cancel subscription', e)),
+  listOpenSessions: () => apiClient.get<OpenPlaySession[]>(`${BASE}/open-play`).then(r => r.data).catch(e => wrapError('Failed to load open play sessions', e)),
+  joinSession: (sessionId: number) => apiClient.post(`${BASE}/open-play/${sessionId}/join`, {}).then(r => r.data).catch(e => wrapError('Failed to join session', e)),
+  listDeposits: () => apiClient.get<SportsNoShowDeposit[]>(`${BASE}/deposits/my`).then(r => r.data).catch(e => wrapError('Failed to load deposits', e)),
+  listAllRatings: () => apiClient.get<PlayerRating[]>(`${BASE}/ratings`).then(r => r.data).catch(e => wrapError('Failed to load ratings', e)),
+  submitRating: (data: Partial<PlayerRating>) => apiClient.post<PlayerRating>(`${BASE}/ratings`, data).then(r => r.data).catch(e => wrapError('Failed to submit rating', e)),
+  listPackages: () => apiClient.get<CoachPackage[]>(`${BASE}/coach-packages`).then(r => r.data).catch(e => wrapError('Failed to load coach packages', e)),
+  enrollPackage: (packageId: number) => apiClient.post<CoachPackageEnrollment>(`${BASE}/coach-packages/${packageId}/enroll`, {}).then(r => r.data).catch(e => wrapError('Failed to enroll in package', e)),
+  listEnrollments: () => apiClient.get<CoachPackageEnrollment[]>(`${BASE}/coach-packages/enrollments`).then(r => r.data).catch(e => wrapError('Failed to load enrollments', e)),
+  myWaitlist: () => apiClient.get<CourtSlotWaitlist[]>(`${BASE}/waitlist/my`).then(r => r.data).catch(e => wrapError('Failed to load waitlist', e)),
+  myRefereeAssignments: () => apiClient.get<RefereeAssignment[]>(`${BASE}/referees/my`).then(r => r.data).catch(e => wrapError('Failed to load referee assignments', e)),
+  confirmReferee: (id: number) => apiClient.put(`${BASE}/referees/${id}/confirm`, {}).then(r => r.data).catch(e => wrapError('Failed to confirm referee assignment', e)),
+  listSponsors: (tournamentId: number) => apiClient.get<TournamentSponsor[]>(`${BASE}/sponsors?tournamentId=${tournamentId}`).then(r => r.data).catch(e => wrapError('Failed to load sponsors', e)),
+  listMerchandise: (tournamentId: number) => apiClient.get<TournamentMerchandise[]>(`${BASE}/merchandise?tournamentId=${tournamentId}`).then(r => r.data).catch(e => wrapError('Failed to load merchandise', e)),
+  orderMerchandise: (merchandiseId: number, quantity: number) => apiClient.post<MerchandiseOrder>(`${BASE}/merchandise/${merchandiseId}/order`, { quantity }).then(r => r.data).catch(e => wrapError('Failed to place merchandise order', e)),
+  myMerchandiseOrders: () => apiClient.get<MerchandiseOrder[]>(`${BASE}/merchandise/my-orders`).then(r => r.data).catch(e => wrapError('Failed to load your orders', e)),
 };

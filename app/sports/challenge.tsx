@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { sportsService } from '@/services/sportsService';
 import { useAuth } from '@/hooks/useAuth';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { COLORS, FONTS, RADIUS, SHADOWS } from '@/constants/config';
 import { THEME as BASE_THEME } from '@/constants/theme';
 import type { SportsChallengeDto, SportType } from '@/types/api';
@@ -46,6 +47,7 @@ export default function SportsChallengesScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  useModuleGuard('SPORTS');
   const [selectedSport, setSelectedSport] = useState<SportType | 'ALL'>('ALL');
   const [showCreateModal, setShowCreateModal] = useState(false);
 

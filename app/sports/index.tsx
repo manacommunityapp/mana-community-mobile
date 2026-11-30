@@ -127,13 +127,11 @@ export default function SportsHubScreen() {
 
   const isSportsAdmin = useMemo(() => {
     return Boolean(
-      isAnyAdmin || isAdmin || isSuperAdmin ||
-      hasRole?.('SPORTS_ADMIN', 'ADMIN', 'SUPER_ADMIN', 'COMMUNITY_ADMIN', 'SPORTS_REFEREE') ||
-      hasAnyPermission?.('View Sports Dashboard', 'View Admin', 'Manage Matches', 'Manage Tournaments') ||
-      user?.role?.toUpperCase().includes('ADMIN') ||
-      user?.role === 'SPORTS_ADMIN'
+      isAdmin || isSuperAdmin ||
+      hasRole?.('SPORTS_ADMIN', 'ADMIN', 'SUPER_ADMIN') ||
+      hasAnyPermission?.('Manage Tournaments', 'View Sports Dashboard')
     );
-  }, [isAnyAdmin, isAdmin, isSuperAdmin, hasRole, hasAnyPermission, user?.role]);
+  }, [isAdmin, isSuperAdmin, hasRole, hasAnyPermission]);
 
   // ── Data Queries ──────────────────────────────────────────────
   const { data: liveMatches = [], refetch: refetchLive, isRefetching: isRefetchingLive } = useQuery<MatchDto[]>({

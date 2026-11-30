@@ -8,6 +8,7 @@ import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { sportsService } from '@/services/sportsService';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { BadgeCard } from '@/components/sports/BadgeCard';
 import { COLORS, SHADOWS, RADIUS, getInitials } from '@/constants/config';
 import type { LeaderboardCategory, SportType } from '@/types/api';
@@ -48,6 +49,7 @@ const PERIODS = [
 const MEDAL = ['🥇', '🥈', '🥉'];
 
 export default function LeaderboardScreen() {
+  useModuleGuard('SPORTS');
   const router  = useRouter();
   const [mode,     setMode]     = useState<'players' | 'standings'>('players');
   const [sport,    setSport]    = useState<SportType | 'ALL'>('ALL');

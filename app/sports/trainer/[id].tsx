@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useAuth } from '@/hooks/useAuth';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { sportsTrainerService, SportsTrainerDto, TrainerSlotDto } from '@/services/sportsTrainerService';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 
@@ -24,6 +25,7 @@ function formatTime(timeStr: string): string {
 }
 
 export default function TrainerProfileScreen() {
+  useModuleGuard('SPORTS');
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();

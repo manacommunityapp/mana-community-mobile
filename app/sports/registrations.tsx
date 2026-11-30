@@ -20,6 +20,7 @@ import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
 import { SPORT_EMOJI } from '@/constants/sports';
 import { safeFormat } from '@/utils/dateUtils';
 import { useAuth } from '@/hooks/useAuth';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 
 const STATUS_TABS = ['ALL', 'CONFIRMED', 'PENDING'] as const;
 
@@ -27,6 +28,7 @@ export default function MyRegistrationsScreen() {
   const router = useRouter();
   const qc = useQueryClient();
   const { user } = useAuth();
+  useModuleGuard('SPORTS');
   const [statusTab, setStatusTab] = useState<(typeof STATUS_TABS)[number]>('ALL');
   const [sportFilter, setSportFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');

@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { sportsService } from '@/services/sportsService';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { COLORS, getInitials } from '@/constants/config';
 import type { SportsPlayerRankingResponse } from '@/types/api';
 
@@ -95,6 +96,7 @@ const rc = StyleSheet.create({
 const SPORTS = ['All', 'CRICKET', 'BADMINTON', 'FOOTBALL', 'PICKLEBALL', 'TENNIS', 'TABLE_TENNIS', 'BASKETBALL', 'VOLLEYBALL', 'CHESS', 'CARROM', 'SWIMMING', 'ATHLETICS', 'SQUASH'];
 
 export default function RankingsScreen() {
+  useModuleGuard('SPORTS');
   const router = useRouter();
   const [sport, setSport] = useState('All');
 

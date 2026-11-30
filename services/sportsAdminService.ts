@@ -224,11 +224,11 @@ export const sportsAdminService = {
         : [];
 
       return {
-        topPlayers: [],
-        participationTrend: [],
-        sportPopularity: [],
         tournamentsBySport,
         matchesByStatus,
+        topPlayers: data.topPlayers ?? [],
+        participationTrend: data.participationTrend ?? [],
+        sportPopularity: data.sportPopularity ?? [],
       };
     } catch {
       return {

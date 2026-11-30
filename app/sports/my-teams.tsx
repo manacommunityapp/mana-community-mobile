@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { sportsService } from '@/services/sportsService';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { COLORS, SHADOWS, RADIUS, getInitials } from '@/constants/config';
 import { SPORT_EMOJI } from '@/constants/sports';
 import type { TeamDto } from '@/types/api';
@@ -125,6 +126,7 @@ const c = StyleSheet.create({
 
 // ── Screen ─────────────────────────────────────────────────────
 export default function MyTeamsScreen() {
+  useModuleGuard('SPORTS');
   const router = useRouter();
   const qc     = useQueryClient();
 

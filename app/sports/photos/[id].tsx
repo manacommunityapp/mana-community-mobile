@@ -12,6 +12,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { sportsService } from '@/services/sportsService';
 import { useAuth } from '@/hooks/useAuth';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import {
   validateImageFile,
@@ -25,6 +26,7 @@ const { width } = Dimensions.get('window');
 const THUMB  = (width - 4) / 3;
 
 export default function MatchPhotoGalleryScreen() {
+  useModuleGuard('SPORTS');
   const { id }    = useLocalSearchParams<{ id: string }>();
   const router    = useRouter();
   const qc        = useQueryClient();

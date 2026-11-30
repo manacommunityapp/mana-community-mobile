@@ -7,9 +7,11 @@ import { sportsService } from '@/services/sportsService';
 import { InningsCard } from '@/components/sports/ScorecardTable';
 import { useAppBack } from '@/hooks/useAppBack';
 import { useAuth } from '@/hooks/useAuth';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
 
 export default function CricketScorecardScreen() {
+  useModuleGuard('SPORTS');
   const { id }  = useLocalSearchParams<{ id: string }>();
   const router  = useRouter();
   const { goBack } = useAppBack({ fallbackRoute: `/sports/match/${id}` });

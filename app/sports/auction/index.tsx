@@ -8,6 +8,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { sportsAuctionService } from '@/services/sportsAuctionService';
 import type { SportsAuctionConfigResponse } from '@/types/api';
 
@@ -22,6 +23,7 @@ const STATUS_COLOR: Record<string, string> = {
 };
 
 export default function SportsAuctionListScreen() {
+  useModuleGuard('SPORTS');
   const router = useRouter();
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>('active');
