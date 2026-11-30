@@ -8,6 +8,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/hooks/useAuth';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { sportsTrainerService } from '@/services/sportsTrainerService';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 
@@ -24,6 +25,7 @@ function formatTime(timeStr: string): string {
 }
 
 export default function BookSlotScreen() {
+  useModuleGuard('SPORTS');
   const router = useRouter();
   const { slotId, trainerName } = useLocalSearchParams<{ slotId: string; trainerName?: string }>();
   const { user } = useAuth();

@@ -8,6 +8,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { sportsService } from '@/services/sportsService';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { COLORS, SHADOWS, RADIUS, getInitials } from '@/constants/config';
 import type { PlayerReaction, MatchRatingPlayerDto } from '@/types/api';
 
@@ -38,6 +39,7 @@ interface PlayerRating {
 }
 
 export default function PeerRatingScreen() {
+  useModuleGuard('SPORTS');
   const { id }  = useLocalSearchParams<{ id: string }>();
   const router  = useRouter();
   const qc      = useQueryClient();

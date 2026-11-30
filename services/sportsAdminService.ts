@@ -158,12 +158,12 @@ export const sportsAdminService = {
       };
     } catch {
       return {
-        totalTournaments: 5,
-        activeTournaments: 2,
-        liveMatches: 1,
-        totalTeams: 50,
-        totalPlayers: 91,
-        upcomingMatches: 8,
+        totalTournaments: 0,
+        activeTournaments: 0,
+        liveMatches: 0,
+        totalTeams: 0,
+        totalPlayers: 0,
+        upcomingMatches: 0,
       };
     }
   },
@@ -207,10 +207,7 @@ export const sportsAdminService = {
         registrationDeadline: t.registrationDeadline || t.registrationDateEnd,
       }));
     } catch {
-      let filtered = sampleTournaments;
-      if (sport) filtered = filtered.filter(t => t.sport === sport);
-      if (status) filtered = filtered.filter(t => t.status === status);
-      return filtered;
+      return [];
     }
   },
 
@@ -232,9 +229,7 @@ export const sportsAdminService = {
         scoreB: m.scoreB?.toString(),
       }));
     } catch {
-      let filtered = sampleMatches;
-      if (status) filtered = filtered.filter(m => m.status === status);
-      return filtered;
+      return [];
     }
   },
 
@@ -254,7 +249,7 @@ export const sportsAdminService = {
         scoreB: m.scoreB?.toString(),
       }));
     } catch {
-      return sampleMatches.filter(m => m.status === 'LIVE');
+      return [];
     }
   },
 
@@ -268,22 +263,30 @@ export const sportsAdminService = {
             sport: formatSport(sport),
             count: count as number,
           }))
-        : SAMPLE_ANALYTICS.tournamentsBySport;
+        : [];
 
       const matchesByStatus = data.statusDistribution
         ? Object.entries(data.statusDistribution).map(([status, count]) => ({
             status: formatStatus(status),
             count: count as number,
           }))
-        : SAMPLE_ANALYTICS.matchesByStatus;
+        : [];
 
       return {
-        ...SAMPLE_ANALYTICS,
         tournamentsBySport,
         matchesByStatus,
+        topPlayers: data.topPlayers ?? [],
+        participationTrend: data.participationTrend ?? [],
+        sportPopularity: data.sportPopularity ?? [],
       };
     } catch {
-      return SAMPLE_ANALYTICS;
+      return {
+        tournamentsBySport: [],
+        matchesByStatus: [],
+        topPlayers: [],
+        participationTrend: [],
+        sportPopularity: [],
+      };
     }
   },
 
@@ -299,12 +302,7 @@ export const sportsAdminService = {
         isAvailable: v.isAvailable ?? v.active ?? true,
       }));
     } catch {
-      return [
-        { id: 1, name: 'Community Ground', type: 'Outdoor', capacity: 200, location: 'Central Park Area', isAvailable: true },
-        { id: 2, name: 'Indoor Courts', type: 'Indoor', capacity: 50, location: 'Clubhouse Level 2', isAvailable: true },
-        { id: 3, name: 'Swimming Pool', type: 'Outdoor', capacity: 30, location: 'Amenity Block', isAvailable: false },
-        { id: 4, name: 'Clubhouse Hall', type: 'Indoor', capacity: 100, location: 'Clubhouse Level 1', isAvailable: true },
-      ];
+      return [];
     }
   },
 

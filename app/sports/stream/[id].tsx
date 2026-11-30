@@ -11,10 +11,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
 import { useAuth } from '@/hooks/useAuth';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { sportsService } from '@/services/sportsService';
 import type { SportsStreamResponse } from '@/types/api';
 
 export default function StreamViewerScreen() {
+  useModuleGuard('SPORTS');
   const { id } = useLocalSearchParams<{ id: string }>();
   const router  = useRouter();
   const { user, isAnyAdmin, hasRole } = useAuth();

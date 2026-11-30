@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useAuth } from '@/hooks/useAuth';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { sportsTrainerService, SportsTrainerDto } from '@/services/sportsTrainerService';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import { SPORT_EMOJI } from '@/constants/sports';
@@ -35,6 +36,7 @@ function sportEmoji(sport: string): string {
 export default function TrainersScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  useModuleGuard('SPORTS');
   const communityId = user?.communityId ?? (typeof user?.community === 'object' ? user.community?.id : undefined) ?? 0;
 
   const [sportFilter, setSportFilter] = useState('ALL');

@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { facilityService, SlotDto, FacilityBookingDto } from '@/services/facilityService';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import { useAuth } from '@/hooks/useAuth';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { FACILITY_EMOJI } from '@/constants/sports';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -37,6 +38,7 @@ function formatPrice(rate: number, slots: number, duration: number): string {
 // ── Component ──────────────────────────────────────────────────────────────
 
 export default function FacilityBookingScreen() {
+  useModuleGuard('SPORTS');
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const qc = useQueryClient();

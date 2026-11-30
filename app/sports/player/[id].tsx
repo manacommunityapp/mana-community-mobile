@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { sportsService } from '@/services/sportsService';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { BadgeCard, BadgeRow } from '@/components/sports/BadgeCard';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, getInitials } from '@/constants/config';
@@ -121,6 +122,7 @@ const sc = StyleSheet.create({
 });
 
 export default function PlayerProfileScreen() {
+  useModuleGuard('SPORTS');
   const { id }  = useLocalSearchParams<{ id: string }>();
   const router  = useRouter();
 

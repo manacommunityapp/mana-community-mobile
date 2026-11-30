@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { sportsService } from '@/services/sportsService';
+import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { COLORS, getInitials } from '@/constants/config';
 import { SPORT_EMOJI } from '@/constants/sports';
 import api from '@/services/apiClient';
@@ -16,6 +17,7 @@ import type { UserProfileResponse } from '@/types/api';
 const LOGO_EMOJIS = ['⚽','🏏','🏸','🏓','🏀','🏐','♟️','🎯','🦁','🐯','🦅','🔥','⚡','🌟','🏆','💪'];
 
 export default function CreateTeamScreen() {
+  useModuleGuard('SPORTS');
   const { tournamentId } = useLocalSearchParams<{ tournamentId: string }>();
   const router = useRouter();
   const qc     = useQueryClient();
