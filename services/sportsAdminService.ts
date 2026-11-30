@@ -302,12 +302,7 @@ export const sportsAdminService = {
         isAvailable: v.isAvailable ?? v.active ?? true,
       }));
     } catch {
-      return [
-        { id: 1, name: 'Community Ground', type: 'Outdoor', capacity: 200, location: 'Central Park Area', isAvailable: true },
-        { id: 2, name: 'Indoor Courts', type: 'Indoor', capacity: 50, location: 'Clubhouse Level 2', isAvailable: true },
-        { id: 3, name: 'Swimming Pool', type: 'Outdoor', capacity: 30, location: 'Amenity Block', isAvailable: false },
-        { id: 4, name: 'Clubhouse Hall', type: 'Indoor', capacity: 100, location: 'Clubhouse Level 1', isAvailable: true },
-      ];
+      return [];
     }
   },
 

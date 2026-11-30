@@ -605,26 +605,16 @@ export const sportsService = {
     status?: string,
     page = 0,
   ): Promise<PageResponse<MatchDto>> {
-    // 1. Gather resident-accessible matches from feeds + tournament configs + optional /sports/matches
-    const [upRes, recRes, liveRes, cfgMatches, adminRes] = await Promise.all([
-      sportsService.getFeedUpcomingMatches(undefined, 30),
-      sportsService.getFeedRecentCompletedMatches(undefined, 30),
-      sportsService.getFeedLiveMatches(undefined),
+    // 1. Gather matches from tournament configs + /sports/matches endpoint
+    const [cfgMatches, adminRes] = await Promise.all([
       sportsService.fetchConfigMatchesAsDto({ tournamentId, maxConfigs: 10, maxPerConfig: 30 }),
       api.get<PageResponse<MatchDto>>('/sports/matches', {
         params: { tournamentId, status, page, size: 50 },
       }).then((r) => r.data?.content || []).catch(() => [] as MatchDto[]),
     ]);
 
-    const feedDtos = [
-      ...liveRes.map(feedMatchToMatchDto),
-      ...upRes.map(feedMatchToMatchDto),
-      ...recRes.map(feedMatchToMatchDto),
-    ];
-
     let all = dedupeMatchesById([
       ...cfgMatches,
-      ...feedDtos,
       ...adminRes.map((m: any) => feedMatchToMatchDto(m)),
     ]);
 
