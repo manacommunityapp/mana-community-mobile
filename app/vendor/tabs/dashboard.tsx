@@ -8,6 +8,7 @@ import WorkspaceSwitcherBar from '@/components/common/WorkspaceSwitcherBar';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
+import { useAppTheme } from '@/context/ThemeContext';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import { VENDOR_COLORS } from '@/constants/vendorTheme';
 import {
@@ -42,6 +43,7 @@ function StatCard({ icon, label, value, color, bg }: StatCardProps) {
 export default function VendorDashboardScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { palette } = useAppTheme();
   const [stats, setStats] = useState<VendorDashboardStats | null>(null);
   const [bookings, setBookings] = useState<VendorBooking[]>([]);
   const [workOrders, setWorkOrders] = useState<VendorWorkOrder[]>([]);
@@ -75,7 +77,7 @@ export default function VendorDashboardScreen() {
     .slice(0, 3);
 
   return (
-    <SafeAreaView style={s.container} edges={['top']}>
+    <SafeAreaView style={[s.container, { backgroundColor: palette.appBg }]} edges={['top']}>
       <WorkspaceSwitcherBar />
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -84,8 +86,8 @@ export default function VendorDashboardScreen() {
         {/* Welcome */}
         <View style={s.welcome}>
           <View>
-            <Text style={s.greeting}>Welcome back,</Text>
-            <Text style={s.userName}>{user?.fullName || user?.name || 'Vendor'}</Text>
+            <Text style={[s.greeting, { color: palette.textMuted }]}>Welcome back,</Text>
+            <Text style={[s.userName, { color: palette.text }]}>{user?.fullName || user?.name || 'Vendor'}</Text>
           </View>
           <View style={s.ratingBadge}>
             <Ionicons name="star" size={14} color={VENDOR_COLORS.accent} />
@@ -113,7 +115,7 @@ export default function VendorDashboardScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <View style={s.groupBuyTitleRow}>
-              <Text style={s.groupBuyTitle}>Mana Group Buy Portal</Text>
+              <Text style={[s.groupBuyTitle, { color: palette.text }]}>Mana Group Buy Portal</Text>
               <View style={s.groupBuyBadge}>
                 <Text style={s.groupBuyBadgeText}>WHOLESALE</Text>
               </View>
@@ -136,7 +138,7 @@ export default function VendorDashboardScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <View style={s.groupBuyTitleRow}>
-              <Text style={s.groupBuyTitle}>Sports & Arena Facilities</Text>
+              <Text style={[s.groupBuyTitle, { color: palette.text }]}>Sports & Arena Facilities</Text>
               <View style={[s.groupBuyBadge, { backgroundColor: '#D1FAE5' }]}>
                 <Text style={[s.groupBuyBadgeText, { color: '#059669' }]}>FACILITIES</Text>
               </View>
@@ -159,7 +161,7 @@ export default function VendorDashboardScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <View style={s.groupBuyTitleRow}>
-              <Text style={s.groupBuyTitle}>Mana Fresh Kitchen & Hub</Text>
+              <Text style={[s.groupBuyTitle, { color: palette.text }]}>Mana Fresh Kitchen & Hub</Text>
               <View style={[s.groupBuyBadge, { backgroundColor: '#E0F2FE' }]}>
                 <Text style={[s.groupBuyBadgeText, { color: '#0284C7' }]}>COLD CHAIN</Text>
               </View>
@@ -172,12 +174,12 @@ export default function VendorDashboardScreen() {
         </TouchableOpacity>
 
         {/* Availability toggle */}
-        <TouchableOpacity style={s.availCard} activeOpacity={0.8} onPress={() => router.push('/vendor/availability')}>
+        <TouchableOpacity style={[s.availCard, { backgroundColor: palette.surface }]} activeOpacity={0.8} onPress={() => router.push('/vendor/availability')}>
           <View style={s.availLeft}>
             <View style={s.availDot} />
             <View>
-              <Text style={s.availTitle}>Available for Bookings</Text>
-              <Text style={s.availSub}>You're currently accepting new jobs</Text>
+              <Text style={[s.availTitle, { color: palette.text }]}>Available for Bookings</Text>
+              <Text style={[s.availSub, { color: palette.textMuted }]}>You're currently accepting new jobs</Text>
             </View>
           </View>
           <Ionicons name="toggle" size={36} color={COLORS.success} />

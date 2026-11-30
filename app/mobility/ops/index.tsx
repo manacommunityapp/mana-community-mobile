@@ -435,7 +435,7 @@ export default function OpsScreen() {
               <Image source={{ uri: previewDoc.url }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
             </View>
           ) : previewDoc ? (
-            <WebView source={{ uri: previewDoc.url }} style={{ flex: 1 }} startInLoadingState />
+            <WebView source={{ uri: previewDoc.url }} style={{ flex: 1 }} startInLoadingState originWhitelist={['https://*']} sharedCookiesEnabled={false} />
           ) : null}
         </SafeAreaView>
       </Modal>

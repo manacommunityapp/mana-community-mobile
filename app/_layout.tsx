@@ -104,14 +104,13 @@ function AuthGuard() {
         : (user?.role ? [user.role] : []);
       const upperRoles = rawRoles.map((r) => String(r).trim().toUpperCase());
 
-      // If user has USER or any resident role among their roles, land in resident home
       const RESIDENT_ROLES = new Set(['USER', 'RESIDENT', 'MEMBER', 'OWNER', 'TENANT']);
-      if (upperRoles.length === 0 || upperRoles.some((r) => RESIDENT_ROLES.has(r))) {
-        router.replace('/tabs/feed');
-      } else {
-        const primaryRole = upperRoles[0] || 'RESIDENT';
-        const portal = getPortalForRole(primaryRole);
+      const privilegedRole = upperRoles.find((r) => !RESIDENT_ROLES.has(r));
+      if (privilegedRole) {
+        const portal = getPortalForRole(privilegedRole);
         router.replace((portal?.route ?? '/tabs/feed') as any);
+      } else {
+        router.replace('/tabs/feed');
       }
     }
   }, [isAuthenticated, isLoading, isPending, segments]);

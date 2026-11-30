@@ -84,24 +84,51 @@ interface AnalyticsOverviewResponse {
   statusDistribution?: Record<string, number>;
 }
 
+// ── Unified Dashboard Response ──────────────────────────────────
+export interface UnifiedDashboardResponse {
+  stats: { yourRegistrations: number; liveEvents: number; openRegistrations: number; upcomingTournaments: number };
+  openRegistrations: any[];
+  closedRegistrations: any[];
+  myUpcomingEvents: any[];
+  myRegistrations: any[];
+  openTournaments: any[];
+}
+
 // ── Service ─────────────────────────────────────────────────────
 
 export const sportsAdminService = {
+  async getUnifiedDashboard(): Promise<UnifiedDashboardResponse | null> {
+    try {
+      const res = await api.get<UnifiedDashboardResponse>('/sports/dashboard/all');
+      return res.data;
+    } catch {
+      return null;
+    }
+  },
+
   async getDashboardStats(): Promise<SportsAdminDashboardStats> {
     try {
-      const [dashRes, overviewRes] = await Promise.all([
-        api.get<DashboardStatsDto>('/sports/dashboard/stats'),
-        api.get<AdminOverviewResponse & Partial<AnalyticsOverviewResponse>>('/sports/admin/overview').catch(() => null),
-      ]);
+      const unified = await sportsAdminService.getUnifiedDashboard();
+      if (unified) {
+        return {
+          dataAvailable: true,
+          totalTournaments: unified.openTournaments?.length ?? null,
+          activeTournaments: unified.stats?.liveEvents ?? null,
+          liveMatches: unified.stats?.liveEvents ?? null,
+          totalTeams: unified.stats?.openRegistrations ?? null,
+          totalPlayers: unified.stats?.yourRegistrations ?? null,
+          upcomingMatches: unified.stats?.upcomingTournaments ?? null,
+        };
+      }
+      const dashRes = await api.get<DashboardStatsDto>('/sports/dashboard/stats');
       const d = dashRes.data;
-      const o = overviewRes?.data;
       return {
         dataAvailable: true,
-        totalTournaments: d.totalTournaments ?? o?.totalTournaments ?? null,
-        activeTournaments: d.activeTournaments ?? o?.activeTournaments ?? null,
+        totalTournaments: d.totalTournaments ?? null,
+        activeTournaments: d.activeTournaments ?? null,
         liveMatches: d.liveMatchesCount ?? null,
-        totalTeams: d.totalTeams ?? o?.totalTeams ?? null,
-        totalPlayers: d.totalPlayers ?? o?.totalPlayers ?? null,
+        totalTeams: d.totalTeams ?? null,
+        totalPlayers: d.totalPlayers ?? null,
         upcomingMatches: d.upcomingMatches ?? null,
       };
     } catch {
@@ -119,31 +146,12 @@ export const sportsAdminService = {
 
   async getTournaments(sport?: string, status?: string): Promise<TournamentSummary[]> {
     try {
-      let rawList: any[] = [];
-      try {
-        const commRes = await api.get<any>('/tournaments/community');
-        rawList = Array.isArray(commRes.data) ? commRes.data : (commRes.data?.content || []);
-      } catch {}
+      const res = await api.get<any>('/tournaments/community', {
+        params: { sport, status },
+      });
+      const rawList: any[] = Array.isArray(res.data) ? res.data : (res.data?.content || []);
 
-      if (rawList.length === 0) {
-        try {
-          const allRes = await api.get<any>('/tournaments/all');
-          rawList = Array.isArray(allRes.data) ? allRes.data : (allRes.data?.content || []);
-        } catch {}
-      }
-
-      if (rawList.length === 0) {
-        const res = await api.get<{ content: any[] }>('/sports/tournaments', {
-          params: { sport, status, page: 0, size: 50 },
-        });
-        rawList = Array.isArray(res.data) ? res.data : (res.data?.content || []);
-      }
-
-      let filtered = rawList;
-      if (sport) filtered = filtered.filter((t: any) => (t.sport || t.sportType || '').toUpperCase().includes(sport.toUpperCase()));
-      if (status) filtered = filtered.filter((t: any) => (t.status || t.registrationStatus || '').toUpperCase() === status.toUpperCase());
-
-      return filtered.map(t => ({
+      return rawList.map(t => ({
         id: t.id,
         name: t.name || t.title || '',
         sport: t.sport || t.sportType || '',
