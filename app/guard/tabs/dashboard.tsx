@@ -7,8 +7,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
+import { useAppTheme } from '@/context/ThemeContext';
 import { COLORS, SHADOWS, RADIUS, SPACING, getAvatarColor, getInitials } from '@/constants/config';
 import { GUARD_COLORS } from '@/constants/guardTheme';
+import WorkspaceSwitcherBar from '@/components/common/WorkspaceSwitcherBar';
 import { guardService, type GuardVisitor, type GuardIncident } from '@/services/guardService';
 import { safetyService, type GuardShift } from '@/services/safetyService';
 import { visitorService } from '@/services/visitorService';
@@ -146,6 +148,7 @@ function SosButton({ onConfirm }: { onConfirm: () => void }) {
 
 export default function GuardDashboard() {
   const { user } = useAuth();
+  const { palette } = useAppTheme();
   const router = useRouter();
 
   const displayName = user?.fullName || user?.name || (user?.email ? user.email.split('@')[0] : 'Guard');
@@ -226,21 +229,22 @@ export default function GuardDashboard() {
   })();
 
   return (
-    <SafeAreaView style={s.container} edges={['top']}>
+    <SafeAreaView style={[s.container, { backgroundColor: palette.appBg }]} edges={['top']}>
+      <WorkspaceSwitcherBar />
       <ScrollView
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={GUARD_COLORS.accent} />}
         contentContainerStyle={s.scroll}
       >
         {/* ── Header ── */}
-        <View style={s.header}>
+        <View style={[s.header, { backgroundColor: palette.surface, borderBottomColor: palette.border }]}>
           <View style={s.headerLeft}>
             <View style={[s.avatar, { backgroundColor: avatarBg }]}>
               <Text style={s.avatarText}>{getInitials(displayName)}</Text>
             </View>
             <View>
-              <Text style={s.greeting}>{greeting}</Text>
-              <Text style={s.userName}>{displayName}</Text>
+              <Text style={[s.greeting, { color: palette.textMuted }]}>{greeting}</Text>
+              <Text style={[s.userName, { color: palette.text }]}>{displayName}</Text>
             </View>
           </View>
           <View style={s.headerRight}>
@@ -253,7 +257,7 @@ export default function GuardDashboard() {
               </View>
             )}
             <TouchableOpacity style={s.notifBtn} onPress={() => router.push('/notifications')}>
-              <Ionicons name="notifications-outline" size={22} color={COLORS.text} />
+              <Ionicons name="notifications-outline" size={22} color={palette.text} />
               {(stats?.pendingApprovals ?? 0) > 0 && <View style={s.notifDot} />}
             </TouchableOpacity>
           </View>
@@ -262,13 +266,13 @@ export default function GuardDashboard() {
         {/* ── Shift banner ── */}
         {todayShift && (
           <TouchableOpacity
-            style={[s.shiftBanner, todayShift.status === 'IN_PROGRESS' && s.shiftBannerActive]}
+            style={[s.shiftBanner, { backgroundColor: palette.surface, borderColor: palette.border }, todayShift.status === 'IN_PROGRESS' && s.shiftBannerActive]}
             onPress={() => router.push('/guard/tabs/attendance')}
             activeOpacity={0.85}
           >
             <View style={s.shiftBannerLeft}>
-              <Text style={s.shiftBannerLabel}>Today's Shift</Text>
-              <Text style={s.shiftBannerWindow}>
+              <Text style={[s.shiftBannerLabel, { color: palette.textMuted }]}>Today's Shift</Text>
+              <Text style={[s.shiftBannerWindow, { color: palette.text }]}>
                 {fmtTime(todayShift.startTime)} – {fmtTime(todayShift.endTime)}
                 {todayShift.gate ? `  ·  ${todayShift.gate}` : ''}
               </Text>
@@ -361,7 +365,7 @@ export default function GuardDashboard() {
 
         {/* ── Quick actions ── */}
         <View style={s.sectionRow}>
-          <Text style={s.sectionTitle}>Quick Actions</Text>
+          <Text style={[s.sectionTitle, { color: palette.text }]}>Quick Actions</Text>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.quickRow}>
           <QuickBtn icon="scan-circle-outline" label="Face Kiosk" onPress={() => router.push('/access/kiosk' as any)} color="#059669" bg="#D1FAE5" />
@@ -384,12 +388,12 @@ export default function GuardDashboard() {
 
         {/* ── Recent visitors ── */}
         <View style={s.sectionRow}>
-          <Text style={s.sectionTitle}>Recent Visitors</Text>
+          <Text style={[s.sectionTitle, { color: palette.text }]}>Recent Visitors</Text>
           <TouchableOpacity onPress={() => router.push('/guard/tabs/visitors')}>
             <Text style={s.seeAll}>See All</Text>
           </TouchableOpacity>
         </View>
-        <View style={s.listCard}>
+        <View style={[s.listCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
           {recentVisitors.length === 0 ? (
             <View style={s.emptyRow}>
               <Ionicons name="person-outline" size={22} color={COLORS.textMuted} />
@@ -424,12 +428,12 @@ export default function GuardDashboard() {
 
         {/* ── Open incidents ── */}
         <View style={s.sectionRow}>
-          <Text style={s.sectionTitle}>Open Incidents</Text>
+          <Text style={[s.sectionTitle, { color: palette.text }]}>Open Incidents</Text>
           <TouchableOpacity onPress={() => router.push('/guard/tabs/incidents')}>
             <Text style={s.seeAll}>See All</Text>
           </TouchableOpacity>
         </View>
-        <View style={s.listCard}>
+        <View style={[s.listCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
           {openIncidents.length === 0 ? (
             <View style={s.emptyRow}>
               <Ionicons name="shield-checkmark-outline" size={22} color={COLORS.success} />

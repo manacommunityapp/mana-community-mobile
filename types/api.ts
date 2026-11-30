@@ -2,6 +2,7 @@
 export interface LoginRequest {
   identifier: string;
   password: string;
+  loginRole?: string;
 }
 
 export interface LoginResponse {

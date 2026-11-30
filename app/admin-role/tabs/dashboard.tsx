@@ -160,7 +160,7 @@ export default function AdminDashboardScreen() {
             <View style={[s.opsIconBox, { backgroundColor: '#D1FAE5' }]}>
               <Ionicons name="cash" size={18} color="#059669" />
             </View>
-            <Text style={s.opsValue}>₹{(((stats?.maintenanceCollectedThisMonthAmount ?? 533000)) / 1000).toFixed(0)}k</Text>
+            <Text style={s.opsValue}>₹{(((stats?.maintenanceCollectedThisMonthAmount ?? 0)) / 1000).toFixed(0)}k</Text>
             <Text style={s.opsLabel}>Maintenance Collection</Text>
             <Text style={s.opsSub}>Collected this month</Text>
           </View>
@@ -170,7 +170,7 @@ export default function AdminDashboardScreen() {
             <View style={[s.opsIconBox, { backgroundColor: '#FEE2E2' }]}>
               <Ionicons name="receipt" size={18} color="#DC2626" />
             </View>
-            <Text style={[s.opsValue, { color: '#DC2626' }]}>₹{(((stats?.outstandingDuesAmount ?? 84000)) / 1000).toFixed(0)}k</Text>
+            <Text style={[s.opsValue, { color: '#DC2626' }]}>₹{(((stats?.outstandingDuesAmount ?? 0)) / 1000).toFixed(0)}k</Text>
             <Text style={s.opsLabel}>Outstanding Dues</Text>
             <Text style={s.opsSub}>{stats?.outstandingInvoiceCount ?? 0} overdue invoices</Text>
           </View>
@@ -234,9 +234,9 @@ export default function AdminDashboardScreen() {
             <View style={[s.opsIconBox, { backgroundColor: '#E0E7FF' }]}>
               <Ionicons name="pie-chart" size={18} color="#4338CA" />
             </View>
-            <Text style={s.opsValue}>₹{(((stats?.currentFinancialYearSpentAmount ?? 3950000)) / 100000).toFixed(1)}L</Text>
+            <Text style={s.opsValue}>₹{(((stats?.currentFinancialYearSpentAmount ?? 0)) / 100000).toFixed(1)}L</Text>
             <Text style={s.opsLabel}>Expenses & Budgets</Text>
-            <Text style={s.opsSub}>FY Budget: ₹{(((stats?.currentFinancialYearBudgetAmount ?? 4800000)) / 100000).toFixed(1)}L</Text>
+            <Text style={s.opsSub}>FY Budget: ₹{(((stats?.currentFinancialYearBudgetAmount ?? 0)) / 100000).toFixed(1)}L</Text>
           </View>
 
           {/* 10. Community Engagement */}

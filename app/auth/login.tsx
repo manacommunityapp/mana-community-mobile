@@ -125,7 +125,7 @@ export default function LoginScreen() {
     if (isLimited) return;
     setLoading(true);
     try {
-      await login({ identifier: parsed.value, password });
+      await login({ identifier: parsed.value, password, loginRole: activeRole.toUpperCase() });
     } catch (err: any) {
       if (!handleRateLimit(err)) {
         const status = err?.response?.status ?? err?.statusCode;

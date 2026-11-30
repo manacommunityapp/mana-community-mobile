@@ -2208,8 +2208,8 @@ export default function HomeScreen() {
           />
         )}
 
-        {/* KPI Strip */}
-        <KpiStrip
+        {/* KPI Strip (resident / admin only) */}
+        {(isResident || isAnyAdmin) && <KpiStrip
           eventsCount={eventsCount}
           eventsTodayCount={eventsTodayCount}
           sportsCount={sportsCount}
@@ -2221,13 +2221,13 @@ export default function HomeScreen() {
           facilitiesCount={facilitiesCount}
           noticesCount={noticesCount}
           onOpenPass={() => setShowPassModal(true)}
-        />
+        />}
 
         {/* Quick Actions Grid */}
         <QuickActionsGrid onOpenSos={() => setShowSosModal(true)} />
 
         {/* Payments Due */}
-        {hasModule('FINANCE_MGMT') && overdueInvoices.length > 0 && (
+        {(isResident || isAnyAdmin) && hasModule('FINANCE_MGMT') && overdueInvoices.length > 0 && (
           <PaymentsDueBanner count={overdueInvoices.length} total={overdueTotal} />
         )}
 
