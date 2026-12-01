@@ -11,6 +11,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { useAppBack } from '@/hooks/useAppBack';
 import { COLORS } from '@/constants/config';
+import { canScoreSportsMatch } from '@/utils/sportsPermissions';
 
 type BattingRow = { playerName: string; runs: string; balls: string; fours: string; sixes: string; dismissal: string; isNotOut: boolean };
 type BowlingRow = { playerName: string; overs: string; maidens: string; runs: string; wickets: string };
@@ -108,30 +109,24 @@ const ei = StyleSheet.create({
 
 export default function ScorecardEntryScreen() {
   useModuleGuard('SPORTS');
-  const { hasRole, isAnyAdmin } = useAuth();
-  const canScore = isAnyAdmin || hasRole('ADMIN', 'SUPER_ADMIN', 'SPORTS_ADMIN', 'SPORTS_REFEREE', 'MODERATOR');
+  const auth = useAuth();
+  const canScore = canScoreSportsMatch(auth);
 
   const { id }   = useLocalSearchParams<{ id: string }>();
   const router   = useRouter();
   const { goBack } = useAppBack({ fallbackRoute: `/sports/scorecard/${id}` });
   const qc       = useQueryClient();
 
-  if (!canScore) {
-    return (
-      <SafeAreaView style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.background }}>
-        <Text style={{ fontSize: 16, color: COLORS.textMuted }}>You don't have permission to edit scorecards.</Text>
-      </SafeAreaView>
-    );
-  }
-
   const { data: match } = useQuery({
     queryKey: ['match', id],
     queryFn: () => sportsService.getMatch(Number(id)),
+    enabled: canScore,
   });
 
   const { data: existingCard } = useQuery({
     queryKey: ['scorecard', id],
     queryFn: () => sportsService.getScorecard(Number(id)),
+    enabled: canScore,
   });
 
   const [team1Name, setTeam1Name] = useState('');
@@ -308,18 +303,35 @@ export default function ScorecardEntryScreen() {
     );
   }
 
+  if (!auth.isLoading && !canScore) {
+    return (
+      <SafeAreaView style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 12, backgroundColor: COLORS.background }}>
+        <Text style={{ fontSize: 16, fontWeight: '700', color: COLORS.text, textAlign: 'center' }}>
+          You don't have permission to edit scorecards.
+        </Text>
+        <TouchableOpacity onPress={goBack} style={{ backgroundColor: COLORS.primary, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8 }}>
+          <Text style={{ color: '#fff', fontWeight: '700' }}>Go Back</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={s.container} edges={['top']}>
       <View style={s.header}>
         <TouchableOpacity onPress={goBack} hitSlop={8}><Text style={s.cancel}>Cancel</Text></TouchableOpacity>
         <Text style={s.title}>Enter Scorecard</Text>
         <TouchableOpacity onPress={() => {
+          if (!canScore) {
+            Alert.alert('Permission Denied', 'Only sports admins, community admins, or referees can save scorecards.');
+            return;
+          }
           if (!team1Name.trim() && !team1Total.trim()) {
             Alert.alert('Validation', 'Please enter at least the 1st innings team name and total.');
             return;
           }
           saveMutation.mutate();
-        }} disabled={saveMutation.isPending}>
+        }} disabled={!canScore || saveMutation.isPending}>
           {saveMutation.isPending ? <ActivityIndicator size="small" color={COLORS.primary} /> : <Text style={s.save}>Save</Text>}
         </TouchableOpacity>
       </View>

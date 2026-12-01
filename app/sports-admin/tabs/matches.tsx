@@ -1,22 +1,28 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  FlatList, RefreshControl,
+  FlatList, RefreshControl, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import { SPORTS_ADMIN_COLORS } from '@/constants/sportsAdminTheme';
+import { isRaceSport } from '@/constants/sports';
+import { useAuth } from '@/hooks/useAuth';
+import { canScoreSportsMatch } from '@/utils/sportsPermissions';
 import { sportsAdminService, type MatchSummary } from '@/services/sportsAdminService';
 
 const FILTERS = ['All', 'LIVE', 'SCHEDULED', 'COMPLETED'] as const;
 
 export default function MatchesScreen() {
   const router = useRouter();
+  const auth = useAuth();
+  const canScore = canScoreSportsMatch(auth);
   const [matches, setMatches] = useState<MatchSummary[]>([]);
   const [filter, setFilter] = useState<string>('All');
   const [refreshing, setRefreshing] = useState(false);
+  const [updatingId, setUpdatingId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     const data = await sportsAdminService.getMatches(
@@ -31,6 +37,25 @@ export default function MatchesScreen() {
     setRefreshing(true);
     await load();
     setRefreshing(false);
+  };
+
+  const handleStartMatch = async (matchId: number) => {
+    setUpdatingId(matchId);
+    try {
+      await sportsAdminService.updateMatchStatus(matchId, 'LIVE');
+      await load();
+    } catch (err: any) {
+      Alert.alert('Could Not Start Match', err?.response?.data?.message || err?.message || 'Please try again.');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const openScorer = (item: MatchSummary) => {
+    const route = isRaceSport(item.sport)
+      ? `/sports/race/score/${item.id}`
+      : `/sports/match/score/${item.id}`;
+    router.push(route as any);
   };
 
   const statusMeta: Record<string, { color: string; bg: string; icon: string }> = {
@@ -83,6 +108,27 @@ export default function MatchesScreen() {
             <Text style={s.footerText}>{formatDate(item.scheduledAt)}</Text>
           </View>
         </View>
+        {canScore && item.status !== 'COMPLETED' && item.status !== 'CANCELLED' && (
+          <View style={s.actionRow}>
+            {item.status === 'SCHEDULED' && (
+              <TouchableOpacity
+                style={s.startBtn}
+                disabled={updatingId === item.id}
+                onPress={() => void handleStartMatch(item.id)}
+              >
+                <Ionicons name="play" size={12} color="#fff" />
+                <Text style={s.startBtnText}>{updatingId === item.id ? 'Starting...' : 'Start Match'}</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={s.scoreBtn}
+              onPress={() => openScorer(item)}
+            >
+              <Ionicons name="flash" size={12} color={SPORTS_ADMIN_COLORS.accentDark} />
+              <Text style={s.scoreBtnText}>Live Scorer</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </TouchableOpacity>
     );
   };
@@ -182,4 +228,17 @@ const s = StyleSheet.create({
 
   empty: { alignItems: 'center', paddingTop: 60, gap: 8 },
   emptyText: { fontSize: 14, color: COLORS.textMuted },
+  actionRow: { flexDirection: 'row', gap: 8, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: COLORS.border },
+  startBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#16A34A', borderRadius: RADIUS.sm, paddingHorizontal: 10, paddingVertical: 6,
+  },
+  startBtnText: { fontSize: 11, fontWeight: '700', color: '#fff' },
+  scoreBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: SPORTS_ADMIN_COLORS.accentLight, borderRadius: RADIUS.sm,
+    borderWidth: 1, borderColor: SPORTS_ADMIN_COLORS.accentMid,
+    paddingHorizontal: 10, paddingVertical: 6,
+  },
+  scoreBtnText: { fontSize: 11, fontWeight: '700', color: SPORTS_ADMIN_COLORS.accentDark },
 });

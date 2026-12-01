@@ -12,6 +12,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useAppBack } from '@/hooks/useAppBack';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
 import { MIN_TOUCH_TARGET_DP } from '@/utils/accessibilityAndPermissions';
+import { canScoreSportsMatch } from '@/utils/sportsPermissions';
 import type { RaceResultRequest, SportsRaceResultResponse } from '@/types/api';
 
 function formatTimer(ms: number): string {
@@ -26,18 +27,13 @@ export default function RaceScoringScreen() {
   const matchId = Number(id);
   const router = useRouter();
   const qc = useQueryClient();
-  const { user, hasRole, isAnyAdmin } = useAuth();
+  const auth = useAuth();
 
   const { goBack } = useAppBack({
     fallbackRoute: matchId ? `/sports/match/race-results?matchId=${matchId}` : '/sports/matches',
   });
 
-  const canScore = Boolean(
-    user != null && (
-      isAnyAdmin ||
-      hasRole('ADMIN', 'COMMUNITY_ADMIN', 'SPORTS_ADMIN', 'SPORTS_REFEREE', 'MODERATOR')
-    )
-  );
+  const canScore = canScoreSportsMatch(auth);
 
   // Stopwatch state
   const [stopwatchRunning, setStopwatchRunning] = useState(false);
@@ -70,12 +66,30 @@ export default function RaceScoringScreen() {
   const [raceStatus, setRaceStatus] = useState<'FINISHED' | 'DNF' | 'DNS' | 'DQ'>('FINISHED');
   const [notes, setNotes] = useState('');
 
-  // Fetch results
+  // Fetch match & results
+  const { data: match } = useQuery({
+    queryKey: ['match', matchId],
+    queryFn: () => sportsService.getMatch(matchId),
+    enabled: !!matchId,
+  });
+
   const { data: results = [], isLoading } = useQuery({
     queryKey: ['race-results', matchId],
     queryFn: () => sportsService.getRaceResults(matchId),
     enabled: !!matchId,
   });
+
+  const statusMutation = useMutation({
+    mutationFn: (status: string) => sportsService.updateMatchStatus(matchId, status),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['match', matchId] });
+    },
+    onError: (err: any) => {
+      Alert.alert('Status Error', err?.response?.data?.message || err?.message || 'Failed to update race status');
+    },
+  });
+
+  const isDone = match?.status === 'COMPLETED' || match?.status === 'CANCELLED';
 
   // Submit Result
   const recordMutation = useMutation({
@@ -167,12 +181,41 @@ export default function RaceScoringScreen() {
           </View>
         )}
 
+        {canScore && !isDone && (
+          <View style={styles.lifecycleRow}>
+            {match?.status === 'SCHEDULED' && (
+              <TouchableOpacity
+                disabled={statusMutation.isPending}
+                onPress={() => statusMutation.mutate('LIVE')}
+                style={[styles.startRaceBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
+              >
+                <Ionicons name="play-circle" size={18} color="#FFFFFF" />
+                <Text style={styles.lifecycleBtnText}>Start Race (Go Live)</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              disabled={statusMutation.isPending}
+              onPress={() =>
+                Alert.alert('Complete Race', 'Mark this race match as Completed?', [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Complete', style: 'destructive', onPress: () => statusMutation.mutate('COMPLETED') },
+                ])
+              }
+              style={[styles.endRaceBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
+            >
+              <Ionicons name="flag" size={18} color="#FFFFFF" />
+              <Text style={styles.lifecycleBtnText}>Complete Race</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Stopwatch & Lap Timer Section */}
         <View style={styles.stopwatchCard}>
           <Text style={styles.stopwatchLabel}>OFFICIAL HEAT STOPWATCH</Text>
           <Text style={styles.stopwatchDigits}>{formatTimer(elapsedTime)}</Text>
           <View style={styles.stopwatchActions}>
             <TouchableOpacity
+              disabled={!canScore}
               onPress={() => setStopwatchRunning(!stopwatchRunning)}
               style={[
                 styles.stopwatchBtn,
@@ -186,7 +229,7 @@ export default function RaceScoringScreen() {
 
             <TouchableOpacity
               onPress={handleCaptureTimer}
-              disabled={elapsedTime === 0}
+              disabled={!canScore || elapsedTime === 0}
               style={[styles.stopwatchBtn, styles.stopwatchLapBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
             >
               <Ionicons name="stopwatch" size={18} color="#1E293B" />
@@ -194,8 +237,10 @@ export default function RaceScoringScreen() {
             </TouchableOpacity>
 
             <TouchableOpacity
+              disabled={!canScore}
               onPress={() => {
                 setStopwatchRunning(false);
+                elapsedTimeRef.current = 0;
                 setElapsedTime(0);
               }}
               style={[styles.stopwatchResetBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
@@ -219,6 +264,7 @@ export default function RaceScoringScreen() {
                 keyboardType="numeric"
                 placeholder="101"
                 placeholderTextColor={COLORS.textMuted}
+                editable={canScore && !isDone}
               />
             </View>
             <View style={styles.inputCol}>
@@ -230,6 +276,7 @@ export default function RaceScoringScreen() {
                 keyboardType="numeric"
                 placeholder="1"
                 placeholderTextColor={COLORS.textMuted}
+                editable={canScore && !isDone}
               />
             </View>
             <View style={styles.inputCol}>
@@ -241,6 +288,7 @@ export default function RaceScoringScreen() {
                 keyboardType="numeric"
                 placeholder="4"
                 placeholderTextColor={COLORS.textMuted}
+                editable={canScore && !isDone}
               />
             </View>
           </View>
@@ -253,6 +301,7 @@ export default function RaceScoringScreen() {
               onChangeText={setFormattedTime}
               placeholder="00:10.45"
               placeholderTextColor={COLORS.textMuted}
+              editable={canScore && !isDone}
             />
           </View>
 
@@ -262,6 +311,7 @@ export default function RaceScoringScreen() {
             {(['FINISHED', 'DNF', 'DNS', 'DQ'] as const).map((st) => (
               <TouchableOpacity
                 key={st}
+                disabled={!canScore || isDone}
                 onPress={() => setRaceStatus(st)}
                 style={[
                   styles.statusTab,
@@ -284,11 +334,12 @@ export default function RaceScoringScreen() {
               onChangeText={setNotes}
               placeholder="False start warning, wind speed, etc."
               placeholderTextColor={COLORS.textMuted}
+              editable={canScore && !isDone}
             />
           </View>
 
           <TouchableOpacity
-            disabled={!canScore || recordMutation.isPending}
+            disabled={!canScore || isDone || recordMutation.isPending}
             onPress={handleSaveResult}
             style={[styles.saveBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
           >
@@ -474,4 +525,26 @@ const styles = StyleSheet.create({
   resultName: { fontSize: 14, fontFamily: 'DMSans-Bold', color: COLORS.text },
   resultMeta: { fontSize: 11, fontFamily: 'DMSans-Regular', color: COLORS.textMuted },
   resultTime: { fontSize: 14, fontFamily: 'DMSans-Bold', color: COLORS.primary },
+  lifecycleRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  startRaceBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#16A34A',
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 14,
+  },
+  endRaceBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#0F172A',
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 14,
+  },
+  lifecycleBtnText: { color: '#FFFFFF', fontSize: 13, fontFamily: 'DMSans-Bold', fontWeight: '700' },
 });

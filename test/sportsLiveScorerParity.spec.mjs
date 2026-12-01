@@ -69,5 +69,103 @@ test('Sports Live Scorer & Race Scoring Mobile Parity Spec', async (t) => {
     const racePath = path.join(rootDir, 'app', 'sports', 'match', 'race-results.tsx');
     const raceContent = fs.readFileSync(racePath, 'utf8');
     assert.match(raceContent, /\/sports\/race\/score\/\$\{matchId\}/, 'Race results screen must have live scorer navigation button');
+    assert.match(raceContent, /matchId:\s*matchIdParam/, 'Race results screen must support both id and matchId query params');
+  });
+
+  await t.test('8. Enforces strict sports scoring RBAC without leaking to unrelated admin roles', async () => {
+    const { canScoreSportsMatch, canAccessSportsPortal } = await import('../utils/sportsPermissions.ts');
+    for (const role of ['SUPER_ADMIN', 'ADMIN', 'COMMUNITY_ADMIN', 'SPORTS_ADMIN', 'SPORTS_REFEREE']) {
+      assert.equal(
+        canScoreSportsMatch({ user: { role, roles: [role] }, roles: [role] }),
+        true,
+        `${role} must be allowed to score`,
+      );
+    }
+
+    for (const role of [
+      'FINANCE_ADMIN', 'FOOD_ADMIN', 'READONLY_ADMIN', 'EVENT_ADMIN',
+      'HELPDESK_ADMIN', 'MODERATOR', 'SPORTS_TRAINER', 'RESIDENT', 'MEMBER', 'USER', 'GUARD', 'VENDOR',
+    ]) {
+      assert.equal(
+        canScoreSportsMatch({ user: { role, roles: [role] }, roles: [role] }),
+        false,
+        `${role} must NOT be allowed to score`,
+      );
+    }
+
+    assert.equal(canScoreSportsMatch({ user: null }), false, 'Unauthenticated user cannot score');
+    assert.equal(
+      canScoreSportsMatch({ user: { role: 'CUSTOM_SCORER', permissions: ['Manage Live Scoring'] } }),
+      true,
+      'Custom role with Manage Live Scoring permission can score',
+    );
+    assert.equal(
+      canAccessSportsPortal({ user: { role: 'SPORTS_TRAINER', roles: ['SPORTS_TRAINER'] } }),
+      true,
+      'SPORTS_TRAINER can access sports admin portal even though they cannot score matches',
+    );
+  });
+
+  await t.test('9. Classifies set-based/race sports uniformly and builds unified generic score payloads', async () => {
+    const { isSetBasedSport, isRaceSport, buildUnifiedGenericScorePayload } = await import('../constants/sports.ts');
+    for (const sport of ['BADMINTON', 'TABLE_TENNIS', 'VOLLEYBALL', 'TENNIS', 'PICKLEBALL', 'SQUASH']) {
+      assert.equal(isSetBasedSport(sport), true, `${sport} must be classified as set-based`);
+    }
+    assert.equal(isSetBasedSport('CRICKET'), false);
+    assert.equal(isRaceSport('ATHLETICS'), true);
+    assert.equal(isRaceSport('SWIMMING'), true);
+    assert.equal(isRaceSport('FOOTBALL'), false);
+
+    const payload = buildUnifiedGenericScorePayload({
+      matchId: 42,
+      teamSide: 'A',
+      homeTeamId: 101,
+      awayTeamId: 202,
+      eventType: 'GOAL',
+      points: 1,
+      periodNumber: 2,
+      minute: 55,
+      playerName: 'Aarav',
+      description: 'Header goal',
+      expectedVersion: 7,
+      fencingToken: 99,
+    });
+
+    assert.deepEqual(payload, {
+      matchId: 42,
+      teamId: 101,
+      teamSide: 'A',
+      eventType: 'GOAL',
+      pointsAwarded: 1,
+      points: 1,
+      periodNumber: 2,
+      matchMinute: 55,
+      minute: 55,
+      playerName: 'Aarav',
+      description: 'Header goal',
+      expectedVersion: 7,
+      fencingToken: 99,
+    });
+  });
+
+  await t.test('10. Verifies scorer lease, lifecycle controls, and permission guards across scoring screens', () => {
+    const modalContent = fs.readFileSync(path.join(rootDir, 'components', 'sports', 'LiveScoringModal.tsx'), 'utf8');
+    assert.match(modalContent, /canScoreSportsMatch/, 'LiveScoringModal must check canScoreSportsMatch');
+    assert.match(modalContent, /useScorerLease/, 'LiveScoringModal must integrate useScorerLease');
+    assert.match(modalContent, /buildUnifiedGenericScorePayload/, 'LiveScoringModal must use unified generic score payload');
+    assert.match(modalContent, /updateMatchStatus\(match\.id,\s*'LIVE'\)/, 'LiveScoringModal must support starting match');
+
+    const fullScoreContent = fs.readFileSync(path.join(rootDir, 'app', 'sports', 'match', 'score', '[id].tsx'), 'utf8');
+    assert.match(fullScoreContent, /canScoreSportsMatch/, 'MatchLiveScoringScreen must use canScoreSportsMatch');
+    assert.match(fullScoreContent, /useScorerLease/, 'MatchLiveScoringScreen must integrate useScorerLease');
+    assert.match(fullScoreContent, /updateMatchStatus\(matchId,\s*'COMPLETED'\)/, 'MatchLiveScoringScreen must support completing match');
+    assert.match(fullScoreContent, /completeGenericPeriod/, 'MatchLiveScoringScreen must support completing period/set');
+    assert.match(fullScoreContent, /recordPeriodScore/, 'MatchLiveScoringScreen must support direct period score entry');
+
+    const scorecardEntryContent = fs.readFileSync(path.join(rootDir, 'app', 'sports', 'scorecard', 'entry', '[id].tsx'), 'utf8');
+    assert.match(scorecardEntryContent, /canScoreSportsMatch/, 'ScorecardEntryScreen must guard with canScoreSportsMatch');
+
+    const streamManageContent = fs.readFileSync(path.join(rootDir, 'app', 'sports', 'stream', 'manage', '[id].tsx'), 'utf8');
+    assert.match(streamManageContent, /canScoreSportsMatch/, 'StreamManageScreen must guard with canScoreSportsMatch');
   });
 });

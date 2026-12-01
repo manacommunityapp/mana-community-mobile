@@ -10,6 +10,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/hooks/useAuth';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import { SPORTS_ADMIN_COLORS } from '@/constants/sportsAdminTheme';
+import { isRaceSport } from '@/constants/sports';
+import { canScoreSportsMatch } from '@/utils/sportsPermissions';
 import {
   sportsAdminService,
   type SportsAdminDashboardStats,
@@ -43,7 +45,16 @@ function StatCard({ icon, label, value, color, bg, sub }: StatCardProps) {
 
 export default function SportsAdminDashboardScreen() {
   const router = useRouter();
-  const { user } = useAuth();
+  const auth = useAuth();
+  const { user, hasRole } = auth;
+  const canScore = canScoreSportsMatch(auth);
+  const roleBadgeLabel = hasRole('SPORTS_ADMIN')
+    ? 'SPORTS ADMIN'
+    : hasRole('SPORTS_REFEREE')
+      ? 'REFEREE'
+      : hasRole('SPORTS_TRAINER')
+        ? 'TRAINER'
+        : 'ADMIN';
   const [stats, setStats] = useState<SportsAdminDashboardStats | null>(null);
   const [liveMatches, setLiveMatches] = useState<MatchSummary[]>([]);
   const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
@@ -91,7 +102,7 @@ export default function SportsAdminDashboardScreen() {
           </View>
           <View style={s.roleBadge}>
             <Ionicons name="trophy" size={14} color={SPORTS_ADMIN_COLORS.accent} />
-            <Text style={s.roleText}>SPORTS ADMIN</Text>
+            <Text style={s.roleText}>{roleBadgeLabel}</Text>
           </View>
         </View>
 
@@ -185,6 +196,19 @@ export default function SportsAdminDashboardScreen() {
                   <Text style={s.teamName}>{m.teamB}</Text>
                 </View>
                 {m.venue && <Text style={s.matchVenue}>{m.venue}</Text>}
+                {canScore && (
+                  <TouchableOpacity
+                    style={s.liveScorePill}
+                    onPress={() =>
+                      router.push(
+                        (isRaceSport(m.sport) ? `/sports/race/score/${m.id}` : `/sports/match/score/${m.id}`) as any
+                      )
+                    }
+                  >
+                    <Ionicons name="flash" size={12} color={SPORTS_ADMIN_COLORS.accentDark} />
+                    <Text style={s.liveScorePillText}>Open Scorer</Text>
+                  </TouchableOpacity>
+                )}
               </TouchableOpacity>
             ))}
           </>
@@ -299,6 +323,13 @@ const s = StyleSheet.create({
   score: { fontSize: 18, fontWeight: '800', color: SPORTS_ADMIN_COLORS.accent },
   scoreDivider: { fontSize: 11, fontWeight: '600', color: COLORS.textMuted },
   matchVenue: { fontSize: 11, color: COLORS.textMuted, marginTop: 6 },
+  liveScorePill: {
+    flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4,
+    marginTop: 8, backgroundColor: SPORTS_ADMIN_COLORS.accentLight,
+    borderWidth: 1, borderColor: SPORTS_ADMIN_COLORS.accentMid,
+    borderRadius: RADIUS.sm, paddingHorizontal: 10, paddingVertical: 5,
+  },
+  liveScorePillText: { fontSize: 11, fontWeight: '700', color: SPORTS_ADMIN_COLORS.accentDark },
 
   activityCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,

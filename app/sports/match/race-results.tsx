@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { sportsService } from '@/services/sportsService';
 import { useAuth } from '@/hooks/useAuth';
 import { COLORS } from '@/constants/config';
+import { canScoreSportsMatch } from '@/utils/sportsPermissions';
 import type { SportsRaceResultResponse } from '@/types/api';
 
 function medal(rank?: number) {
@@ -98,17 +99,12 @@ const rr = StyleSheet.create({
 });
 
 export default function RaceResultsScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, matchId: matchIdParam } = useLocalSearchParams<{ id?: string; matchId?: string }>();
   const router  = useRouter();
-  const matchId = Number(id);
-  const { user, hasRole, isAnyAdmin } = useAuth();
+  const matchId = Number(id || matchIdParam);
+  const auth = useAuth();
 
-  const canScore = Boolean(
-    user != null && (
-      isAnyAdmin ||
-      hasRole('ADMIN', 'COMMUNITY_ADMIN', 'SPORTS_ADMIN', 'SPORTS_REFEREE', 'MODERATOR')
-    )
-  );
+  const canScore = canScoreSportsMatch(auth);
 
   const [activeHeat, setActiveHeat] = useState<number | null>(null);
 

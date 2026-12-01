@@ -9,9 +9,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { sportsService } from '@/services/sportsService';
 import { useLiveScore } from '@/hooks/useLiveScore';
 import { useAuth } from '@/hooks/useAuth';
+import { useScorerLease } from '@/hooks/useScorerLease';
 import { useAppBack } from '@/hooks/useAppBack';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
-import { SPORT_EMOJI } from '@/constants/sports';
+import {
+  SPORT_EMOJI,
+  isSetBasedSport,
+  isRaceSport as checkIsRaceSport,
+  buildUnifiedGenericScorePayload,
+} from '@/constants/sports';
+import { canScoreSportsMatch } from '@/utils/sportsPermissions';
 import {
   SUNLIGHT_HIGH_CONTRAST_PALETTE,
   MIN_TOUCH_TARGET_DP,
@@ -21,7 +28,7 @@ export default function MatchLiveScoringScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const matchId = Number(id);
   const router = useRouter();
-  const { user, hasRole, isAnyAdmin } = useAuth();
+  const auth = useAuth();
 
   const { goBack } = useAppBack({
     fallbackRoute: matchId ? `/sports/match/${matchId}` : '/sports/matches',
@@ -32,25 +39,48 @@ export default function MatchLiveScoringScreen() {
   const [sunlightMode, setSunlightMode] = useState(false);
   const [loading, setLoading] = useState(false);
   const [innings, setInnings] = useState(1);
+  const [periodNumber, setPeriodNumber] = useState(1);
+  const [periodScoreA, setPeriodScoreA] = useState('');
+  const [periodScoreB, setPeriodScoreB] = useState('');
+  const [showPeriodScoreBox, setShowPeriodScoreBox] = useState(false);
   const [showWicketModal, setShowWicketModal] = useState(false);
+  const [showPlayerIds, setShowPlayerIds] = useState(false);
+  const [batsmanIdInput, setBatsmanIdInput] = useState('');
+  const [nonStrikerIdInput, setNonStrikerIdInput] = useState('');
+  const [bowlerIdInput, setBowlerIdInput] = useState('');
+  const [dismissedPlayerIdInput, setDismissedPlayerIdInput] = useState('');
+  const [fielderIdInput, setFielderIdInput] = useState('');
   const [customDesc, setCustomDesc] = useState('');
   const [customPlayer, setCustomPlayer] = useState('');
   const [eventMinute, setEventMinute] = useState('');
 
-  const canScore = Boolean(
-    user != null && (
-      isAnyAdmin ||
-      hasRole('ADMIN', 'COMMUNITY_ADMIN', 'SPORTS_ADMIN', 'SPORTS_REFEREE', 'MODERATOR')
-    )
-  );
+  const canScore = canScoreSportsMatch(auth);
+  const isDone = match?.status === 'COMPLETED' || match?.status === 'CANCELLED';
+
+  const {
+    leaseStatus,
+    fencingToken,
+    expectedVersion,
+    leaseHolder,
+    claimLease,
+    syncFromState,
+  } = useScorerLease({
+    matchId,
+    enabled: canScore && Boolean(match) && !isDone,
+  });
 
   const sport = match?.sport || 'CRICKET';
   const isCricket = sport === 'CRICKET';
-  const isSetBased = ['BADMINTON', 'TABLE_TENNIS', 'VOLLEYBALL', 'TENNIS', 'PICKLEBALL'].includes(sport);
-  const isRaceSport = ['ATHLETICS', 'SWIMMING'].includes(sport);
+  const isSetBased = isSetBasedSport(sport);
+  const isRaceSport = checkIsRaceSport(sport);
   const isFootball = sport === 'FOOTBALL';
   const genericScoreLabel = isFootball ? 'Goal' : sport === 'BASKETBALL' ? 'Point' : 'Score';
   const genericScoreEmoji = isFootball ? '⚽' : sport === 'BASKETBALL' ? '🏀' : '🎯';
+
+  const parseOptionalId = (val: string): number | undefined => {
+    const n = Number(val.trim());
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  };
 
   // Active theme palette based on sunlight mode
   const palette = useMemo(() => {
@@ -74,21 +104,67 @@ export default function MatchLiveScoringScreen() {
     };
   }, [sunlightMode]);
 
+  // ── Match Lifecycle Handlers ────────────────────────────────────
+  const handleStartMatch = async () => {
+    if (!canScore) return;
+    setLoading(true);
+    try {
+      await sportsService.updateMatchStatus(matchId, 'LIVE');
+      await refetch();
+    } catch (err: any) {
+      Alert.alert('Start Match Error', err?.response?.data?.message || err?.message || 'Failed to start match');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCompleteMatch = () => {
+    if (!canScore) return;
+    Alert.alert(
+      'Finish Match',
+      'Are you sure you want to mark this match as Completed?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Complete Match',
+          style: 'destructive',
+          onPress: async () => {
+            setLoading(true);
+            try {
+              await sportsService.updateMatchStatus(matchId, 'COMPLETED');
+              await refetch();
+            } catch (err: any) {
+              Alert.alert('Error', err?.response?.data?.message || err?.message || 'Failed to complete match');
+            } finally {
+              setLoading(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   // ── Cricket Scoring Handlers ────────────────────────────────────
   const handleRecordBall = async (runs: number, isBoundary = false, isSix = false) => {
     if (!canScore) {
-      Alert.alert('Permission Denied', 'Only sports admins, referees, or committee admins can record match scores.');
+      Alert.alert('Permission Denied', 'Only sports admins, community admins, or referees can record match scores.');
       return;
     }
     setLoading(true);
     try {
-      await sportsService.recordCricketBall(matchId, {
+      const res = await sportsService.recordCricketBall(matchId, {
         matchId,
         inningsNumber: innings,
         runsScored: runs,
         isBoundary,
         isSix,
+        batsmanId: parseOptionalId(batsmanIdInput),
+        nonStrikerId: parseOptionalId(nonStrikerIdInput),
+        bowlerId: parseOptionalId(bowlerIdInput),
+        expectedVersion,
+        fencingToken,
       });
+      syncFromState(res);
       refetch();
     } catch (err: any) {
       Alert.alert('Scoring Error', err?.response?.data?.message || err?.message || 'Failed to record ball');
@@ -101,13 +177,19 @@ export default function MatchLiveScoringScreen() {
     if (!canScore) return;
     setLoading(true);
     try {
-      await sportsService.recordCricketBall(matchId, {
+      const res = await sportsService.recordCricketBall(matchId, {
         matchId,
         inningsNumber: innings,
         runsScored: 0,
         extrasType: type,
         extrasRuns: runs,
+        batsmanId: parseOptionalId(batsmanIdInput),
+        nonStrikerId: parseOptionalId(nonStrikerIdInput),
+        bowlerId: parseOptionalId(bowlerIdInput),
+        expectedVersion,
+        fencingToken,
       });
+      syncFromState(res);
       refetch();
     } catch (err: any) {
       Alert.alert('Scoring Error', err?.response?.data?.message || err?.message || 'Failed to record extra');
@@ -121,13 +203,21 @@ export default function MatchLiveScoringScreen() {
     setShowWicketModal(false);
     setLoading(true);
     try {
-      await sportsService.recordCricketBall(matchId, {
+      const res = await sportsService.recordCricketBall(matchId, {
         matchId,
         inningsNumber: innings,
         runsScored: 0,
         isWicket: true,
         dismissalType,
+        batsmanId: parseOptionalId(batsmanIdInput),
+        nonStrikerId: parseOptionalId(nonStrikerIdInput),
+        bowlerId: parseOptionalId(bowlerIdInput),
+        dismissedPlayerId: parseOptionalId(dismissedPlayerIdInput) ?? parseOptionalId(batsmanIdInput),
+        fielderId: parseOptionalId(fielderIdInput),
+        expectedVersion,
+        fencingToken,
       });
+      syncFromState(res);
       refetch();
     } catch (err: any) {
       Alert.alert('Scoring Error', err?.response?.data?.message || err?.message || 'Failed to record wicket');
@@ -140,7 +230,8 @@ export default function MatchLiveScoringScreen() {
     if (!canScore) return;
     setLoading(true);
     try {
-      await sportsService.undoCricketBall(matchId, innings);
+      const res = await sportsService.undoCricketBall(matchId, innings);
+      syncFromState(res);
       refetch();
     } catch (err: any) {
       Alert.alert('Undo Error', err?.response?.data?.message || err?.message || 'Failed to undo ball');
@@ -151,15 +242,23 @@ export default function MatchLiveScoringScreen() {
 
   // ── Set-based Scoring Handlers ──────────────────────────────────
   const handleSetPoint = async (team: 'A' | 'B') => {
-    if (!canScore) return;
+    if (!canScore || !match) return;
     setLoading(true);
     try {
-      await sportsService.recordGenericScore({
-        matchId,
-        eventType: 'POINT',
-        teamSide: team,
-        points: 1,
-      });
+      const res = await sportsService.recordGenericScore(
+        buildUnifiedGenericScorePayload({
+          matchId,
+          teamSide: team,
+          homeTeamId: match.homeTeamId,
+          awayTeamId: match.awayTeamId,
+          eventType: 'POINT',
+          points: 1,
+          periodNumber,
+          expectedVersion,
+          fencingToken,
+        }),
+      );
+      syncFromState(res);
       refetch();
     } catch (err: any) {
       Alert.alert('Scoring Error', err?.response?.data?.message || err?.message || 'Failed to record point');
@@ -169,10 +268,11 @@ export default function MatchLiveScoringScreen() {
   };
 
   const handleSetWin = async (team: 'A' | 'B') => {
-    if (!canScore) return;
+    if (!canScore || !match) return;
+    const teamLabel = team === 'A' ? match.homeTeamName : match.awayTeamName;
     Alert.alert(
       'Confirm Set Win',
-      `Record set win for Team ${team}?`,
+      `Record set win for ${teamLabel}?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -180,12 +280,20 @@ export default function MatchLiveScoringScreen() {
           onPress: async () => {
             setLoading(true);
             try {
-              await sportsService.recordGenericScore({
-                matchId,
-                eventType: 'SET_WON',
-                teamSide: team,
-                points: 1,
-              });
+              const res = await sportsService.recordGenericScore(
+                buildUnifiedGenericScorePayload({
+                  matchId,
+                  teamSide: team,
+                  homeTeamId: match.homeTeamId,
+                  awayTeamId: match.awayTeamId,
+                  eventType: 'SET_WON',
+                  points: 1,
+                  periodNumber,
+                  expectedVersion,
+                  fencingToken,
+                }),
+              );
+              syncFromState(res);
               refetch();
             } catch (err: any) {
               Alert.alert('Error', err?.response?.data?.message || err?.message || 'Failed to record set win');
@@ -200,18 +308,27 @@ export default function MatchLiveScoringScreen() {
 
   // ── Generic (Football / Basketball) Handlers ─────────────────────
   const handleGenericGoal = async (team: 'A' | 'B', pts = 1) => {
-    if (!canScore) return;
+    if (!canScore || !match) return;
     setLoading(true);
     try {
-      await sportsService.recordGenericScore({
-        matchId,
-        eventType: sport === 'FOOTBALL' ? 'GOAL' : 'POINT',
-        teamSide: team,
-        points: pts,
-        description: customDesc.trim() || undefined,
-        playerName: customPlayer.trim() || undefined,
-        minute: eventMinute ? Number(eventMinute) : undefined,
-      });
+      const parsedMin = eventMinute ? Number(eventMinute) : undefined;
+      const res = await sportsService.recordGenericScore(
+        buildUnifiedGenericScorePayload({
+          matchId,
+          teamSide: team,
+          homeTeamId: match.homeTeamId,
+          awayTeamId: match.awayTeamId,
+          eventType: sport === 'FOOTBALL' ? 'GOAL' : 'POINT',
+          points: pts,
+          periodNumber,
+          description: customDesc.trim() || undefined,
+          playerName: customPlayer.trim() || undefined,
+          minute: Number.isFinite(parsedMin) ? parsedMin : undefined,
+          expectedVersion,
+          fencingToken,
+        }),
+      );
+      syncFromState(res);
       setCustomPlayer('');
       setCustomDesc('');
       refetch();
@@ -223,17 +340,27 @@ export default function MatchLiveScoringScreen() {
   };
 
   const handleCardEvent = async (team: 'A' | 'B', cardColor: 'YELLOW' | 'RED') => {
-    if (!canScore) return;
+    if (!canScore || !match) return;
     setLoading(true);
     try {
-      await sportsService.recordGenericScore({
-        matchId,
-        eventType: 'CARD',
-        teamSide: team,
-        description: [cardColor + ' CARD', customDesc.trim()].filter(Boolean).join(' · '),
-        playerName: customPlayer.trim() || undefined,
-        minute: eventMinute ? Number(eventMinute) : undefined,
-      });
+      const parsedMin = eventMinute ? Number(eventMinute) : undefined;
+      const res = await sportsService.recordGenericScore(
+        buildUnifiedGenericScorePayload({
+          matchId,
+          teamSide: team,
+          homeTeamId: match.homeTeamId,
+          awayTeamId: match.awayTeamId,
+          eventType: 'CARD',
+          points: 0,
+          periodNumber,
+          description: [cardColor + ' CARD', customDesc.trim()].filter(Boolean).join(' · '),
+          playerName: customPlayer.trim() || undefined,
+          minute: Number.isFinite(parsedMin) ? parsedMin : undefined,
+          expectedVersion,
+          fencingToken,
+        }),
+      );
+      syncFromState(res);
       setCustomPlayer('');
       setCustomDesc('');
       refetch();
@@ -244,11 +371,81 @@ export default function MatchLiveScoringScreen() {
     }
   };
 
+  const handleQuickMatchEvent = async (eventType: string, defaultDesc: string) => {
+    if (!canScore || !match) return;
+    setLoading(true);
+    try {
+      const parsedMin = eventMinute ? Number(eventMinute) : undefined;
+      const res = await sportsService.recordGenericScore(
+        buildUnifiedGenericScorePayload({
+          matchId,
+          teamSide: 'A',
+          homeTeamId: match.homeTeamId,
+          awayTeamId: match.awayTeamId,
+          eventType,
+          points: 0,
+          periodNumber,
+          description: customDesc.trim() || defaultDesc,
+          playerName: customPlayer.trim() || undefined,
+          minute: Number.isFinite(parsedMin) ? parsedMin : undefined,
+          expectedVersion,
+          fencingToken,
+        }),
+      );
+      syncFromState(res);
+      setCustomPlayer('');
+      setCustomDesc('');
+      refetch();
+    } catch (err: any) {
+      Alert.alert('Event Error', err?.response?.data?.message || err?.message || 'Failed to record event');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCompletePeriod = async () => {
+    if (!canScore) return;
+    setLoading(true);
+    try {
+      await sportsService.completeGenericPeriod(matchId, periodNumber);
+      setPeriodNumber((p) => p + 1);
+      refetch();
+    } catch (err: any) {
+      Alert.alert('Period Error', err?.response?.data?.message || err?.message || 'Failed to complete period');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSavePeriodScore = async () => {
+    if (!canScore) return;
+    const scoreA = Number(periodScoreA);
+    const scoreB = Number(periodScoreB);
+    if (!Number.isFinite(scoreA) || !Number.isFinite(scoreB) || periodScoreA.trim() === '' || periodScoreB.trim() === '') {
+      Alert.alert('Validation', 'Enter valid numeric scores for both teams.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await sportsService.recordPeriodScore(matchId, periodNumber, scoreA, scoreB);
+      syncFromState(res);
+      setPeriodScoreA('');
+      setPeriodScoreB('');
+      setShowPeriodScoreBox(false);
+      refetch();
+    } catch (err: any) {
+      Alert.alert('Period Score Error', err?.response?.data?.message || err?.message || 'Failed to record period score');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleGenericUndo = async () => {
     if (!canScore) return;
     setLoading(true);
     try {
-      await sportsService.undoGenericScore(matchId);
+      const res = await sportsService.undoGenericScore(matchId);
+      syncFromState(res);
       refetch();
     } catch (err: any) {
       Alert.alert('Undo Error', err?.response?.data?.message || err?.message || 'Failed to undo');
@@ -269,7 +466,6 @@ export default function MatchLiveScoringScreen() {
   }
 
   const isLive = match.status === 'LIVE';
-  const isDone = match.status === 'COMPLETED';
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.bg }]}>
@@ -311,8 +507,55 @@ export default function MatchLiveScoringScreen() {
           <View style={styles.readOnlyBanner}>
             <Ionicons name="eye-outline" size={20} color="#B45309" />
             <Text style={styles.readOnlyText}>
-              Referee Scoring View (Read-Only). You do not have referee or admin authorization to input ball events.
+              Referee Scoring View (Read-Only). You do not have referee or admin authorization to input match scores.
             </Text>
+          </View>
+        )}
+
+        {/* Scorer Lease & Lifecycle Controls */}
+        {canScore && !isDone && leaseStatus === 'conflict' && (
+          <View style={styles.readOnlyBanner}>
+            <Ionicons name="warning-outline" size={20} color="#B45309" />
+            <Text style={styles.readOnlyText}>
+              {leaseHolder ? `Scorer lease held by ${leaseHolder}.` : 'Another scorer holds active control.'}
+            </Text>
+            <TouchableOpacity
+              disabled={loading}
+              onPress={() => void claimLease(true)}
+              style={styles.takeoverBtn}
+            >
+              <Text style={styles.takeoverBtnText}>Take Over</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {canScore && !isDone && leaseStatus === 'active' && (
+          <View style={styles.leaseActiveBanner}>
+            <Ionicons name="shield-checkmark" size={16} color="#065F46" />
+            <Text style={styles.leaseActiveText}>Official Scorer Lease Active</Text>
+          </View>
+        )}
+
+        {canScore && !isDone && (
+          <View style={styles.lifecycleRow}>
+            {match.status === 'SCHEDULED' && (
+              <TouchableOpacity
+                disabled={loading}
+                onPress={handleStartMatch}
+                style={[styles.startMatchBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
+              >
+                <Ionicons name="play-circle" size={18} color="#FFFFFF" />
+                <Text style={styles.lifecycleBtnText}>Start Match (Go Live)</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              disabled={loading}
+              onPress={handleCompleteMatch}
+              style={[styles.endMatchBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
+            >
+              <Ionicons name="flag" size={18} color="#FFFFFF" />
+              <Text style={styles.lifecycleBtnText}>End Match</Text>
+            </TouchableOpacity>
           </View>
         )}
 
@@ -419,6 +662,71 @@ export default function MatchLiveScoringScreen() {
               ))}
             </View>
 
+            {/* Optional Batter / Bowler Player IDs */}
+            <TouchableOpacity
+              onPress={() => setShowPlayerIds((v) => !v)}
+              style={styles.playerIdsToggle}
+            >
+              <Ionicons name={showPlayerIds ? 'chevron-up' : 'chevron-down'} size={15} color={palette.accent} />
+              <Text style={[styles.playerIdsToggleText, { color: palette.accent }]}>
+                {showPlayerIds ? 'Hide Player IDs' : 'Batter / Bowler IDs (Optional)'}
+              </Text>
+            </TouchableOpacity>
+
+            {showPlayerIds && (
+              <View style={styles.playerIdsCard}>
+                <View style={styles.eventMetaFields}>
+                  <TextInput
+                    style={[styles.eventInput, { color: palette.text, borderColor: palette.border }]}
+                    value={batsmanIdInput}
+                    onChangeText={setBatsmanIdInput}
+                    placeholder="Striker ID"
+                    placeholderTextColor={palette.subtext}
+                    keyboardType="number-pad"
+                    editable={canScore && !loading}
+                  />
+                  <TextInput
+                    style={[styles.eventInput, { color: palette.text, borderColor: palette.border }]}
+                    value={nonStrikerIdInput}
+                    onChangeText={setNonStrikerIdInput}
+                    placeholder="Non-striker ID"
+                    placeholderTextColor={palette.subtext}
+                    keyboardType="number-pad"
+                    editable={canScore && !loading}
+                  />
+                  <TextInput
+                    style={[styles.eventInput, { color: palette.text, borderColor: palette.border }]}
+                    value={bowlerIdInput}
+                    onChangeText={setBowlerIdInput}
+                    placeholder="Bowler ID"
+                    placeholderTextColor={palette.subtext}
+                    keyboardType="number-pad"
+                    editable={canScore && !loading}
+                  />
+                </View>
+                <View style={styles.eventMetaFields}>
+                  <TextInput
+                    style={[styles.eventInput, { color: palette.text, borderColor: palette.border }]}
+                    value={dismissedPlayerIdInput}
+                    onChangeText={setDismissedPlayerIdInput}
+                    placeholder="Dismissed ID (wicket)"
+                    placeholderTextColor={palette.subtext}
+                    keyboardType="number-pad"
+                    editable={canScore && !loading}
+                  />
+                  <TextInput
+                    style={[styles.eventInput, { color: palette.text, borderColor: palette.border }]}
+                    value={fielderIdInput}
+                    onChangeText={setFielderIdInput}
+                    placeholder="Fielder ID (wicket)"
+                    placeholderTextColor={palette.subtext}
+                    keyboardType="number-pad"
+                    editable={canScore && !loading}
+                  />
+                </View>
+              </View>
+            )}
+
             {/* Action Bar: Wicket & Undo */}
             <View style={styles.actionRow}>
               <TouchableOpacity
@@ -467,10 +775,23 @@ export default function MatchLiveScoringScreen() {
           </View>
         )}
 
-        {/* Set-based (Badminton / TT / Tennis) Live Scoring Console */}
+        {/* Set-based (Badminton / TT / Tennis / Volleyball / Pickleball / Squash) Live Scoring Console */}
         {isSetBased && !isDone && (
           <View style={[styles.consoleCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
-            <Text style={[styles.consoleTitle, { color: palette.text }]}>Racquet / Set-based Scoring</Text>
+            <View style={styles.consoleHeader}>
+              <Text style={[styles.consoleTitle, { color: palette.text }]}>Set {periodNumber} Scoring</Text>
+              <View style={styles.inningsSelector}>
+                {[1, 2, 3, 4, 5].map((p) => (
+                  <TouchableOpacity
+                    key={p}
+                    onPress={() => setPeriodNumber(p)}
+                    style={[styles.inningsTab, periodNumber === p && { backgroundColor: palette.accent }]}
+                  >
+                    <Text style={[styles.inningsTabText, periodNumber === p && styles.inningsTabTextActive]}>S{p}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
 
             <View style={styles.setPointsRow}>
               <View style={styles.setTeamBox}>
@@ -514,14 +835,63 @@ export default function MatchLiveScoringScreen() {
               </View>
             </View>
 
+            <View style={styles.actionRow}>
+              <TouchableOpacity
+                disabled={loading || !canScore}
+                onPress={handleGenericUndo}
+                style={[styles.undoBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
+              >
+                <Ionicons name="arrow-undo" size={18} color={palette.text} />
+                <Text style={[styles.undoBtnText, { color: palette.text }]}>Undo Point</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={loading || !canScore}
+                onPress={handleCompletePeriod}
+                style={[styles.periodCompleteBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
+              >
+                <Text style={styles.periodCompleteText}>End Set {periodNumber}</Text>
+              </TouchableOpacity>
+            </View>
+
             <TouchableOpacity
-              disabled={loading || !canScore}
-              onPress={handleGenericUndo}
-              style={[styles.undoBtn, { minHeight: MIN_TOUCH_TARGET_DP, marginTop: 12 }]}
+              disabled={!canScore}
+              onPress={() => setShowPeriodScoreBox((v) => !v)}
+              style={styles.playerIdsToggle}
             >
-              <Ionicons name="arrow-undo" size={18} color={palette.text} />
-              <Text style={[styles.undoBtnText, { color: palette.text }]}>Undo Last Point</Text>
+              <Ionicons name={showPeriodScoreBox ? 'chevron-up' : 'chevron-down'} size={15} color={palette.accent} />
+              <Text style={[styles.playerIdsToggleText, { color: palette.accent }]}>
+                {showPeriodScoreBox ? 'Hide Direct Set Score Entry' : `Record Set ${periodNumber} Score Directly`}
+              </Text>
             </TouchableOpacity>
+            {showPeriodScoreBox && (
+              <View style={styles.periodScoreBox}>
+                <TextInput
+                  style={[styles.eventInput, { color: palette.text, borderColor: palette.border }]}
+                  value={periodScoreA}
+                  onChangeText={setPeriodScoreA}
+                  placeholder={`${match.homeTeamName} pts`}
+                  placeholderTextColor={palette.subtext}
+                  keyboardType="number-pad"
+                  editable={canScore && !loading}
+                />
+                <TextInput
+                  style={[styles.eventInput, { color: palette.text, borderColor: palette.border }]}
+                  value={periodScoreB}
+                  onChangeText={setPeriodScoreB}
+                  placeholder={`${match.awayTeamName} pts`}
+                  placeholderTextColor={palette.subtext}
+                  keyboardType="number-pad"
+                  editable={canScore && !loading}
+                />
+                <TouchableOpacity
+                  disabled={loading || !canScore}
+                  onPress={handleSavePeriodScore}
+                  style={styles.savePeriodBtn}
+                >
+                  <Text style={styles.savePeriodBtnText}>Save</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         )}
 
@@ -539,7 +909,20 @@ export default function MatchLiveScoringScreen() {
 
         {!isCricket && !isSetBased && !isRaceSport && !isDone && (
           <View style={[styles.consoleCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
-            <Text style={[styles.consoleTitle, { color: palette.text }]}>{genericScoreLabel}s & Match Events</Text>
+            <View style={styles.consoleHeader}>
+              <Text style={[styles.consoleTitle, { color: palette.text }]}>{genericScoreLabel}s · Period {periodNumber}</Text>
+              <View style={styles.inningsSelector}>
+                {[1, 2, 3, 4].map((p) => (
+                  <TouchableOpacity
+                    key={p}
+                    onPress={() => setPeriodNumber(p)}
+                    style={[styles.inningsTab, periodNumber === p && { backgroundColor: palette.accent }]}
+                  >
+                    <Text style={[styles.inningsTabText, periodNumber === p && styles.inningsTabTextActive]}>P{p}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
 
             <View style={styles.eventMetaFields}>
               <TextInput
@@ -561,7 +944,7 @@ export default function MatchLiveScoringScreen() {
               />
             </View>
             <TextInput
-              style={[styles.eventInput, { color: palette.text, borderColor: palette.border }]}
+              style={[styles.eventInput, { color: palette.text, borderColor: palette.border, marginTop: 8 }]}
               value={customDesc}
               onChangeText={setCustomDesc}
               placeholder="Commentary (optional)"
@@ -614,14 +997,42 @@ export default function MatchLiveScoringScreen() {
               </View>
             </View>
 
-            <TouchableOpacity
-              disabled={loading || !canScore}
-              onPress={handleGenericUndo}
-              style={[styles.undoBtn, { minHeight: MIN_TOUCH_TARGET_DP, marginTop: 12 }]}
-            >
-              <Ionicons name="arrow-undo" size={18} color={palette.text} />
-              <Text style={[styles.undoBtnText, { color: palette.text }]}>Undo Last Event</Text>
-            </TouchableOpacity>
+            {isFootball && (
+              <View style={styles.quickEventsRow}>
+                <TouchableOpacity
+                  disabled={loading || !canScore}
+                  onPress={() => handleQuickMatchEvent('HALF_TIME', 'Half Time reached')}
+                  style={styles.quickEventChip}
+                >
+                  <Text style={styles.quickEventText}>⏱️ Half Time</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  disabled={loading || !canScore}
+                  onPress={() => handleQuickMatchEvent('COMMENTARY', 'Foul / Penalty')}
+                  style={styles.quickEventChip}
+                >
+                  <Text style={styles.quickEventText}>⚠️ Foul / Penalty</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            <View style={styles.actionRow}>
+              <TouchableOpacity
+                disabled={loading || !canScore}
+                onPress={handleGenericUndo}
+                style={[styles.undoBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
+              >
+                <Ionicons name="arrow-undo" size={18} color={palette.text} />
+                <Text style={[styles.undoBtnText, { color: palette.text }]}>Undo Event</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={loading || !canScore}
+                onPress={handleCompletePeriod}
+                style={[styles.periodCompleteBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
+              >
+                <Text style={styles.periodCompleteText}>End Period {periodNumber}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
 
@@ -856,4 +1267,85 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   shortcutText: { fontSize: 12, fontFamily: 'DMSans-Medium' },
+  takeoverBtn: {
+    backgroundColor: '#D97706',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.sm,
+  },
+  takeoverBtnText: { color: '#FFFFFF', fontSize: 11, fontFamily: 'DMSans-Bold', fontWeight: '700' },
+  leaseActiveBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 12,
+  },
+  leaseActiveText: { fontSize: 12, fontFamily: 'DMSans-Bold', fontWeight: '700', color: '#065F46' },
+  lifecycleRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  startMatchBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#16A34A',
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 14,
+  },
+  endMatchBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#0F172A',
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 14,
+  },
+  lifecycleBtnText: { color: '#FFFFFF', fontSize: 13, fontFamily: 'DMSans-Bold', fontWeight: '700' },
+  playerIdsToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 12,
+    paddingVertical: 4,
+  },
+  playerIdsToggleText: { fontSize: 12, fontFamily: 'DMSans-Bold', fontWeight: '700' },
+  playerIdsCard: { gap: 4, marginTop: 4 },
+  periodCompleteBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+    backgroundColor: '#EEF2FF',
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 12,
+  },
+  periodCompleteText: { fontSize: 13, fontFamily: 'DMSans-Bold', fontWeight: '700', color: COLORS.primary },
+  periodScoreBox: { flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' },
+  savePeriodBtn: {
+    backgroundColor: COLORS.primary,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  savePeriodBtnText: { color: '#FFFFFF', fontSize: 13, fontFamily: 'DMSans-Bold', fontWeight: '700' },
+  quickEventsRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  quickEventChip: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: RADIUS.md,
+  },
+  quickEventText: { fontSize: 12, fontFamily: 'DMSans-Bold', fontWeight: '600', color: '#334155' },
 });

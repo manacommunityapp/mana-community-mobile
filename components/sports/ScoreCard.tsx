@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { safeFormat } from '@/utils/dateUtils';
 import type { MatchDto } from '@/types/api';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
-import { SPORT_EMOJI } from '@/constants/sports';
+import { SPORT_EMOJI, isSetBasedSport } from '@/constants/sports';
 import { Ionicons } from '@expo/vector-icons';
 
 // ── Sport color accent per sport type ────────────────────────────────────────
@@ -58,7 +58,7 @@ function SportScore({ match }: { match: MatchDto }) {
     );
   }
 
-  if (sport === 'BADMINTON' || sport === 'TABLE_TENNIS') {
+  if (isSetBasedSport(sport)) {
     return (
       <View style={ss.setsRow}>
         <Text style={ss.setsScore}>{match.homeSetsWon ?? match.homeScore ?? 0}</Text>
@@ -125,7 +125,7 @@ export function ScoreCard({ match, compact = false }: ScoreCardProps) {
   const router    = useRouter();
   const isLive    = match.status === 'LIVE';
   const isDone    = match.status === 'COMPLETED';
-  const isSetBased = match.sport === 'BADMINTON' || match.sport === 'TABLE_TENNIS';
+  const isSetBased = isSetBasedSport(match.sport);
   const winnerName = match.winnerTeamName;
   const homeWon   = isDone && (
     winnerName

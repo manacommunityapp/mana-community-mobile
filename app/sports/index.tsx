@@ -20,6 +20,7 @@ import { secureLog } from '@/security';
 import { useAuth } from '@/hooks/useAuth';
 import { resolveImageUrl } from '@/utils/imageUrlUtils';
 import { formatTournamentDateRange, safeFormat, parseSafeDate } from '@/utils/dateUtils';
+import { canAccessSportsPortal, canScoreSportsMatch } from '@/utils/sportsPermissions';
 import type {
   MatchDto, TournamentDto, PlayerProfileDto, LeaderboardEntryDto,
   SportType, DashboardTournamentCardDto, DashboardEventCardDto, PageResponse,
@@ -114,7 +115,8 @@ function getCountdown(dateVal: any): string | null {
 
 export default function SportsHubScreen() {
   const router = useRouter();
-  const { user, isAnyAdmin, isAdmin, isSuperAdmin, hasRole, hasAnyPermission } = useAuth();
+  const auth = useAuth();
+  const { user } = auth;
   const [selectedSport, setSelectedSport] = useState<string>('ALL');
   const [liveIndex, setLiveIndex] = useState(0);
   const [showRegisterModal, setShowRegisterModal] = useState(false);
@@ -125,13 +127,8 @@ export default function SportsHubScreen() {
   const scoreFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stompHubRef = useRef<Client | null>(null);
 
-  const isSportsAdmin = useMemo(() => {
-    return Boolean(
-      isAdmin || isSuperAdmin ||
-      hasRole?.('SPORTS_ADMIN', 'ADMIN', 'SUPER_ADMIN') ||
-      hasAnyPermission?.('Manage Tournaments', 'View Sports Dashboard')
-    );
-  }, [isAdmin, isSuperAdmin, hasRole, hasAnyPermission]);
+  const isSportsAdmin = useMemo(() => canAccessSportsPortal(auth), [auth]);
+  const canScore = useMemo(() => canScoreSportsMatch(auth), [auth]);
 
   // ── Data Queries ──────────────────────────────────────────────
   const { data: liveMatches = [], refetch: refetchLive, isRefetching: isRefetchingLive } = useQuery<MatchDto[]>({
@@ -575,7 +572,7 @@ export default function SportsHubScreen() {
             ))}
           </View>
         )}
-        {isSportsAdmin && (
+        {canScore && (
           <TouchableOpacity
             onPress={() => router.push(`/sports/match/${activeLiveMatch.id}` as any)}
             style={s.heroScoreBtn}

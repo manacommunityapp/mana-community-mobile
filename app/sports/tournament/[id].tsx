@@ -16,6 +16,7 @@ import { safeFormat, formatTournamentDateRange } from '@/utils/dateUtils';
 import { shareTournament } from '@/utils/sportsShare';
 import { TournamentBracketView } from '@/components/sports/TournamentBracketView';
 import { SPORT_EMOJI, getVenueDisplay } from '@/constants/sports';
+import { canAccessSportsPortal } from '@/utils/sportsPermissions';
 import type { DashboardEventCardDto, DashboardTournamentCardDto } from '@/types/api';
 
 const TABS = ['Overview', 'Sports Groups', 'Schedule', 'Standings', 'Brackets'] as const;
@@ -200,14 +201,10 @@ const st = StyleSheet.create({
 export default function TournamentDetailScreen() {
   const { id }   = useLocalSearchParams<{ id: string }>();
   const router   = useRouter();
-  const { user, isAnyAdmin, isAdmin, isSuperAdmin, hasRole } = useAuth();
+  const auth     = useAuth();
   const [tab, setTab] = useState<Tab>('Overview');
 
-  const isSportsAdmin = Boolean(
-    isAnyAdmin || isAdmin || isSuperAdmin ||
-    hasRole('SPORTS_ADMIN', 'ADMIN', 'SUPER_ADMIN', 'COMMUNITY_ADMIN', 'SPORTS_REFEREE') ||
-    user?.role?.toUpperCase().includes('ADMIN')
-  );
+  const isSportsAdmin = canAccessSportsPortal(auth);
 
   const { data: tournament, isLoading } = useQuery({
     queryKey: ['tournament', id],

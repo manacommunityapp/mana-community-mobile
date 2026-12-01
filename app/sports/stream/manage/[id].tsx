@@ -11,26 +11,19 @@ import { useAuth } from '@/hooks/useAuth';
 import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { sportsService } from '@/services/sportsService';
 import { secureLog } from '@/security';
+import { canScoreSportsMatch } from '@/utils/sportsPermissions';
 import type { SportsStreamResponse } from '@/types/api';
 
 type Panel = 'overview' | 'cameras' | 'commentary';
 
 export default function StreamManageScreen() {
   useModuleGuard('SPORTS');
-  const { hasRole, isAnyAdmin } = useAuth();
-  const canManage = isAnyAdmin || hasRole('ADMIN', 'SUPER_ADMIN', 'SPORTS_ADMIN', 'SPORTS_REFEREE', 'MODERATOR');
+  const auth = useAuth();
+  const canManage = canScoreSportsMatch(auth);
 
   const { id } = useLocalSearchParams<{ id: string }>();
   const router  = useRouter();
   const matchId = Number(id);
-
-  if (!canManage) {
-    return (
-      <SafeAreaView style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.background }}>
-        <Text style={{ fontSize: 16, color: COLORS.textMuted }}>You don't have permission to manage streams.</Text>
-      </SafeAreaView>
-    );
-  }
 
   const [stream, setStream]     = useState<SportsStreamResponse | null>(null);
   const [loading, setLoading]   = useState(true);
@@ -105,6 +98,19 @@ export default function StreamManageScreen() {
       setCommentary('');
     } catch { Alert.alert('Error', 'Could not post commentary.'); }
     finally { setBusy(false); }
+  }
+
+  if (!auth.isLoading && !canManage) {
+    return (
+      <SafeAreaView style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 12, backgroundColor: COLORS.background }}>
+        <Text style={{ fontSize: 16, color: COLORS.textMuted, textAlign: 'center' }}>
+          You don't have permission to manage streams.
+        </Text>
+        <TouchableOpacity onPress={() => router.back()} style={{ backgroundColor: COLORS.primary, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8 }}>
+          <Text style={{ color: '#fff', fontWeight: '700' }}>Go Back</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
   }
 
   if (loading) {

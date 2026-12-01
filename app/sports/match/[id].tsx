@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView,
+  View, Text, StyleSheet, ScrollView, Alert,
   ActivityIndicator, TouchableOpacity, Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,8 +8,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useLiveScore } from '@/hooks/useLiveScore';
 import { useAuth } from '@/hooks/useAuth';
+import { sportsService } from '@/services/sportsService';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
-import { SPORT_EMOJI, getVenueName, getVenueDisplay } from '@/constants/sports';
+import { SPORT_EMOJI, getVenueName, getVenueDisplay, isSetBasedSport, isRaceSport as checkIsRaceSport } from '@/constants/sports';
+import { canScoreSportsMatch } from '@/utils/sportsPermissions';
 import { safeFormat } from '@/utils/dateUtils';
 import { shareMatch } from '@/utils/sportsShare';
 import { LiveScoringModal } from '@/components/sports/LiveScoringModal';
@@ -59,12 +61,12 @@ function Scoreboard({ match }: { match: MatchDto }) {
     );
   }
 
-  if (sport === 'BADMINTON' || sport === 'TABLE_TENNIS') {
+  if (isSetBasedSport(sport)) {
     return (
       <View style={sb.setsWrap}>
         <View style={sb.setsTeamCol}>
-          <Text style={sb.setsTeam}>{match.homeTeamEmoji || '🏸'} {match.homeTeamName}</Text>
-          <Text style={sb.setsTeam}>{match.awayTeamEmoji || '🏸'} {match.awayTeamName}</Text>
+          <Text style={sb.setsTeam}>{match.homeTeamEmoji || SPORT_EMOJI[sport] || '🏸'} {match.homeTeamName}</Text>
+          <Text style={sb.setsTeam}>{match.awayTeamEmoji || SPORT_EMOJI[sport] || '🏸'} {match.awayTeamName}</Text>
         </View>
         <View style={sb.setsScoreCol}>
           <Text style={[sb.setsScore, match.homeSetsWon! > match.awaySetsWon! && sb.setsWinner]}>
@@ -163,9 +165,10 @@ const er = StyleSheet.create({
 export default function LiveMatchScreen() {
   const { id }    = useLocalSearchParams<{ id: string }>();
   const router    = useRouter();
-  const { user, hasRole, isAnyAdmin }  = useAuth();
+  const auth      = useAuth();
   const flashAnim = useRef(new Animated.Value(0)).current;
   const [showScorer, setShowScorer] = useState(false);
+  const [startingMatch, setStartingMatch] = useState(false);
 
   const { match, events, isLoading, connected, refetch } = useLiveScore(Number(id));
 
@@ -181,10 +184,20 @@ export default function LiveMatchScreen() {
   });
   const nearbyRides = (ridesPage?.content ?? []).slice(0, 3);
 
-  const canScore = user != null && (
-    isAnyAdmin ||
-    hasRole('ADMIN', 'SUPER_ADMIN', 'SPORTS_ADMIN', 'SPORTS_REFEREE', 'MODERATOR')
-  );
+  const canScore = canScoreSportsMatch(auth);
+
+  const handleStartMatch = async () => {
+    if (!canScore || !match) return;
+    setStartingMatch(true);
+    try {
+      await sportsService.updateMatchStatus(match.id, 'LIVE');
+      await refetch();
+    } catch (err: any) {
+      Alert.alert('Could Not Start Match', err?.response?.data?.message || err?.message || 'Please try again.');
+    } finally {
+      setStartingMatch(false);
+    }
+  };
 
   const prevEventsLen = useRef(0);
 
@@ -228,7 +241,7 @@ export default function LiveMatchScreen() {
 
   const isLive  = match.status === 'LIVE';
   const isDone  = match.status === 'COMPLETED';
-  const isRaceSport = match.sport === 'ATHLETICS' || match.sport === 'SWIMMING';
+  const isRaceSport = checkIsRaceSport(match.sport);
 
   return (
     <SafeAreaView style={scr.container} edges={['top']}>
@@ -300,25 +313,40 @@ export default function LiveMatchScreen() {
 
           {/* Official Scorer trigger buttons */}
           {canScore && !isDone && (
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-              {!isRaceSport && <TouchableOpacity
-                style={[scr.scorerTriggerBtn, { flex: 1 }]}
-                onPress={() => setShowScorer(true)}
-                activeOpacity={0.85}
-              >
-                <View style={scr.scorerTriggerBadge}>
-                  <Ionicons name="flash" size={12} color="#fff" />
-                </View>
-                <Text style={scr.scorerTriggerText}>Quick Sheet</Text>
-              </TouchableOpacity>}
-              <TouchableOpacity
-                style={[scr.scorerTriggerBtn, { flex: 1, backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}
-                onPress={() => router.push(isRaceSport ? `/sports/race/score/${id}` as never : `/sports/match/score/${id}`)}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="expand" size={14} color={COLORS.primary} />
-                <Text style={[scr.scorerTriggerText, { color: COLORS.primary }]}>{isRaceSport ? 'Race Scorer' : 'Fullscreen Scorer'}</Text>
-              </TouchableOpacity>
+            <View style={{ gap: 8, marginTop: 10 }}>
+              {match.status === 'SCHEDULED' && (
+                <TouchableOpacity
+                  style={[scr.scorerTriggerBtn, { backgroundColor: '#ECFDF5', borderColor: '#6EE7B7' }]}
+                  onPress={handleStartMatch}
+                  disabled={startingMatch}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="play-circle" size={16} color="#059669" />
+                  <Text style={[scr.scorerTriggerText, { color: '#059669' }]}>
+                    {startingMatch ? 'Starting Match...' : 'Start Match (Go Live)'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {!isRaceSport && <TouchableOpacity
+                  style={[scr.scorerTriggerBtn, { flex: 1 }]}
+                  onPress={() => setShowScorer(true)}
+                  activeOpacity={0.85}
+                >
+                  <View style={scr.scorerTriggerBadge}>
+                    <Ionicons name="flash" size={12} color="#fff" />
+                  </View>
+                  <Text style={scr.scorerTriggerText}>Quick Sheet</Text>
+                </TouchableOpacity>}
+                <TouchableOpacity
+                  style={[scr.scorerTriggerBtn, { flex: 1, backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}
+                  onPress={() => router.push(isRaceSport ? `/sports/race/score/${id}` as never : `/sports/match/score/${id}`)}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="expand" size={14} color={COLORS.primary} />
+                  <Text style={[scr.scorerTriggerText, { color: COLORS.primary }]}>{isRaceSport ? 'Race Scorer' : 'Fullscreen Scorer'}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           )}
 

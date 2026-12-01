@@ -9,18 +9,16 @@ import { useAppBack } from '@/hooks/useAppBack';
 import { useAuth } from '@/hooks/useAuth';
 import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
+import { canScoreSportsMatch } from '@/utils/sportsPermissions';
 
 export default function CricketScorecardScreen() {
   useModuleGuard('SPORTS');
   const { id }  = useLocalSearchParams<{ id: string }>();
   const router  = useRouter();
   const { goBack } = useAppBack({ fallbackRoute: `/sports/match/${id}` });
-  const { user, hasRole, isAnyAdmin } = useAuth();
+  const auth = useAuth();
 
-  const canScore = user != null && (
-    isAnyAdmin ||
-    hasRole('ADMIN', 'SUPER_ADMIN', 'SPORTS_ADMIN', 'SPORTS_REFEREE', 'MODERATOR')
-  );
+  const canScore = canScoreSportsMatch(auth);
 
   const { data: card, isLoading } = useQuery({
     queryKey: ['scorecard', id],
