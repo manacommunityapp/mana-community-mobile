@@ -1,3 +1,4 @@
+import axios from 'axios';
 import api, { tokenStore } from './apiClient';
 import { profileService } from './profileService';
 import type { GovtIdType, LoginRequest, LoginResponse, RegisterRequest, UserProfileResponse } from '@/types/api';
@@ -104,19 +105,36 @@ export const authService = {
   },
 
   async logout(): Promise<void> {
-    try {
-      const pushToken = await tokenStore.getPushToken();
-      if (pushToken) {
-        await profileService.removePushToken(pushToken).catch(() => {});
-      }
-    } catch { /* ignore */ }
-    const refreshToken = await tokenStore.getRefresh().catch(() => null);
-    try {
+    const [pushToken, refreshToken, accessToken] = await Promise.all([
+      tokenStore.getPushToken().catch(() => null),
+      tokenStore.getRefresh().catch(() => null),
+      tokenStore.getAccess().catch(() => null),
+    ]);
+
+    // End the local session before attempting remote cleanup. These direct
+    // requests use the captured credentials so a slow logout cannot clear or
+    // refresh a newer session through the shared API interceptors.
+    await tokenStore.clearAll().catch(() => undefined);
+    const baseURL = api.defaults.baseURL?.replace(/\/+$/, '');
+    if (!baseURL) return;
+
+    const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined;
+    const cleanupRequests: Promise<unknown>[] = [];
+    if (pushToken) {
+      cleanupRequests.push(
+        axios.delete(`${baseURL}/users/push-token`, {
+          data: { token: pushToken }, headers, timeout: 5_000,
+        }),
+      );
+    }
+    if (refreshToken) {
       // Mobile clients cannot rely on browser-managed HttpOnly cookies for
       // revoking the rotating refresh token, so send it explicitly.
-      await api.post('/auth/logout', refreshToken ? { refreshToken } : {});
-    } catch { /* local sign-out still completes if the network is unavailable */ }
-    await tokenStore.clearAll();
+      cleanupRequests.push(
+        axios.post(`${baseURL}/auth/logout`, { refreshToken }, { headers, timeout: 5_000 }),
+      );
+    }
+    await Promise.allSettled(cleanupRequests);
   },
 
   async getProfile(): Promise<UserProfileResponse> {

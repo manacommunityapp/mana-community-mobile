@@ -195,10 +195,12 @@ export const tokenStore = {
   clearCachedProfile: () => store.deleteItemAsync(CACHED_PROFILE_KEY),
   clearAll:           async () => {
     _cachedAccessToken = null;
-    await store.deleteItemAsync(ACCESS_TOKEN_KEY);
-    await store.deleteItemAsync(REFRESH_TOKEN_KEY);
-    await store.deleteItemAsync(PUSH_TOKEN_KEY);
-    await store.deleteItemAsync(CACHED_PROFILE_KEY);
+    await Promise.allSettled([
+      store.deleteItemAsync(ACCESS_TOKEN_KEY),
+      store.deleteItemAsync(REFRESH_TOKEN_KEY),
+      store.deleteItemAsync(PUSH_TOKEN_KEY),
+      store.deleteItemAsync(CACHED_PROFILE_KEY),
+    ]);
   },
 };
 

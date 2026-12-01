@@ -189,6 +189,9 @@ async function enrichUserProfile(
   };
 }
 
+// Invalidates profile/login work that began before a logout or newer sign-in.
+let authSessionGeneration = 0;
+
 export const useAuth = create<AuthState>((set, get) => ({
   user: null,
   isLoading: true,
@@ -258,8 +261,12 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   loadUser: async () => {
+    const generation = authSessionGeneration;
+    const isCurrentSession = () => generation === authSessionGeneration;
     const clearAndSignOut = async () => {
-      await tokenStore.clearAll();
+      if (!isCurrentSession()) return;
+      await tokenStore.clearAll().catch(() => undefined);
+      if (!isCurrentSession()) return;
       setTenantContext(null);
       set({
         user: null, isAuthenticated: false, isLoading: false, isOffline: false,
@@ -270,6 +277,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     };
 
     const applyUser = (user: UserProfileResponse, offline: boolean) => {
+      if (!isCurrentSession()) return;
       const roles = computeRoles(user);
       const roleSet = new Set(roles);
       const isSuperAdmin = roleSet.has('SUPER_ADMIN') || roleSet.has('SUPERADMIN');
@@ -303,6 +311,7 @@ export const useAuth = create<AuthState>((set, get) => ({
 
     try {
       const token = await tokenStore.getAccess();
+      if (!isCurrentSession()) return;
       if (!token) {
         await clearAndSignOut();
         return;
@@ -310,9 +319,11 @@ export const useAuth = create<AuthState>((set, get) => ({
 
       try {
         let user = await authService.getProfile();
+        if (!isCurrentSession()) return;
         user = await enrichUserProfile(user);
         applyUser(user, false);
       } catch (err: any) {
+        if (!isCurrentSession()) return;
         const status: number | undefined = err?.response?.status;
 
         // 401/403 means the server explicitly rejected the token — sign out.
@@ -324,6 +335,7 @@ export const useAuth = create<AuthState>((set, get) => ({
         // A failed refresh clears the token store. Don't restore an offline
         // cached profile in that case; the server has ended this session.
         const remainingAccessToken = await tokenStore.getAccess().catch(() => null);
+        if (!isCurrentSession()) return;
         if (!remainingAccessToken) {
           await clearAndSignOut();
           return;
@@ -332,6 +344,7 @@ export const useAuth = create<AuthState>((set, get) => ({
         // Network error or other non-auth failure: try the encrypted profile cache so
         // the user stays logged in and can use cached screens offline.
         const cached = await tokenStore.getCachedProfile().catch(() => null);
+        if (!isCurrentSession()) return;
         if (cached) {
           try {
             const cachedUser = JSON.parse(cached) as UserProfileResponse;
@@ -354,7 +367,18 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   login: async (data) => {
+    const generation = ++authSessionGeneration;
     const res = await authService.login(data);
+    if (generation !== authSessionGeneration) {
+      const [accessToken, refreshToken] = await Promise.all([
+        tokenStore.getAccess().catch(() => null),
+        tokenStore.getRefresh().catch(() => null),
+      ]);
+      if (accessToken === res.token && refreshToken === res.refreshToken) {
+        await tokenStore.clearAll().catch(() => undefined);
+      }
+      return;
+    }
     setTenantContext({
       communityId: res?.communityId ?? null,
       towerId: res?.towerId ?? null,
@@ -412,6 +436,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     authService.getProfile()
       .then(async (fullUser) => {
         const enrichedUser = await enrichUserProfile(fullUser, res.communityId, res.enabledModules);
+        if (generation !== authSessionGeneration) return;
         const fullRoles = computeRoles(enrichedUser);
         const fullRoleSet = new Set(fullRoles);
         const fullPermissions = computeEffectivePermissions(
@@ -438,7 +463,9 @@ export const useAuth = create<AuthState>((set, get) => ({
         });
       })
       .catch(async () => {
+        if (generation !== authSessionGeneration) return;
         const enriched = await enrichUserProfile(initialUser, res.communityId, res.enabledModules);
+        if (generation !== authSessionGeneration) return;
         setTenantContext({
           communityId: enriched.communityId ?? null,
           towerId: enriched.towerId ?? null,
@@ -450,7 +477,18 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   register: async (data) => {
+    const generation = ++authSessionGeneration;
     const res = await authService.register(data);
+    if (generation !== authSessionGeneration) {
+      const [accessToken, refreshToken] = await Promise.all([
+        tokenStore.getAccess().catch(() => null),
+        tokenStore.getRefresh().catch(() => null),
+      ]);
+      if (accessToken === res.token && refreshToken === res.refreshToken) {
+        await tokenStore.clearAll().catch(() => undefined);
+      }
+      return;
+    }
     setTenantContext({
       communityId: res?.communityId ?? null,
       towerId: res?.towerId ?? null,
@@ -508,6 +546,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     authService.getProfile()
       .then(async (fullUser) => {
         const enrichedUser = await enrichUserProfile(fullUser, res.communityId, res.enabledModules);
+        if (generation !== authSessionGeneration) return;
         const fullRoles = computeRoles(enrichedUser);
         const fullRoleSet = new Set(fullRoles);
         const fullPermissions = computeEffectivePermissions(
@@ -534,7 +573,9 @@ export const useAuth = create<AuthState>((set, get) => ({
         });
       })
       .catch(async () => {
+        if (generation !== authSessionGeneration) return;
         const enriched = await enrichUserProfile(initialUser, res.communityId, res.enabledModules);
+        if (generation !== authSessionGeneration) return;
         setTenantContext({
           communityId: enriched.communityId ?? null,
           towerId: enriched.towerId ?? null,
@@ -546,11 +587,12 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
-    await authService.logout(); // also calls tokenStore.clearAll() which clears the cached profile
+    ++authSessionGeneration;
     setTenantContext(null);
     set({
       user: null,
       isAuthenticated: false,
+      isLoading: false,
       isOffline: false,
       isPending: false,
       isRejected: false,
@@ -564,6 +606,7 @@ export const useAuth = create<AuthState>((set, get) => ({
       isVendor: false,
       isAnyAdmin: false,
     });
+    await authService.logout().catch(() => undefined);
   },
 
   updateUser: (user) => {
@@ -604,6 +647,7 @@ export const useAuth = create<AuthState>((set, get) => ({
 }));
 
 setAuthExpiredHandler(() => {
+  ++authSessionGeneration;
   setTenantContext(null);
   useAuth.setState({
     user: null,
