@@ -1,18 +1,37 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform, TurboModuleRegistry } from 'react-native';
 import type { MMKV } from 'react-native-mmkv';
 
 let mmkvInstance: MMKV | null = null;
 let mmkvInitialized = false;
 
+function isNitroAvailable(): boolean {
+  if (Platform.OS === 'web') return false;
+  try {
+    // Check non-enforcing TurboModule lookup before requiring react-native-mmkv;
+    // in Expo Go, NitroModules is not in the native binary and requiring
+    // react-native-mmkv triggers Nitro's ModuleNotFoundError during evaluation.
+    return (
+      TurboModuleRegistry.get('NitroModules') != null ||
+      (globalThis as { NitroModulesProxy?: unknown }).NitroModulesProxy != null
+    );
+  } catch {
+    return false;
+  }
+}
+
 function getMmkv(): MMKV | null {
   if (mmkvInitialized) return mmkvInstance;
   mmkvInitialized = true;
+  if (!isNitroAvailable()) {
+    mmkvInstance = null;
+    return null;
+  }
   try {
     const { createMMKV } = require('react-native-mmkv');
     mmkvInstance = createMMKV({ id: 'mana_guard_wal_v1' });
   } catch {
-    // Expected in Expo Go / Jest / Web where Nitro JSI native binding is absent.
-    // Falls back cleanly to AsyncStorage.
+    // Fallback cleanly to AsyncStorage if MMKV hybrid object initialization fails.
     mmkvInstance = null;
   }
   return mmkvInstance;

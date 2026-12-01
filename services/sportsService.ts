@@ -908,8 +908,58 @@ export const sportsService = {
       }
     } catch { /* fallback */ }
     try {
-      const res = await api.get<MatchEventDto[]>(`/sports/matches/${matchId}/events`);
-      return Array.isArray(res.data) ? res.data : [];
+      const res = await api.get<any[]>(`/tournament/match/${matchId}/events`, {
+        params: { afterSequence: 0 },
+      });
+      const list = Array.isArray(res.data) ? res.data : [];
+      return list.map((ev: any, idx: number): MatchEventDto => {
+        let parsed: Record<string, any> = {};
+        if (typeof ev?.payload === 'string' && ev.payload.trim().startsWith('{')) {
+          try {
+            parsed = JSON.parse(ev.payload);
+          } catch {
+            parsed = {};
+          }
+        } else if (ev?.payload && typeof ev.payload === 'object') {
+          parsed = ev.payload;
+        }
+        const rawType = String(parsed.type ?? ev?.type ?? ev?.eventType ?? '').toUpperCase();
+        const mappedType: MatchEventDto['type'] =
+          rawType === 'GOAL' ||
+          rawType === 'WICKET' ||
+          rawType === 'POINT' ||
+          rawType === 'CARD' ||
+          rawType === 'SET_WON' ||
+          rawType === 'HALF_TIME' ||
+          rawType === 'FULL_TIME' ||
+          rawType === 'COMMENTARY'
+            ? (rawType as MatchEventDto['type'])
+            : parsed.isWicket
+              ? 'WICKET'
+              : rawType.includes('PERIOD') || rawType.includes('SET')
+                ? 'SET_WON'
+                : rawType.includes('END') || rawType.includes('COMPLETE')
+                  ? 'FULL_TIME'
+                  : rawType.includes('SCORE') || rawType.includes('BALL') || rawType.includes('POINT')
+                    ? 'POINT'
+                    : 'COMMENTARY';
+        return {
+          id: Number(ev?.id ?? idx + 1),
+          matchId,
+          type: mappedType,
+          teamName: parsed.teamName || parsed.battingTeamName || ev?.teamName,
+          playerName: parsed.playerName || parsed.batsmanName || ev?.playerName,
+          description:
+            parsed.description ||
+            parsed.commentary ||
+            ev?.description ||
+            (parsed.runs != null ? `${parsed.runs} run(s)` : undefined) ||
+            String(ev?.eventType || 'Match update'),
+          minute: typeof (parsed.minute ?? ev?.minute) === 'number' ? (parsed.minute ?? ev?.minute) : undefined,
+          over: parsed.over || parsed.overLabel || ev?.over,
+          timestamp: ev?.createdAt || parsed.timestamp || ev?.timestamp || new Date().toISOString(),
+        };
+      });
     } catch (err) { logApiWarn('api', err);
       return [];
     }

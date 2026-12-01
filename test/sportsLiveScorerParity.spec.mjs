@@ -168,4 +168,10 @@ test('Sports Live Scorer & Race Scoring Mobile Parity Spec', async (t) => {
     const streamManageContent = fs.readFileSync(path.join(rootDir, 'app', 'sports', 'stream', 'manage', '[id].tsx'), 'utf8');
     assert.match(streamManageContent, /canScoreSportsMatch/, 'StreamManageScreen must guard with canScoreSportsMatch');
   });
+
+  await t.test('11. Verifies getMatchEvents calls backend /tournament/match/{id}/events instead of nonexistent /sports/matches/{id}/events', () => {
+    const sportsServiceContent = fs.readFileSync(path.join(rootDir, 'services', 'sportsService.ts'), 'utf8');
+    assert.doesNotMatch(sportsServiceContent, /\/sports\/matches\/\$\{matchId\}\/events/, 'sportsService must not call nonexistent /sports/matches/{id}/events');
+    assert.match(sportsServiceContent, /\/tournament\/match\/\$\{matchId\}\/events/, 'sportsService.getMatchEvents must fall back to /tournament/match/{id}/events');
+  });
 });
