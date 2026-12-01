@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import React, { useState, useEffect, useRef } from "react";
 import {
   View, Text, TouchableOpacity, StyleSheet, StatusBar, Alert, Animated
@@ -55,8 +56,8 @@ export default function VideoRoomScreen() {
   const startPulse = () => {
     Animated.loop(
       Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.08, duration: 800, useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1.08, duration: 800, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
       ])
     ).start();
   };

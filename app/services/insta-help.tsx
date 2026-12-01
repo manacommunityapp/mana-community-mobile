@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
@@ -490,12 +491,12 @@ export default function InstaHelpScreen() {
 
     const pulse = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.25, duration: 800, useNativeDriver: true, easing: Easing.inOut(Easing.ease) }),
-        Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true, easing: Easing.inOut(Easing.ease) }),
+        Animated.timing(pulseAnim, { toValue: 1.25, duration: 800, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER, easing: Easing.inOut(Easing.ease) }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER, easing: Easing.inOut(Easing.ease) }),
       ])
     );
     const spin = Animated.loop(
-      Animated.timing(radarSpin, { toValue: 1, duration: 2500, useNativeDriver: true, easing: Easing.linear })
+      Animated.timing(radarSpin, { toValue: 1, duration: 2500, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER, easing: Easing.linear })
     );
 
     pulse.start();

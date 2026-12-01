@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { safeFormat } from '@/utils/dateUtils';
 import type { MatchDto } from '@/types/api';
 import { COLORS, SHADOWS } from '@/constants/config';
-import { SPORT_EMOJI, isSetBasedSport } from '@/constants/sports';
+import { SPORT_EMOJI, isCricketSport, isSetBasedSport } from '@/constants/sports';
 import { Ionicons } from '@expo/vector-icons';
 
 // ── Sport color accent per sport type ────────────────────────────────────────
@@ -93,13 +93,14 @@ function getCricketScore(match: MatchDto, home: boolean): { score: string; detai
 
 function CricketTeamScoreRow({ match, home, won }: { match: MatchDto; home: boolean; won: boolean }) {
   const teamName = home ? match.homeTeamName : match.awayTeamName;
-  const teamEmoji = home ? match.homeTeamEmoji : match.awayTeamEmoji;
+  const suppliedEmoji = home ? match.homeTeamEmoji : match.awayTeamEmoji;
+  const teamEmoji = suppliedEmoji && suppliedEmoji !== SPORT_EMOJI.OTHER ? suppliedEmoji : '🏏';
   const { score, detail } = getCricketScore(match, home);
 
   return (
     <View style={c.cricketTeamRow}>
       <View style={c.cricketTeamInfo}>
-        <View style={c.cricketAvatar}><Text style={c.teamEmoji}>{teamEmoji || '🏅'}</Text></View>
+        <View style={c.cricketAvatar}><Text style={c.teamEmoji}>{teamEmoji}</Text></View>
         <Text style={[c.cricketTeamName, won && c.teamWon]} numberOfLines={1}>{teamName}</Text>
         {won && <Ionicons name="trophy" size={13} color="#0B8C65" />}
       </View>
@@ -165,6 +166,10 @@ export function ScoreCard({ match, compact = false }: ScoreCardProps) {
   const isLive    = match.status === 'LIVE';
   const isDone    = match.status === 'COMPLETED';
   const isSetBased = isSetBasedSport(match.sport);
+  const isCricket = isCricketSport(match.sport, match.rawSportName)
+    || match.homeOvers != null
+    || match.awayOvers != null
+    || /\d+\s*\/\s*\d+[^\n]*\bov\b/i.test(`${match.homeScoreDisplay || ''} ${match.awayScoreDisplay || ''}`);
   const winnerName = match.winnerTeamName;
   const homeWon   = isDone && (
     winnerName
@@ -228,7 +233,7 @@ export function ScoreCard({ match, compact = false }: ScoreCardProps) {
       </View>
 
       {/* Cricket innings are aligned row-by-row so each score stays attached to its team. */}
-      {match.sport === 'CRICKET' && match.status !== 'SCHEDULED' ? (
+      {isCricket && match.status !== 'SCHEDULED' ? (
         <View style={c.cricketBody}>
           <CricketTeamScoreRow match={match} home won={homeWon} />
           <View style={c.cricketRowDivider} />

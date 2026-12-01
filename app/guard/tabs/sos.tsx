@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
@@ -48,8 +49,8 @@ function usePulse(running: boolean) {
     if (running) {
       anim.current = Animated.loop(
         Animated.sequence([
-          Animated.timing(scale, { toValue: 1.12, duration: 600, useNativeDriver: true }),
-          Animated.timing(scale, { toValue: 1,    duration: 600, useNativeDriver: true }),
+          Animated.timing(scale, { toValue: 1.12, duration: 600, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
+          Animated.timing(scale, { toValue: 1,    duration: 600, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
         ])
       );
       anim.current.start();

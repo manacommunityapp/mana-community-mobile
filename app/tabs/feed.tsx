@@ -1742,7 +1742,7 @@ const FEED_REFRESH_KEYS: readonly string[] = [
 export default function HomeScreen() {
   const router = useRouter();
   const qc = useQueryClient();
-  const { user, hasRole, hasModule, hasPermission, isAdmin, isSuperAdmin, isAnyAdmin } = useAuth();
+  const { user, isAuthenticated, isLoading: authLoading, hasRole, hasModule, hasPermission, isAdmin, isSuperAdmin, isAnyAdmin } = useAuth();
   const { communityName: tenantCommunityName } = useTenantContext();
   const { palette, isDark, toggleTheme } = useAppTheme();
 
@@ -1751,6 +1751,7 @@ export default function HomeScreen() {
     queryKey: ['profile', 'me'],
     queryFn: profileService.getProfile,
     staleTime: 30_000,
+    enabled: isAuthenticated && !authLoading,
   });
 
   const activeUser = dbProfile || user;
@@ -1789,6 +1790,7 @@ export default function HomeScreen() {
     data: feedPages,
     isLoading,
     isError: feedError,
+    error: feedQueryError,
     refetch: refetchFeed,
     fetchNextPage,
     hasNextPage,
@@ -1806,7 +1808,7 @@ export default function HomeScreen() {
       return undefined;
     },
     staleTime: 60_000,
-    enabled: Boolean(activeUser),
+    enabled: isAuthenticated && !authLoading && Boolean(activeUser?.id),
   });
 
   const { data: upcomingEvents = [] } = useQuery({
@@ -2421,7 +2423,11 @@ export default function HomeScreen() {
           <View style={[styles.emptyFeedBox, { backgroundColor: palette.surface, borderColor: palette.borderLight }]}>
             <Ionicons name="cloud-offline-outline" size={32} color={palette.danger} style={{ marginBottom: 6 }} />
             <Text style={[styles.emptyFeedTitle, { color: palette.text }]}>Couldn't load the feed</Text>
-            <Text style={[styles.emptyFeedSub, { color: palette.textMuted }]}>Check your connection and try again</Text>
+            <Text style={[styles.emptyFeedSub, { color: palette.textMuted }]}>
+              {(feedQueryError as any)?.response?.status === 401
+                ? 'Your session has expired. Sign in again to load your community feed.'
+                : 'Check your connection and try again'}
+            </Text>
             <TouchableOpacity style={[styles.emptyPostBtn, { backgroundColor: palette.primary }]} onPress={() => refetchFeed()}>
               <Text style={styles.emptyPostBtnText}>Retry</Text>
             </TouchableOpacity>

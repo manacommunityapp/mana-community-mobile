@@ -16,7 +16,9 @@ interface UseLiveScoreReturn {
 
 let Notifications: typeof import('expo-notifications') | null = null;
 try {
-  Notifications = require('expo-notifications');
+  if (Platform.OS !== 'web') {
+    Notifications = require('expo-notifications');
+  }
 } catch {}
 
 function notifyMatchEnded(match: MatchDto, homeScore?: number, awayScore?: number) {

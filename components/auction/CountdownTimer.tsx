@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated } from 'react-native';
 import { COLORS } from '@/constants/config';
@@ -57,8 +58,8 @@ export function CountdownTimer({ endTime, onExpired, size = 'md' }: CountdownTim
       pulseRef.current?.stop();
       pulseRef.current = Animated.loop(
         Animated.sequence([
-          Animated.timing(pulseAnim, { toValue: 1.12, duration: 400, useNativeDriver: true }),
-          Animated.timing(pulseAnim, { toValue: 1,    duration: 400, useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 1.12, duration: 400, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
+          Animated.timing(pulseAnim, { toValue: 1,    duration: 400, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
         ]),
       );
       pulseRef.current.start();

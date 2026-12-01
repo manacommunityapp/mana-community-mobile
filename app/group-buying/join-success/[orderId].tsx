@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
@@ -52,10 +53,10 @@ export default function JoinSuccessScreen() {
   useEffect(() => {
     Animated.sequence([
       Animated.spring(scaleAnim, {
-        toValue: 1, friction: 5, tension: 120, useNativeDriver: true,
+        toValue: 1, friction: 5, tension: 120, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER,
       }),
       Animated.timing(fadeAnim, {
-        toValue: 1, duration: 400, useNativeDriver: true,
+        toValue: 1, duration: 400, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER,
       }),
     ]).start();
 

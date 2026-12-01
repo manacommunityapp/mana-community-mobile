@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
@@ -180,12 +181,12 @@ export default function RechargeScreen() {
       setDetectedOperator(op);
       if (op && !selectedOperator) {
         setSelectedOperator(op);
-        Animated.timing(fadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }).start();
+        Animated.timing(fadeAnim, { toValue: 1, duration: 250, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }).start();
       }
     } else {
       setDetectedOperator(null);
       if (!selectedOperator) {
-        Animated.timing(fadeAnim, { toValue: 0, duration: 150, useNativeDriver: true }).start();
+        Animated.timing(fadeAnim, { toValue: 0, duration: 150, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }).start();
       }
     }
   }, [mobile]);
@@ -235,7 +236,7 @@ export default function RechargeScreen() {
     const op = operators.find(o => o.id === item.operatorId);
     if (op) {
       setSelectedOperator(op);
-      Animated.timing(fadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }).start();
+      Animated.timing(fadeAnim, { toValue: 1, duration: 250, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }).start();
     }
     setShowContactPicker(false);
   };

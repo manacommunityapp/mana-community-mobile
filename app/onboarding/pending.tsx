@@ -1,7 +1,8 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import { useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  Animated, Easing, Alert,
+  Animated, Easing, Alert, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -10,7 +11,9 @@ import { authService } from '@/services/authService';
 
 let Notifications: typeof import('expo-notifications') | null = null;
 try {
-  Notifications = require('expo-notifications');
+  if (Platform.OS !== 'web') {
+    Notifications = require('expo-notifications');
+  }
 } catch {
   // expo-notifications not available in Expo Go SDK 53+
 }
@@ -34,8 +37,8 @@ export default function PendingScreen() {
   useEffect(() => {
     Animated.loop(
       Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.1, duration: 900, useNativeDriver: true, easing: Easing.inOut(Easing.ease) }),
-        Animated.timing(pulseAnim, { toValue: 1.0, duration: 900, useNativeDriver: true, easing: Easing.inOut(Easing.ease) }),
+        Animated.timing(pulseAnim, { toValue: 1.1, duration: 900, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER, easing: Easing.inOut(Easing.ease) }),
+        Animated.timing(pulseAnim, { toValue: 1.0, duration: 900, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER, easing: Easing.inOut(Easing.ease) }),
       ]),
     ).start();
   }, []);
@@ -59,6 +62,7 @@ export default function PendingScreen() {
   }, [freshProfile]);
 
   async function requestPushPermission() {
+    if (Platform.OS === 'web') return;
     if (!Notifications) {
       Alert.alert('Not available', 'Push notifications require a development build. They are not supported in Expo Go.');
       return;
@@ -131,9 +135,11 @@ export default function PendingScreen() {
         </View>
 
         {/* Notification CTA */}
-        <TouchableOpacity style={s.notifBtn} onPress={requestPushPermission} activeOpacity={0.85}>
-          <Text style={s.notifBtnText}>🔔 Notify me when approved</Text>
-        </TouchableOpacity>
+        {Platform.OS !== 'web' && (
+          <TouchableOpacity style={s.notifBtn} onPress={requestPushPermission} activeOpacity={0.85}>
+            <Text style={s.notifBtnText}>🔔 Notify me when approved</Text>
+          </TouchableOpacity>
+        )}
 
         <Text style={s.pollNote}>Checking for approval automatically every 30 seconds…</Text>
       </View>

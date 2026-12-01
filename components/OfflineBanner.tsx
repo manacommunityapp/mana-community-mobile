@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import { useEffect, useRef } from 'react';
 import { Animated, Text, StyleSheet } from 'react-native';
 
@@ -12,7 +13,7 @@ export function OfflineBanner({ visible, staleAgeMinutes }: Props) {
   useEffect(() => {
     Animated.spring(translateY, {
       toValue: visible ? 0 : -48,
-      useNativeDriver: true,
+      useNativeDriver: ANIMATED_USE_NATIVE_DRIVER,
       tension: 80,
       friction: 10,
     }).start();

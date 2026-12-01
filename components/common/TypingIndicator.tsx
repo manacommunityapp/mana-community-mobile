@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated } from 'react-native';
 import { COLORS } from '@/constants/config';
@@ -13,8 +14,8 @@ function Dot({ delay }: { delay: number }) {
     const anim = Animated.loop(
       Animated.sequence([
         Animated.delay(delay),
-        Animated.timing(opacity, { toValue: 1,   duration: 300, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 0.3, duration: 300, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 1,   duration: 300, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
+        Animated.timing(opacity, { toValue: 0.3, duration: 300, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
         Animated.delay(600 - delay),
       ])
     );
