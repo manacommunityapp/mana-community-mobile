@@ -94,8 +94,9 @@ export default function MatchScheduleScreen() {
     router.replace('/sports');
   };
 
-  return (
-    <SafeAreaView style={s.container} edges={['top']}>
+
+  const listHeader = (
+    <View>
       {/* ── Top Header ────────────────────────────────────────────── */}
       <LinearGradient colors={['#251447', '#49236C', '#6B2F73']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hero}>
         <View style={s.header}>
@@ -231,72 +232,67 @@ export default function MatchScheduleScreen() {
       </View>
 
       {/* ── Match Feed ────────────────────────────────────────────── */}
-      {isLoading ? (
-        <View style={s.loaderContainer}>
-          <ActivityIndicator color={COLORS.primary} size="large" />
-          <Text style={s.loaderText}>Loading fixtures...</Text>
+        <View style={s.listHeading}>
+          <View>
+            <Text style={s.listTitle}>{statusFilter === 'LIVE' ? 'Live action' : statusFilter === 'COMPLETED' ? 'Recent results' : statusFilter === 'SCHEDULED' ? 'Upcoming fixtures' : 'All matches'}</Text>
+            <Text style={s.listSubtitle}>{matches.length} {matches.length === 1 ? 'match' : 'matches'}{selectedDate ? ` · ${format(selectedDate, 'EEE, MMM d')}` : ''}</Text>
+          </View>
+          <View style={s.countPill}><Text style={s.countPillText}>{matches.length}</Text></View>
         </View>
-      ) : (
-        <FlatList
-          data={matches}
-          keyExtractor={(m) => String(m.id)}
-          renderItem={({ item }) => (
-            <View style={s.cardWrapper}>
-              <ScoreCard match={item} />
+    </View>
+  );
+  return (
+    <SafeAreaView style={s.container} edges={['top']}>
+      <FlatList
+        data={isLoading ? EMPTY_MATCHES : matches}
+        keyExtractor={(m) => String(m.id)}
+        renderItem={({ item }) => (
+          <View style={s.cardWrapper}>
+            <ScoreCard match={item} />
+          </View>
+        )}
+        contentContainerStyle={[s.listContent, matches.length === 0 && s.listEmptyContent]}
+        ListHeaderComponent={listHeader}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching}
+            onRefresh={() => { void refetch(); }}
+            tintColor={COLORS.primary}
+          />
+        }
+        ListEmptyComponent={isLoading ? (
+          <View style={s.loaderContainer}>
+            <ActivityIndicator color={COLORS.primary} size="large" />
+            <Text style={s.loaderText}>Loading fixtures...</Text>
+          </View>
+        ) : (
+          <View style={s.emptyContainer}>
+            <View style={s.emptyIconCircle}>
+              <Ionicons name="calendar-outline" size={38} color={COLORS.primary} />
             </View>
-          )}
-          contentContainerStyle={s.listContent}
-          ListHeaderComponent={(
-            <View style={s.listHeading}>
-              <View>
-                <Text style={s.listTitle}>{statusFilter === 'LIVE' ? 'Live action' : statusFilter === 'COMPLETED' ? 'Recent results' : statusFilter === 'SCHEDULED' ? 'Upcoming fixtures' : 'All matches'}</Text>
-                <Text style={s.listSubtitle}>{matches.length} {matches.length === 1 ? 'match' : 'matches'}{selectedDate ? ` · ${format(selectedDate, 'EEE, MMM d')}` : ''}</Text>
-              </View>
-              <View style={s.countPill}><Text style={s.countPillText}>{matches.length}</Text></View>
+            <Text style={s.emptyTitle}>No matches found</Text>
+            <Text style={s.emptySubtitle}>
+              {selectedDate
+                ? `There are no matches scheduled on ${format(selectedDate, 'MMM d, yyyy')}${sportFilter !== 'ALL' ? ` for ${currentSport?.label}` : ''}.`
+                : `No matches found${sportFilter !== 'ALL' ? ` for ${currentSport?.label}` : ''}.`}
+            </Text>
+            <View style={s.emptyActions}>
+              {selectedDate && (
+                <TouchableOpacity style={s.emptyActionBtn} onPress={() => setSelectedDate(null)}>
+                  <Ionicons name="calendar-outline" size={15} color="#fff" />
+                  <Text style={s.emptyActionBtnText}>Show All Dates</Text>
+                </TouchableOpacity>
+              )}
+              {sportFilter !== 'ALL' && (
+                <TouchableOpacity style={s.emptySecondaryBtn} onPress={() => setSportFilter('ALL')}>
+                  <Text style={s.emptySecondaryBtnText}>View All Sports</Text>
+                </TouchableOpacity>
+              )}
             </View>
-          )}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={() => { refetch(); }}
-              tintColor={COLORS.primary}
-            />
-          }
-          ListEmptyComponent={
-            <View style={s.emptyContainer}>
-              <View style={s.emptyIconCircle}>
-                <Ionicons name="calendar-outline" size={38} color={COLORS.primary} />
-              </View>
-              <Text style={s.emptyTitle}>No matches found</Text>
-              <Text style={s.emptySubtitle}>
-                {selectedDate
-                  ? `There are no matches scheduled on ${format(selectedDate, 'MMM d, yyyy')}${sportFilter !== 'ALL' ? ` for ${currentSport?.label}` : ''}.`
-                  : `No matches found${sportFilter !== 'ALL' ? ` for ${currentSport?.label}` : ''}.`}
-              </Text>
-              <View style={s.emptyActions}>
-                {selectedDate && (
-                  <TouchableOpacity
-                    style={s.emptyActionBtn}
-                    onPress={() => setSelectedDate(null)}
-                  >
-                    <Ionicons name="calendar-outline" size={15} color="#fff" />
-                    <Text style={s.emptyActionBtnText}>Show All Dates</Text>
-                  </TouchableOpacity>
-                )}
-                {sportFilter !== 'ALL' && (
-                  <TouchableOpacity
-                    style={s.emptySecondaryBtn}
-                    onPress={() => setSportFilter('ALL')}
-                  >
-                    <Text style={s.emptySecondaryBtnText}>View All Sports</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
-          }
-        />
-      )}
+          </View>
+        )}
+      />
     </SafeAreaView>
   );
 }
@@ -564,6 +560,7 @@ const s = StyleSheet.create({
     fontFamily: 'DMSans-Bold', fontWeight: '700',
   },
   listHeading: {
+    marginHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -585,11 +582,14 @@ const s = StyleSheet.create({
 
   // ── Match List ───────────────────────────────────────────────────
   listContent: {
-    paddingHorizontal: 16,
     paddingBottom: 24,
     gap: 12,
   },
+  listEmptyContent: {
+    flexGrow: 1,
+  },
   cardWrapper: {
+    marginHorizontal: 16,
     marginBottom: 2,
   },
 
