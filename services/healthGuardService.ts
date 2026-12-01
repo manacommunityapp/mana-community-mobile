@@ -80,32 +80,19 @@ export const healthGuardService = {
   },
 
   async addContact(dto: EmergencyContactDto): Promise<EmergencyContactDto> {
-    try {
-      const res = await apiClient.post<EmergencyContactDto>(`${BASE}/contacts`, dto);
-      return res.data;
-    } catch {
-      const newContact = { ...dto, id: Date.now(), isActive: true };
-      contactsState = [...contactsState, newContact];
-      return newContact;
-    }
+    // Only the server can persist a contact the SOS flow will actually notify.
+    // A contact saved only to a local cache would never be alerted during a real emergency.
+    const res = await apiClient.post<EmergencyContactDto>(`${BASE}/contacts`, dto);
+    return res.data;
   },
 
   async updateContact(id: number, dto: EmergencyContactDto): Promise<EmergencyContactDto> {
-    try {
-      const res = await apiClient.put<EmergencyContactDto>(`${BASE}/contacts/${id}`, dto);
-      return res.data;
-    } catch {
-      contactsState = contactsState.map(c => c.id === id ? { ...c, ...dto } : c);
-      return { ...dto, id };
-    }
+    const res = await apiClient.put<EmergencyContactDto>(`${BASE}/contacts/${id}`, dto);
+    return res.data;
   },
 
   async deleteContact(id: number): Promise<void> {
-    try {
-      await apiClient.delete(`${BASE}/contacts/${id}`);
-    } catch {
-      contactsState = contactsState.map(c => c.id === id ? { ...c, isActive: false } : c);
-    }
+    await apiClient.delete(`${BASE}/contacts/${id}`);
   },
 
   async triggerSos(request: TriggerSosRequest): Promise<EmergencyIncidentDto> {

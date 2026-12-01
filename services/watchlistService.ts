@@ -75,11 +75,9 @@ export const watchlistService = {
   },
 
   async checkWatchlist(query: string): Promise<WatchlistEntry[]> {
-    try {
-      const res = await api.get<WatchlistEntry[]>('/security/watchlist/check', { params: { query } });
-      return res.data ?? [];
-    } catch {
-      return [];
-    }
+    // A failed lookup must never be reported as "no match" — that's a fail-open
+    // security gate. Callers must treat a thrown error as "check could not run".
+    const res = await api.get<WatchlistEntry[]>('/security/watchlist/check', { params: { query } });
+    return res.data ?? [];
   },
 };

@@ -14,7 +14,7 @@ import api from '@/services/apiClient';
 
 type IoniconsName = keyof typeof Ionicons.glyphMap;
 type EntryDirection = 'ENTRY' | 'EXIT';
-type CheckState = 'idle' | 'checking' | 'clear' | 'flagged';
+type CheckState = 'idle' | 'checking' | 'clear' | 'flagged' | 'error';
 
 interface VehicleLog {
   id: number;
@@ -287,8 +287,16 @@ export default function GuardVehiclesScreen() {
         api.get<{ flagged: boolean; reason?: string }[]>('/vehicles/blacklist/check', { params: { plate: normalized } }),
       ]);
 
-      const wlHits = watchlistMatches.status === 'fulfilled' ? watchlistMatches.value : [];
-      const blHits = blacklistMatches.status === 'fulfilled' ? (blacklistMatches.value.data ?? []) : [];
+      // A failed check is not a clean result — never let a failed watchlist/blacklist
+      // lookup silently present as "clear". Fail closed and force a retry.
+      if (watchlistMatches.status === 'rejected' || blacklistMatches.status === 'rejected') {
+        setFlaggedEntries([]);
+        setCheckState('error');
+        return;
+      }
+
+      const wlHits = watchlistMatches.value;
+      const blHits = blacklistMatches.value.data ?? [];
 
       // Combine: convert blacklist hits to WatchlistEntry shape
       const blAsEntries: WatchlistEntry[] = (blHits as { flagged: boolean; reason?: string }[])
@@ -306,7 +314,7 @@ export default function GuardVehiclesScreen() {
       }
     } catch {
       setFlaggedEntries([]);
-      setCheckState('clear');
+      setCheckState('error');
     }
   }, [plate]);
 
@@ -411,6 +419,14 @@ export default function GuardVehiclesScreen() {
                 FLAGGED — {flaggedEntries.length} blacklist match{flaggedEntries.length > 1 ? 'es' : ''}
               </Text>
             </View>
+          )}
+          {checkState === 'error' && (
+            <TouchableOpacity style={[st.resultBanner, st.resultBannerFlagged]} onPress={handleCheck}>
+              <Ionicons name="warning-outline" size={18} color="#DC2626" />
+              <Text style={[st.resultText, { color: '#DC2626' }]}>
+                Couldn't verify this plate against the watchlist — tap to retry
+              </Text>
+            </TouchableOpacity>
           )}
           {flaggedEntries.map(e => (
             <View key={e.id} style={st.flagRow}>
