@@ -1,12 +1,13 @@
 import React, { useState, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, FlatList, Image,
+  View, Text, StyleSheet, TouchableOpacity, FlatList,
   Modal, TextInput, ScrollView, ActivityIndicator, Alert,
   RefreshControl, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { communityOpsService, DigitalPassDto, PassType, CreatePassRequest } from '@/services/communityOpsService';
+import QrCodeDisplay from '@/components/common/QrCodeDisplay';
 
 const PASS_TYPES: { value: PassType; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { value: 'DELIVERY',       label: 'Delivery',       icon: 'cube-outline' },
@@ -41,11 +42,9 @@ function PassCard({ pass, onRevoke }: { pass: DigitalPassDto; onRevoke: () => vo
       </View>
       <View style={styles.cardBody}>
         {isActive && (
-          <Image
-            source={{ uri: `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${pass.token}` }}
-            style={styles.qr}
-            resizeMode="contain"
-          />
+          <View style={styles.qr}>
+            <QrCodeDisplay value={pass.token} size={160} color="#111827" backgroundColor="#FFFFFF" />
+          </View>
         )}
         <View style={styles.cardFooter}>
           <Text style={styles.validUntil}>Valid until: {new Date(pass.validUntil).toLocaleString()}</Text>

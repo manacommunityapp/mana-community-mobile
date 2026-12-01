@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { COLORS, SPACING, RADIUS, SHADOWS } from '@/constants/config';
 import { academyService } from '@/services/academyService';
+import QrCodeDisplay from '@/components/common/QrCodeDisplay';
 import type {
   AcademyProgram,
   UserEnrollment,
@@ -592,7 +593,14 @@ export default function AcademyCatalogScreen() {
                 <View style={styles.ticketTokenBox}>
                   <Text style={styles.ticketTokenLabel}>SESSION CHECK-IN TOKEN</Text>
                   <Text style={styles.ticketTokenText}>{activePassModal.qrCheckInToken}</Text>
-                  <Ionicons name="qr-code" size={100} color="#1E1B4B" style={{ marginTop: 8 }} />
+                  <View style={{ marginTop: 8 }}>
+                    <QrCodeDisplay
+                      value={activePassModal.qrCheckInToken}
+                      size={112}
+                      color="#1E1B4B"
+                      backgroundColor="#FFFFFF"
+                    />
+                  </View>
                 </View>
               </View>
             )}

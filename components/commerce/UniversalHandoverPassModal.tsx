@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Modal, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, RADIUS, SPACING } from '@/constants/config';
 import { CommerceHandoverPassDto } from '@/types/commerceCore';
+import QrCodeDisplay from '@/components/common/QrCodeDisplay';
 
 interface UniversalHandoverPassModalProps {
   visible: boolean;
@@ -36,9 +37,14 @@ export const UniversalHandoverPassModal: React.FC<UniversalHandoverPassModalProp
 
           <Text style={styles.orderLabel}>Order: #{orderNumber}</Text>
 
-          {/* QR Code Container Mock */}
+          {/* QR Code Container */}
           <View style={styles.qrBox}>
-            <Ionicons name="qr-code-outline" size={140} color={COLORS.primary} />
+            <QrCodeDisplay
+              value={handoverPass?.qrToken}
+              size={140}
+              color={COLORS.primary}
+              backgroundColor="#FFFFFF"
+            />
             <Text style={styles.qrPrompt}>Scan at Gate / Seller Pickup Desk</Text>
           </View>
 

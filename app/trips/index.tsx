@@ -10,6 +10,7 @@ import { useRouter } from 'expo-router';
 import { COLORS, SPACING, RADIUS, SHADOWS, GRADIENTS, CONFIG } from '@/constants/config';
 import { useAuth } from '@/hooks/useAuth';
 import { tripsService, TripDto, TripBookingDto } from '@/services/tripsService';
+import QrCodeDisplay from '@/components/common/QrCodeDisplay';
 
 const FLIGHT_TRANSPORTS = ['FLIGHT', 'GROUP_FLIGHT'] as const;
 
@@ -638,7 +639,12 @@ export default function TripsScreen() {
 
               {/* QR Code Presentation */}
               <View style={styles.qrSection}>
-                <Ionicons name="qr-code" size={140} color="#1E1B4B" />
+                <QrCodeDisplay
+                  value={activeBoardingPass?.boardingPassQR || (activeBoardingPass as any)?.qr}
+                  size={140}
+                  color="#1E1B4B"
+                  backgroundColor="#FFFFFF"
+                />
                 <Text style={styles.qrCodeString}>{activeBoardingPass?.boardingPassQR || (activeBoardingPass as any)?.qr}</Text>
                 <Text style={styles.qrScanHint}>Show QR to bus marshal at departure point for instant check-in</Text>
               </View>

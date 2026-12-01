@@ -5,7 +5,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
+import QrCodeDisplay from '@/components/common/QrCodeDisplay';
 
 type QrType = 'upi' | 'url' | 'wifi' | 'text';
 
@@ -37,9 +37,6 @@ export default function QrStudioScreen() {
   };
 
   const payload = getPayload();
-  const qrUri = `https://api.qrserver.com/v1/create-qr-code/?size=350x350&data=${encodeURIComponent(
-    payload || 'mana'
-  )}`;
 
   const handleShare = async () => {
     try {
@@ -67,7 +64,7 @@ export default function QrStudioScreen() {
         <View style={styles.qrCard}>
           <Text style={styles.qrCardTitle}>Instant Scannable QR Code</Text>
           <View style={styles.qrImageFrame}>
-            <Image source={{ uri: qrUri }} style={styles.qrImage} contentFit="contain" />
+            <QrCodeDisplay value={payload || 'mana'} size={200} color="#0F172A" backgroundColor="#FFFFFF" />
           </View>
           <Text style={styles.qrCardSub}>Scan with any camera or UPI scanner app</Text>
 
@@ -227,10 +224,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 10,
     elevation: 4,
-  },
-  qrImage: {
-    width: 200,
-    height: 200,
   },
   qrCardSub: {
     color: '#C7D2FE',
