@@ -102,54 +102,15 @@ export interface StaffScheduleRuleDto {
 
 const OFFLINE_PUNCHES_STORAGE_KEY = '@mana_mobile_offline_punches';
 
-const MOCK_TURNSTILES: TurnstileDto[] = [
-  {
-    id: 1,
-    societyId: 1,
-    turnstileCode: 'TS-MAIN-ENTRY-01',
-    turnstileName: 'Main Clubhouse Pedestrian Turnstile #1',
-    gateLocation: 'Clubhouse North Gate',
-    turnstileType: 'BIDIRECTIONAL',
-    status: 'ONLINE',
-    confidenceThreshold: 0.80,
-    unlockDurationSeconds: 3,
-    lastHeartbeat: new Date().toISOString(),
-  },
-  {
-    id: 2,
-    societyId: 1,
-    turnstileCode: 'TS-TOWER-A-01',
-    turnstileName: 'Tower A Lobby Turnstile',
-    gateLocation: 'Tower A Ground Floor',
-    turnstileType: 'PEDESTRIAN_IN',
-    status: 'ONLINE',
-    confidenceThreshold: 0.85,
-    unlockDurationSeconds: 3,
-    lastHeartbeat: new Date().toISOString(),
-  },
-  {
-    id: 3,
-    societyId: 1,
-    turnstileCode: 'TS-SERVICE-GATE-01',
-    turnstileName: 'Domestic Staff Service Turnstile',
-    gateLocation: 'East Service Gate',
-    turnstileType: 'BIDIRECTIONAL',
-    status: 'ONLINE',
-    confidenceThreshold: 0.80,
-    unlockDurationSeconds: 3,
-    lastHeartbeat: new Date().toISOString(),
-  },
-];
-
 export const biometricAccessService = {
   async getTurnstiles(societyId: number = 1): Promise<TurnstileDto[]> {
     try {
       const res = await api.get<TurnstileDto[]>(`/api/v1/access/turnstiles?societyId=${societyId}`);
-      if (res.data && res.data.length > 0) return res.data;
+      return res.data ?? [];
     } catch (err) {
-      secureLog.warn('BiometricAccess: using fallback turnstiles', err);
+      secureLog.warn('BiometricAccess: failed to load turnstiles', err);
+      throw err;
     }
-    return MOCK_TURNSTILES;
   },
 
   async verifyFace(req: FaceVerificationRequest): Promise<FaceVerificationResult> {
@@ -157,18 +118,8 @@ export const biometricAccessService = {
       const res = await api.post<FaceVerificationResult>('/api/v1/access/turnstiles/verify-face', req);
       return res.data;
     } catch (err) {
-      secureLog.warn('BiometricAccess: verifyFace fallback simulation', err);
-      return {
-        decision: 'ACCESS_GRANTED',
-        userId: 101,
-        userFullName: 'Priya Sharma (Resident)',
-        userType: 'RESIDENT',
-        roleName: 'Apartment Owner',
-        confidenceScore: req.confidenceScore || 0.94,
-        reason: 'Verified face profile match',
-        relayPulseDurationMs: 3000,
-        turnstileCode: req.turnstileCode,
-      };
+      secureLog.warn('BiometricAccess: verifyFace request failed', err);
+      throw err;
     }
   },
 
@@ -177,42 +128,8 @@ export const biometricAccessService = {
       const res = await api.post<KioskAttendanceResult>('/api/v1/access/turnstiles/kiosk-attendance', req);
       return res.data;
     } catch (err) {
-      secureLog.warn('BiometricAccess: kiosk-attendance fallback / offline queueing', err);
-      // Fallback mock result with simulated offline queueing
-      const fallbackResult: KioskAttendanceResult = {
-        decision: 'ACCESS_GRANTED',
-        userId: 501,
-        userFullName: 'Sunita Devi',
-        userType: 'STAFF',
-        roleName: 'Housekeeping Specialist',
-        confidenceScore: req.confidenceScore || 0.95,
-        reason: 'Touchless Biometric Clock-In Logged',
-        relayPulseDurationMs: 3000,
-        turnstileCode: req.turnstileCode,
-        shiftName: 'Morning Shift (07:30 - 16:00)',
-        workHoursToday: req.punchType === 'CLOCK_OUT' ? '8h 25m' : undefined,
-        punchType: req.punchType,
-        contractorAgencyName: 'Apex Facility Solutions Pvt Ltd',
-        autoAssignedShift: true,
-      };
-
-      // Queue punch offline
-      await this.saveOfflinePunch({
-        id: `mob_punch_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        turnstileCode: req.turnstileCode,
-        punchType: req.punchType,
-        userFullName: fallbackResult.userFullName,
-        userType: fallbackResult.userType,
-        roleName: fallbackResult.roleName,
-        timestamp: req.timestamp,
-        confidenceScore: req.confidenceScore,
-        latitude: req.latitude,
-        longitude: req.longitude,
-        isLivenessVerified: req.isLivenessVerified,
-        synced: false,
-      });
-
-      return fallbackResult;
+      secureLog.warn('BiometricAccess: kiosk-attendance request failed', err);
+      throw err;
     }
   },
 
@@ -245,15 +162,21 @@ export const biometricAccessService = {
     let failed = 0;
 
     try {
-      await api.post('/api/v1/access/turnstiles/sync-offline-punches', { punches: pending });
-      synced = pending.length;
-    } catch {
-      // Local simulated sync
-      synced = pending.length;
+      const response = await api.post<{ syncedCount?: number; failedCount?: number }>(
+        '/api/v1/access/turnstiles/sync-offline-punches',
+        { punches: pending },
+      );
+      synced = response.data?.syncedCount ?? 0;
+      failed = response.data?.failedCount ?? pending.length - synced;
+    } catch (err) {
+      secureLog.warn('BiometricAccess: offline punch sync failed', err);
+      return { synced: 0, failed: pending.length };
     }
 
-    // Mark synced
-    const remaining = list.filter((p) => !pending.some((s) => s.id === p.id));
+    // Remove queued entries only after the server confirms every record was accepted.
+    const remaining = synced === pending.length && failed === 0
+      ? list.filter((p) => !pending.some((s) => s.id === p.id))
+      : list;
     await AsyncStorage.setItem(OFFLINE_PUNCHES_STORAGE_KEY, JSON.stringify(remaining));
 
     return { synced, failed };
