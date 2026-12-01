@@ -632,77 +632,77 @@ export const homeServicesService = {
 
 
   async completeBookingWithOtp(bookingId: string, otp: string): Promise<HomeServiceBookingDto> {
-    const res = await api.post<HomeServiceBookingDto>(`/v1/home-services/bookings/${encodeURIComponent(bookingId)}/complete-otp`, null, { params: { otp } });
+    const res = await api.post<HomeServiceBookingDto>(
+      `/v1/home-services/bookings/${encodeURIComponent(bookingId)}/complete-otp`,
+      { otp },
+      { params: { otp } },
+    );
     if (!res.data) throw new Error('Booking completion was not confirmed by the server.');
     return mapBookingEntityToDto(res.data);
   },
 
-
-
-  async payBooking(bookingId: string, transactionId?: string): Promise<HomeServiceBookingDto> {
+  async payBooking(bookingId: string, transactionId?: string, amount?: number, paymentMethod = 'UPI'): Promise<HomeServiceBookingDto> {
     if (!transactionId) throw new Error('A confirmed payment transaction ID is required.');
-    const res = await api.post<HomeServiceBookingDto>(`/v1/home-services/bookings/${encodeURIComponent(bookingId)}/pay`, null, { params: { transactionId } });
+    const res = await api.post<HomeServiceBookingDto>(
+      `/v1/home-services/bookings/${encodeURIComponent(bookingId)}/pay`,
+      { transactionId, amount, paymentMethod },
+      { params: { transactionId } },
+    );
     if (!res.data) throw new Error('Payment status was not confirmed by the server.');
     return mapBookingEntityToDto(res.data);
   },
 
-
-
   async updateWorkerVerification(workerId: string, verificationStatus: string): Promise<boolean> {
-    const res = await api.patch<{ success: boolean }>(`/v1/home-services/workers/${encodeURIComponent(workerId)}/verification`, null, { params: { status: verificationStatus } });
-    return res.data?.success === true;
+    const res = await api.patch<any>(
+      `/v1/home-services/admin/workers/${encodeURIComponent(workerId)}/verify`,
+      null,
+      { params: { status: verificationStatus } },
+    );
+    return Boolean(res.data?.id || res.data?.verificationStatus || res.data?.success);
   },
 
-
-
-  async completeJobWithProof(_bookingId: string, _params: { otp: string; beforePhotoUrl?: string; afterPhotoUrl?: string }): Promise<HomeServiceBookingDto> {
-    throw new Error('Job completion with photo proof is not available from the server yet.');
-  },
-
-
-
-  async rateBooking(bookingId: string, rating: number, comment?: string): Promise<HomeServiceBookingDto> {
-    try {
-      const { data } = await api.post<any>('/api/v1/home-services/reviews', {
-        bookingId,
-        rating,
-        comment,
-      });
-      return {
-        id: bookingId,
-        rating,
-        reviewComment: comment,
-        status: 'COMPLETED',
-        providerName: data?.revieweeWorkerId || 'Service Professional',
-        serviceType: 'Home Service',
-        timeSlot: 'Completed',
-      } as unknown as HomeServiceBookingDto;
-    } catch {
-      return {
-        id: bookingId,
-        rating,
-        reviewComment: comment,
-        status: 'COMPLETED',
-        providerName: 'Service Professional',
-        serviceType: 'Home Service',
-        timeSlot: 'Completed',
-      } as unknown as HomeServiceBookingDto;
+  async completeJobWithProof(
+    bookingId: string,
+    params: { otp?: string; beforePhotoUrl?: string; afterPhotoUrl?: string; photoUrl?: string },
+  ): Promise<HomeServiceBookingDto> {
+    const photoUrl = params.photoUrl || params.afterPhotoUrl || params.beforePhotoUrl || '';
+    if (!photoUrl && !params.otp) {
+      throw new Error('A completion photo URL or OTP is required.');
     }
+    const res = await api.post<HomeServiceBookingDto>(
+      `/v1/home-services/bookings/${encodeURIComponent(bookingId)}/complete-photo`,
+      {
+        photoUrl,
+        beforePhotoUrl: params.beforePhotoUrl,
+        afterPhotoUrl: params.afterPhotoUrl,
+        otp: params.otp,
+      },
+    );
+    if (!res.data) throw new Error('Photo completion was not confirmed by the server.');
+    return mapBookingEntityToDto(res.data);
+  },
+
+  async rateBooking(bookingId: string, rating: number, comment?: string, workerId?: string): Promise<HomeServiceBookingDto> {
+    const { data } = await api.post<any>('/v1/home-services/reviews', {
+      bookingId,
+      revieweeWorkerId: workerId,
+      rating,
+      comment,
+    });
+    return {
+      id: bookingId,
+      rating,
+      reviewComment: comment,
+      status: 'COMPLETED',
+      providerName: data?.revieweeWorkerId || 'Service Professional',
+      serviceType: 'Home Service',
+      timeSlot: 'Completed',
+    } as unknown as HomeServiceBookingDto;
   },
 
   async getGatePassForStaff(staffId: string): Promise<any> {
-    try {
-      const { data } = await api.get<any>(`/api/v1/home-services/gate-passes/worker/${encodeURIComponent(staffId)}`);
-      return data;
-    } catch {
-      return {
-        id: `GP-${staffId}`,
-        workerId: staffId,
-        validFrom: new Date().toISOString().split('T')[0],
-        validTo: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
-        status: 'ACTIVE',
-      };
-    }
+    const { data } = await api.get<any>(`/v1/home-services/gate-passes/worker/${encodeURIComponent(staffId)}`);
+    return data;
   },
 
 

@@ -8,6 +8,7 @@ jest.mock('@/services/apiClient', () => {
       get: jest.fn(),
       post: jest.fn(),
       put: jest.fn(),
+      patch: jest.fn(),
     },
   };
 });
@@ -16,7 +17,7 @@ jest.mock('@/security', () => ({
   secureLog: { warn: jest.fn(), debug: jest.fn(), error: jest.fn() },
 }));
 
-const mockApi = api as unknown as { get: jest.Mock; post: jest.Mock; put: jest.Mock };
+const mockApi = api as unknown as { get: jest.Mock; post: jest.Mock; put: jest.Mock; patch: jest.Mock };
 
 const MOCK_WORKERS = [
   { id: 'w1', name: 'Ramesh Kumar', category: 'PLUMBING', phone: '+919876543210', rating: 4.8, totalReviews: 24, active: true },
@@ -177,6 +178,51 @@ describe('homeServicesService', () => {
       expect(bookings[0]).toHaveProperty('id', 'b1');
       expect(bookings[0]).toHaveProperty('providerName', 'Ramesh Kumar');
       expect(bookings[0]).toHaveProperty('status', 'CONFIRMED');
+    });
+  });
+
+  describe('verification, photo proof, review & gate-pass parity', () => {
+    it('calls admin worker verification route', async () => {
+      mockApi.patch.mockResolvedValueOnce({ data: { id: 'w1', verificationStatus: 'VERIFIED' } });
+      const ok = await homeServicesService.updateWorkerVerification('w1', 'VERIFIED');
+      expect(ok).toBe(true);
+      expect(mockApi.patch).toHaveBeenCalledWith(
+        '/v1/home-services/admin/workers/w1/verify',
+        null,
+        { params: { status: 'VERIFIED' } },
+      );
+    });
+
+    it('submits photo completion proof to complete-photo endpoint', async () => {
+      mockApi.post.mockResolvedValueOnce({ data: { id: 'b1', status: 'COMPLETED', workerId: 'w1' } });
+      const updated = await homeServicesService.completeJobWithProof('b1', {
+        afterPhotoUrl: 'https://cdn.mana.local/proof.jpg',
+        otp: '123456',
+      });
+      expect(mockApi.post).toHaveBeenCalledWith(
+        '/v1/home-services/bookings/b1/complete-photo',
+        expect.objectContaining({ photoUrl: 'https://cdn.mana.local/proof.jpg', otp: '123456' }),
+      );
+      expect(updated.status).toBe('COMPLETED');
+    });
+
+    it('fetches gate pass from backend endpoint', async () => {
+      mockApi.get.mockResolvedValueOnce({ data: { id: 'gp-1', workerId: 'w1', status: 'ACTIVE' } });
+      const pass = await homeServicesService.getGatePassForStaff('w1');
+      expect(mockApi.get).toHaveBeenCalledWith('/v1/home-services/gate-passes/worker/w1');
+      expect(pass).toHaveProperty('status', 'ACTIVE');
+    });
+
+    it('submits booking review to backend endpoint', async () => {
+      mockApi.post.mockResolvedValueOnce({ data: { revieweeWorkerId: 'w1' } });
+      const res = await homeServicesService.rateBooking('b1', 5, 'Great work', 'w1');
+      expect(mockApi.post).toHaveBeenCalledWith('/v1/home-services/reviews', {
+        bookingId: 'b1',
+        revieweeWorkerId: 'w1',
+        rating: 5,
+        comment: 'Great work',
+      });
+      expect(res.rating).toBe(5);
     });
   });
 });

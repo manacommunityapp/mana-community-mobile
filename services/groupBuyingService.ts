@@ -736,25 +736,42 @@ export const groupBuyingService = {
   },
 
   joinBuyingGroup: async (groupId: string): Promise<BuyingGroup> => {
-    void groupId;
-    throw new Error('Joining a tower group is not implemented by the backend yet.');
+    const res = await api.post<any>(`/group-buying/tower-groups/${encodeURIComponent(groupId)}/join`);
+    const g = res.data;
+    return {
+      id: String(g.id),
+      name: g.name,
+      tower: g.tower || g.towerName || g.name,
+      block: g.block || g.tower || 'Block A',
+      isMember: g.isMember ?? g.isJoined ?? true,
+      description: g.description || 'Community Tower Collective',
+      totalSaved: g.totalSaved || g.totalSavingsAmount || 0,
+      totalSavings: g.totalSaved || g.totalSavingsAmount || 0,
+      leaderName: g.leaderName || 'Community Lead',
+      leaderFlat: g.leaderFlat || '',
+      memberCount: g.memberCount || g.membersCount || 1,
+      activeDealsCount: g.activeDealsCount || 0,
+    };
   },
 
   getFestivalCampaigns: async (): Promise<FestivalCampaign[]> => {
-    throw new Error('Festival campaigns are not available from the backend.');
+    const res = await api.get<FestivalCampaign[]>('/group-buying/festival-campaigns');
+    return Array.isArray(res.data) ? res.data : [];
   },
 
   getMonthlyBaskets: async (): Promise<MonthlyBasket[]> => {
-    throw new Error('Monthly baskets are not available from the backend.');
+    const res = await api.get<MonthlyBasket[]>('/group-buying/baskets');
+    return Array.isArray(res.data) ? res.data : [];
   },
 
   joinBasket: async (basketId: string): Promise<{ success: boolean }> => {
-    void basketId;
-    throw new Error('Joining a monthly basket is not implemented by the backend yet.');
+    await api.post(`/group-buying/baskets/${encodeURIComponent(basketId)}/join`);
+    return { success: true };
   },
 
   getBuyAgainSuggestions: async (): Promise<BuyAgainSuggestion[]> => {
-    throw new Error('Buy-again suggestions are not available from the backend.');
+    const res = await api.get<BuyAgainSuggestion[]>('/group-buying/buy-again');
+    return Array.isArray(res.data) ? res.data : [];
   },
 
   askCommunityAI: async (query: string): Promise<CommunityAIQueryResponse> => {

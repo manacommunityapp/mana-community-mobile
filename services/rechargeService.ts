@@ -45,6 +45,9 @@ export interface RechargeResponse {
   mobileNumber: string;
   operatorId: string;
   planDescription: string;
+  paymentReference?: string;
+  operatorReference?: string;
+  createdAt?: string;
 }
 
 // ── Static operator catalogue ────────────────────────────────────────────────
@@ -98,5 +101,24 @@ export const rechargeService = {
   async initiateRecharge(req: RechargeRequest): Promise<RechargeResponse> {
     const resp = await api.post<RechargeResponse>('/v1/recharge/initiate', req);
     return resp.data;
+  },
+
+  async verifyRecharge(transactionId: string, paymentReference?: string, success = true): Promise<RechargeResponse> {
+    const resp = await api.post<RechargeResponse>('/v1/recharge/verify', {
+      transactionId,
+      paymentReference,
+      success,
+    });
+    return resp.data;
+  },
+
+  async getStatus(transactionId: string): Promise<RechargeResponse> {
+    const resp = await api.get<RechargeResponse>(`/v1/recharge/${encodeURIComponent(transactionId)}/status`);
+    return resp.data;
+  },
+
+  async getHistory(): Promise<RechargeResponse[]> {
+    const resp = await api.get<RechargeResponse[]>('/v1/recharge/history');
+    return resp.data ?? [];
   },
 };
