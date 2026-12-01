@@ -70,7 +70,7 @@ function PollListItem({ post }: { post: PostDto }) {
 
 export default function PollsScreen() {
   const router  = useRouter();
-  const { user } = useAuth();
+  const { user, hasModule } = useAuth();
   const [tab, setTab] = useState<Tab>('ACTIVE');
 
   const goHome = useCallback(() => {
@@ -103,6 +103,7 @@ export default function PollsScreen() {
         ? pollService.getMyPolls(pageParam)
         : pollService.getPolls(tab === 'ACTIVE' ? 'ACTIVE' : 'CLOSED', pageParam),
     initialPageParam: 0,
+    enabled: hasModule('POLLS'),
     getNextPageParam: (last) =>
       last.page + 1 < last.totalPages ? last.page + 1 : undefined,
   });

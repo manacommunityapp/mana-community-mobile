@@ -6,6 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useQuery } from '@tanstack/react-query';
 import { sportsService, doesSportMatchFilter } from '@/services/sportsService';
 import { ScoreCard } from '@/components/sports/ScoreCard';
@@ -80,36 +81,59 @@ export default function MatchScheduleScreen() {
     });
   }, [allMatches, sportFilter, selectedDate]);
   const liveCount = matches.filter(m => m.status === 'LIVE').length;
+  const upcomingCount = matches.filter(m => m.status === 'SCHEDULED').length;
 
   const isSelectedToday = selectedDate ? checkIsToday(selectedDate) : false;
   const currentSport = SPORTS_LIST.find(s => s.key === sportFilter);
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace('/sports');
+  };
+
   return (
     <SafeAreaView style={s.container} edges={['top']}>
       {/* ── Top Header ────────────────────────────────────────────── */}
-      <View style={s.header}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={8} style={s.backBtn}>
-          <Ionicons name="arrow-back" size={20} color={COLORS.text} />
-        </TouchableOpacity>
-        <View style={s.headerCenter}>
-          <Text style={s.title}>
-            {sportFilter !== 'ALL' ? `${currentSport?.emoji} ${currentSport?.label}` : 'Match Schedule'}
-          </Text>
-          <Text style={s.subTitle}>
-            {!selectedDate
-              ? `All Upcoming & Recent · ${matches.length} ${matches.length === 1 ? 'match' : 'matches'}`
-              : isSelectedToday
-                ? `Today · ${format(selectedDate, 'MMMM d')}`
-                : format(selectedDate, 'EEEE, MMMM d')}
-          </Text>
-        </View>
-        {liveCount > 0 && (
-          <View style={s.liveHeaderPill}>
-            <View style={s.liveHeaderDot} />
-            <Text style={s.liveHeaderText}>{liveCount} Live</Text>
+      <LinearGradient colors={['#251447', '#49236C', '#6B2F73']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hero}>
+        <View style={s.header}>
+          <TouchableOpacity onPress={handleBack} hitSlop={8} style={s.backBtn}>
+            <Ionicons name="arrow-back" size={20} color="#fff" />
+          </TouchableOpacity>
+          <View style={s.headerCenter}>
+            <Text style={s.eyebrow}>SPORTS • COMMUNITY</Text>
+            <Text style={s.title}>
+              {sportFilter !== 'ALL' ? `${currentSport?.emoji} ${currentSport?.label}` : 'Match Centre'}
+            </Text>
+            <Text style={s.subTitle}>
+              {!selectedDate
+                ? 'Follow every game, all in one place'
+                : isSelectedToday
+                  ? `Today · ${format(selectedDate, 'MMMM d')}`
+                  : format(selectedDate, 'EEEE, MMMM d')}
+            </Text>
           </View>
-        )}
-      </View>
+          <View style={s.headerIcon}><Ionicons name="trophy-outline" size={20} color="#FFE5A3" /></View>
+        </View>
+        <View style={s.statsRow}>
+          <View style={s.statTile}>
+            <Text style={s.statValue}>{matches.length}</Text>
+            <Text style={s.statLabel}>MATCHES</Text>
+          </View>
+          <View style={s.statDivider} />
+          <View style={s.statTile}>
+            <View style={s.statValueRow}><View style={s.liveHeaderDot} /><Text style={s.statValue}>{liveCount}</Text></View>
+            <Text style={s.statLabel}>LIVE NOW</Text>
+          </View>
+          <View style={s.statDivider} />
+          <View style={s.statTile}>
+            <Text style={s.statValue}>{upcomingCount}</Text>
+            <Text style={s.statLabel}>UPCOMING</Text>
+          </View>
+        </View>
+      </LinearGradient>
 
       {/* ── Sport Selector Chips ─────────────────────────────────── */}
       <View style={s.sportsWrap}>
@@ -222,6 +246,15 @@ export default function MatchScheduleScreen() {
             </View>
           )}
           contentContainerStyle={s.listContent}
+          ListHeaderComponent={(
+            <View style={s.listHeading}>
+              <View>
+                <Text style={s.listTitle}>{statusFilter === 'LIVE' ? 'Live action' : statusFilter === 'COMPLETED' ? 'Recent results' : statusFilter === 'SCHEDULED' ? 'Upcoming fixtures' : 'All matches'}</Text>
+                <Text style={s.listSubtitle}>{matches.length} {matches.length === 1 ? 'match' : 'matches'}{selectedDate ? ` · ${format(selectedDate, 'EEE, MMM d')}` : ''}</Text>
+              </View>
+              <View style={s.countPill}><Text style={s.countPillText}>{matches.length}</Text></View>
+            </View>
+          )}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -271,46 +304,79 @@ export default function MatchScheduleScreen() {
 const s = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.background,
+    backgroundColor: '#F6F4F9',
   },
 
   // ── Top Header ──────────────────────────────────────────────────
+  hero: {
+    paddingBottom: 16,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    overflow: 'hidden',
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: COLORS.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    paddingHorizontal: 18,
+    paddingTop: 8,
+    paddingBottom: 14,
     gap: 12,
-    ...SHADOWS.sm,
   },
   backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: COLORS.surfaceAlt,
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.13)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: 'rgba(255,255,255,0.18)',
   },
   headerCenter: {
     flex: 1,
   },
+  eyebrow: {
+    color: '#D9C8F1',
+    fontSize: 9,
+    fontFamily: 'DMSans-Bold',
+    letterSpacing: 1.2,
+    marginBottom: 2,
+  },
   title: {
-    fontSize: 18,
+    fontSize: 23,
     fontFamily: 'Outfit-Bold', fontWeight: '800',
-    color: COLORS.text,
-    letterSpacing: -0.3,
+    color: '#fff',
+    letterSpacing: -0.5,
   },
   subTitle: {
     fontSize: 12,
-    color: COLORS.textMuted,
-    marginTop: 1,
+    color: '#E4D9F1',
+    marginTop: 3,
     fontFamily: 'DMSans-Medium', fontWeight: '500',
   },
+  headerIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statsRow: {
+    marginHorizontal: 18,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.11)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 11,
+  },
+  statTile: { flex: 1, alignItems: 'center', gap: 2 },
+  statValue: { color: '#fff', fontSize: 20, fontFamily: 'DMSans-Bold', fontWeight: '800' },
+  statValueRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  statLabel: { color: '#D9C8F1', fontSize: 9, fontFamily: 'DMSans-Bold', letterSpacing: 0.8 },
+  statDivider: { width: 1, height: 28, backgroundColor: 'rgba(255,255,255,0.2)' },
   liveHeaderPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -338,7 +404,8 @@ const s = StyleSheet.create({
   sportsWrap: {
     backgroundColor: COLORS.surface,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: '#EEEAF2',
+    paddingTop: 3,
   },
   sportsScroll: {
     paddingHorizontal: 14,
@@ -379,7 +446,7 @@ const s = StyleSheet.create({
   datesWrap: {
     backgroundColor: COLORS.surface,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: '#EEEAF2',
   },
   datesScroll: {
     paddingHorizontal: 14,
@@ -456,15 +523,16 @@ const s = StyleSheet.create({
   // ── Status Segment Filter ────────────────────────────────────────
   statusSection: {
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingTop: 12,
+    paddingBottom: 5,
   },
   statusSegment: {
     flexDirection: 'row',
-    backgroundColor: COLORS.surfaceAlt,
-    borderRadius: RADIUS.md,
+    backgroundColor: '#EBE7F0',
+    borderRadius: 14,
     padding: 3,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: '#EBE7F0',
   },
   segmentBtn: {
     flex: 1,
@@ -477,6 +545,7 @@ const s = StyleSheet.create({
   },
   segmentBtnActive: {
     backgroundColor: COLORS.surface,
+    borderRadius: 11,
     ...SHADOWS.sm,
   },
   statusLiveDot: {
@@ -494,10 +563,29 @@ const s = StyleSheet.create({
     color: COLORS.primary,
     fontFamily: 'DMSans-Bold', fontWeight: '700',
   },
+  listHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 14,
+    paddingBottom: 4,
+  },
+  listTitle: { color: COLORS.text, fontSize: 18, fontFamily: 'Outfit-Bold', fontWeight: '800' },
+  listSubtitle: { color: COLORS.textMuted, fontSize: 11, fontFamily: 'DMSans-Medium', marginTop: 2 },
+  countPill: {
+    minWidth: 32,
+    height: 32,
+    paddingHorizontal: 9,
+    borderRadius: 16,
+    backgroundColor: '#EEE7F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countPillText: { color: COLORS.primary, fontSize: 13, fontFamily: 'DMSans-Bold', fontWeight: '800' },
 
   // ── Match List ───────────────────────────────────────────────────
   listContent: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingBottom: 24,
     gap: 12,
   },
