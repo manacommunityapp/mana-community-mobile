@@ -6,7 +6,7 @@ import {
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { ExperienceCategory, CATEGORY_META } from '@/services/experiencesService';
+import { experiencesService, ExperienceCategory, CATEGORY_META } from '@/services/experiencesService';
 import { THEME, FONTS, SHADOWS, COLORS } from '@/constants/config';
 
 const CATEGORIES: ExperienceCategory[] = ['MOVIES', 'LIVE_EVENTS', 'SPORTS', 'KIDS_FAMILY', 'WORKSHOPS', 'OUTINGS', 'ONLINE'];
@@ -81,12 +81,40 @@ export default function CreateExperienceScreen() {
     if (step < 3) setStep((s) => (s + 1) as Step);
   };
 
-  const handleSubmit = () => {
-    if (!validateStep()) return;
-    Alert.alert(
-      'Submission unavailable',
-      'Experience submission is not connected yet. Your information has not been sent or saved.',
-    );
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!validateStep() || submitting) return;
+    setSubmitting(true);
+    try {
+      const meta = CATEGORY_META[category];
+      await experiencesService.createExperience({
+        title: title.trim(),
+        category,
+        emoji: meta?.emoji || '✨',
+        backdropColor: meta?.color || '#4F46E5',
+        description: description.trim(),
+        venue: venue.trim(),
+        venueArea: venueArea.trim(),
+        startDate: startDate.trim(),
+        startTime: startTime.trim(),
+        durationMins: durationMins.trim() ? Number(durationMins) : 60,
+        isFree,
+        priceIndividual: !isFree && priceIndividual.trim() ? Number(priceIndividual) : undefined,
+        priceGroup: !isFree && priceGroup.trim() ? Number(priceGroup) : undefined,
+        groupMinSize: !isFree && groupMinSize.trim() ? Number(groupMinSize) : undefined,
+        visibility: membersOnly ? 'MEMBERS_ONLY' : 'OPEN',
+        capacity: capacity.trim() ? Number(capacity) : 50,
+        ageSuitability: ageSuitability.trim() || undefined,
+      });
+      Alert.alert('Published!', 'Your community experience has been submitted and saved.', [
+        { text: 'OK', onPress: () => router.back() },
+      ]);
+    } catch (e: any) {
+      Alert.alert('Could not publish', e?.response?.data?.message || e?.message || 'Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

@@ -321,6 +321,44 @@ describe('groupBuyingService.verifyPickupPass', () => {
   });
 });
 
+// ── Group buying extension APIs ───────────────────────────────────────────────
+
+describe('groupBuyingService extensions', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('joins a tower group via backend endpoint', async () => {
+    mockPost.mockResolvedValueOnce({ data: { id: 7, name: 'Tower A Circle', tower: 'Tower A', memberCount: 12, isJoined: true } });
+    const grp = await groupBuyingService.joinBuyingGroup('7');
+    expect(mockPost).toHaveBeenCalledWith('/group-buying/tower-groups/7/join');
+    expect(grp.isMember).toBe(true);
+    expect(grp.memberCount).toBe(12);
+  });
+
+  it('fetches and joins monthly baskets', async () => {
+    mockGet.mockResolvedValueOnce({ data: [{ id: '1', name: 'Monthly Staples', items: [], groupPrice: 1299, targetFamilies: 25, committedFamilies: 10 }] });
+    const baskets = await groupBuyingService.getMonthlyBaskets();
+    expect(mockGet).toHaveBeenCalledWith('/group-buying/baskets');
+    expect(baskets.length).toBe(1);
+
+    mockPost.mockResolvedValueOnce({ data: { id: '1', isSubscribed: true } });
+    const joined = await groupBuyingService.joinBasket('1');
+    expect(mockPost).toHaveBeenCalledWith('/group-buying/baskets/1/join');
+    expect(joined.success).toBe(true);
+  });
+
+  it('fetches festival campaigns and buy-again suggestions', async () => {
+    mockGet.mockResolvedValueOnce({ data: [{ id: 'fest-1', name: 'Diwali Bulk', categories: [] }] });
+    const campaigns = await groupBuyingService.getFestivalCampaigns();
+    expect(mockGet).toHaveBeenCalledWith('/group-buying/festival-campaigns');
+    expect(campaigns[0].id).toBe('fest-1');
+
+    mockGet.mockResolvedValueOnce({ data: [{ id: 'ba-1', dealId: '99', productName: 'Rice 10kg', lastPrice: 520, lastBoughtDaysAgo: 5, imageUrl: '' }] });
+    const suggestions = await groupBuyingService.getBuyAgainSuggestions();
+    expect(mockGet).toHaveBeenCalledWith('/group-buying/buy-again');
+    expect(suggestions[0].dealId).toBe('99');
+  });
+});
+
 // ── SEED data invariants ──────────────────────────────────────────────────────
 
 describe('SEED_DEALS invariants', () => {

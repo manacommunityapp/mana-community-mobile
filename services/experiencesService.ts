@@ -845,6 +845,41 @@ const MOCK_COACHING: CoachingSession[] = [
 
 // ── Service ──────────────────────────────────────────────────────────────────
 
+function normalizeExperience(raw: any): Experience {
+  return {
+    id: String(raw.id),
+    title: raw.title || '',
+    category: (raw.category || 'WORKSHOPS') as ExperienceCategory,
+    emoji: raw.emoji || '✨',
+    backdrop_color: raw.backdrop_color || raw.backdropColor || '#4F46E5',
+    description: raw.description || '',
+    organizer_name: raw.organizer_name || raw.organizerName || 'Organizer',
+    organizer_verified: Boolean(raw.organizer_verified ?? raw.organizerVerified),
+    venue: raw.venue || '',
+    venue_area: raw.venue_area || raw.venueArea || '',
+    start_date: raw.start_date || raw.startDate || '',
+    end_date: raw.end_date || raw.endDate,
+    start_time: raw.start_time || raw.startTime || '',
+    duration_mins: raw.duration_mins ?? raw.durationMins,
+    is_free: Boolean(raw.is_free ?? raw.isFree),
+    price_individual: raw.price_individual ?? raw.priceIndividual,
+    price_group: raw.price_group ?? raw.priceGroup,
+    group_min_size: raw.group_min_size ?? raw.groupMinSize,
+    group_current_size: raw.group_current_size ?? raw.groupCurrentSize,
+    group_deadline: raw.group_deadline || raw.groupDeadline,
+    visibility: (raw.visibility || 'OPEN') as ExperienceVisibility,
+    community_tag: raw.community_tag || raw.communityTag,
+    capacity: raw.capacity ?? 50,
+    registered_count: raw.registered_count ?? raw.registeredCount ?? 0,
+    status: (raw.status || 'UPCOMING') as ExperienceStatus,
+    is_featured: Boolean(raw.is_featured ?? raw.isFeatured),
+    tags: Array.isArray(raw.tags) ? raw.tags : [],
+    age_suitability: raw.age_suitability || raw.ageSuitability,
+    refund_policy: raw.refund_policy || raw.refundPolicy,
+    image_url: raw.image_url || raw.imageUrl,
+  };
+}
+
 export const experiencesService = {
   async getExperiences(params?: {
     category?: ExperienceCategory;
@@ -852,136 +887,110 @@ export const experiencesService = {
     community?: string;
     featured?: boolean;
   }): Promise<Experience[]> {
-    try {
-      const { data } = await api.get<Experience[]>('/v1/experiences', {
-        params: {
-          category: params?.category,
-          query: params?.query,
-          community: params?.community,
-          featured: params?.featured ? true : undefined,
-        },
-      });
-      if (Array.isArray(data) && data.length > 0) return data;
-    } catch {}
-    let result = [...MOCK_EXPERIENCES];
-    if (params?.category) result = result.filter(e => e.category === params.category);
-    if (params?.query) {
-      const q = params.query.toLowerCase();
-      result = result.filter(e =>
-        e.title.toLowerCase().includes(q) ||
-        e.description.toLowerCase().includes(q) ||
-        e.tags.some(t => t.toLowerCase().includes(q))
-      );
-    }
-    if (params?.featured) result = result.filter(e => e.is_featured);
-    return result;
+    const { data } = await api.get<any[]>('/v1/experiences', {
+      params: {
+        category: params?.category,
+        query: params?.query,
+        community: params?.community,
+        featured: params?.featured ? true : undefined,
+      },
+    });
+    return Array.isArray(data) ? data.map(normalizeExperience) : [];
+  },
+
+  async createExperience(payload: {
+    title: string;
+    category: ExperienceCategory;
+    emoji?: string;
+    backdropColor?: string;
+    description: string;
+    venue: string;
+    venueArea: string;
+    startDate: string;
+    startTime: string;
+    durationMins?: number;
+    isFree: boolean;
+    priceIndividual?: number;
+    priceGroup?: number;
+    groupMinSize?: number;
+    visibility?: ExperienceVisibility;
+    capacity: number;
+    ageSuitability?: string;
+  }): Promise<Experience> {
+    const { data } = await api.post<any>('/v1/experiences', payload);
+    return normalizeExperience(data);
   },
 
   async getExperience(id: string): Promise<Experience | null> {
-    try {
-      const { data } = await api.get<{ experience?: Experience } | Experience>(`/v1/experiences/${encodeURIComponent(id)}`);
-      if (data) {
-        if ('experience' in data && data.experience) return data.experience;
-        return data as Experience;
-      }
-    } catch {}
-    return MOCK_EXPERIENCES.find(e => e.id === id) ?? null;
+    const { data } = await api.get<{ experience?: any } | any>(`/v1/experiences/${encodeURIComponent(id)}`);
+    if (!data) return null;
+    if ('experience' in data && data.experience) return normalizeExperience(data.experience);
+    return normalizeExperience(data);
   },
 
   async getMyBookings(): Promise<ExperienceBooking[]> {
-    try {
-      const { data } = await api.get<any[]>('/v1/experiences/my-bookings');
-      if (Array.isArray(data)) {
-        return data.map((b: any) => ({
-          booking_id: b.booking_id || b.bookingId,
-          experience_id: b.experience_id || b.experienceId,
-          experience_title: b.experience_title || b.experienceTitle,
-          category: b.category,
-          emoji: b.emoji,
-          backdrop_color: b.backdrop_color || b.backdropColor,
-          ticket_type: b.ticket_type || b.ticketType,
-          attendee_count: b.attendee_count ?? b.attendeeCount ?? 1,
-          total_amount: b.total_amount ?? b.totalAmount ?? 0,
-          original_amount: b.original_amount ?? b.originalAmount,
-          discount_amount: b.discount_amount ?? b.discountAmount,
-          coupon_code: b.coupon_code || b.couponCode,
-          status: b.status,
-          booked_at: b.booked_at || b.bookedAt,
-          qr_data: b.qr_data || b.qrData,
-          qr_pass_code: b.qr_pass_code || b.qrPassCode || b.bookingId || b.booking_id,
-          venue: b.venue,
-          start_date: b.start_date || b.startDate,
-          start_time: b.start_time || b.startTime,
-          refund_status: b.refund_status || b.refundStatus,
-          family_members: b.family_members || b.familyMembers,
-        }));
-      }
-    } catch {}
-    return MOCK_BOOKINGS;
+    const { data } = await api.get<any[]>('/v1/experiences/my-bookings');
+    if (!Array.isArray(data)) return [];
+    return data.map((b: any) => ({
+      booking_id: b.booking_id || b.bookingId,
+      experience_id: b.experience_id || b.experienceId,
+      experience_title: b.experience_title || b.experienceTitle,
+      category: b.category,
+      emoji: b.emoji,
+      backdrop_color: b.backdrop_color || b.backdropColor,
+      ticket_type: b.ticket_type || b.ticketType,
+      attendee_count: b.attendee_count ?? b.attendeeCount ?? 1,
+      total_amount: b.total_amount ?? b.totalAmount ?? 0,
+      original_amount: b.original_amount ?? b.originalAmount,
+      discount_amount: b.discount_amount ?? b.discountAmount,
+      coupon_code: b.coupon_code || b.couponCode,
+      status: b.status,
+      booked_at: b.booked_at || b.bookedAt,
+      qr_data: b.qr_data || b.qrData,
+      qr_pass_code: b.qr_pass_code || b.qrPassCode || b.bookingId || b.booking_id,
+      venue: b.venue,
+      start_date: b.start_date || b.startDate,
+      start_time: b.start_time || b.startTime,
+      refund_status: b.refund_status || b.refundStatus,
+      family_members: b.family_members || b.familyMembers,
+    }));
   },
 
   async bookExperience(req: BookingRequest): Promise<ExperienceBooking> {
-    try {
-      const { data } = await api.post<any>('/v1/experiences/book', req);
-      if (data?.booking_id || data?.bookingId) {
-        return {
-          booking_id: data.booking_id || data.bookingId,
-          experience_id: req.experience_id,
-          experience_title: data.experience_title || data.experienceTitle || '',
-          category: data.category || 'WORKSHOPS',
-          emoji: data.emoji || '✨',
-          backdrop_color: data.backdrop_color || data.backdropColor || '#059669',
-          ticket_type: req.ticket_type,
-          attendee_count: req.attendee_count,
-          total_amount: data.total_amount ?? data.totalAmount ?? 0,
-          status: (data.status || 'CONFIRMED') as BookingStatus,
-          booked_at: data.booked_at || data.bookedAt || new Date().toISOString(),
-          qr_data: data.qr_data || data.qrData || `${data.bookingId || data.booking_id}|${req.experience_id}`,
-          qr_pass_code: data.bookingId || data.booking_id,
-          venue: data.venue,
-          start_date: data.startDate || data.start_date,
-          start_time: data.startTime || data.start_time,
-          payment_ref: data.payment_ref,
-          upi_intent_url: data.upi_intent_url || data.upiIntentUrl,
-        };
-      }
-    } catch {}
-    const exp = MOCK_EXPERIENCES.find(e => e.id === req.experience_id)!;
-    const bookingId = `EXP-BK-${Date.now()}`;
-    const amount = exp.is_free
-      ? 0
-      : req.is_group_booking && exp.price_group
-        ? exp.price_group * req.attendee_count
-        : (exp.price_individual ?? 0) * req.attendee_count;
-    const tr = `EXP-TXN-${Date.now()}`;
+    const { data } = await api.post<any>('/v1/experiences/book', {
+      experienceId: req.experience_id,
+      attendeeCount: req.attendee_count,
+      ticketType: req.ticket_type,
+      couponCode: req.coupon_code,
+      familyMembers: req.family_members,
+    });
+    if (!data?.booking_id && !data?.bookingId) {
+      throw new Error('Booking was not confirmed by the server.');
+    }
     return {
-      booking_id: bookingId,
+      booking_id: data.booking_id || data.bookingId,
       experience_id: req.experience_id,
-      experience_title: exp.title,
-      category: exp.category,
-      emoji: exp.emoji,
-      backdrop_color: exp.backdrop_color,
+      experience_title: data.experience_title || data.experienceTitle || '',
+      category: data.category || 'WORKSHOPS',
+      emoji: data.emoji || '✨',
+      backdrop_color: data.backdrop_color || data.backdropColor || '#059669',
       ticket_type: req.ticket_type,
       attendee_count: req.attendee_count,
-      total_amount: amount,
-      status: 'CONFIRMED',
-      booked_at: new Date().toISOString(),
-      qr_data: `${bookingId}|${req.experience_id}|${req.ticket_type}|${req.attendee_count}|${amount}`,
-      qr_pass_code: bookingId,
-      venue: exp.venue,
-      start_date: exp.start_date,
-      start_time: exp.start_time,
-      ...(amount > 0 && {
-        payment_ref: tr,
-        upi_intent_url: `upi://pay?pa=experiences@setu&pn=Mana+Experiences&am=${amount.toFixed(2)}&cu=INR&tr=${tr}&tn=Experience+${bookingId}`,
-      }),
+      total_amount: data.total_amount ?? data.totalAmount ?? 0,
+      status: (data.status || 'CONFIRMED') as BookingStatus,
+      booked_at: data.booked_at || data.bookedAt || new Date().toISOString(),
+      qr_data: data.qr_data || data.qrData || `${data.bookingId || data.booking_id}|${req.experience_id}`,
+      qr_pass_code: data.bookingId || data.booking_id,
+      venue: data.venue,
+      start_date: data.startDate || data.start_date,
+      start_time: data.startTime || data.start_time,
+      payment_ref: data.payment_ref,
+      upi_intent_url: data.upi_intent_url || data.upiIntentUrl,
     };
   },
 
   async cancelBooking(bookingId: string): Promise<void> {
-    try {
-      await api.post(`/v1/experiences/bookings/${encodeURIComponent(bookingId)}/cancel`);
-    } catch {}
+    await api.post(`/v1/experiences/bookings/${encodeURIComponent(bookingId)}/cancel`);
   },
 
   // ── P2 Methods ──────────────────────────────────────────────────────────────
@@ -1030,146 +1039,75 @@ export const experiencesService = {
   },
 
   async joinWaitlist(experienceId: string, name: string, phone: string): Promise<WaitlistEntry> {
-    try {
-      const { data } = await api.post<any>('/v1/experiences/waitlist', {
-        experienceId,
-        name,
-        phone,
-      });
-      if (data?.waitlistId || data?.waitlist_id) {
-        return {
-          waitlist_id: data.waitlist_id || data.waitlistId,
-          experience_id: experienceId,
-          position: data.position || 1,
-          name,
-          phone,
-          joined_at: data.joinedAt || data.joined_at || new Date().toISOString(),
-        };
-      }
-    } catch {}
-    return {
-      waitlist_id: `WL-${Date.now()}`,
-      experience_id: experienceId,
-      position: Math.floor(Math.random() * 5) + 1,
+    const { data } = await api.post<any>('/v1/experiences/waitlist', {
+      experienceId,
       name,
       phone,
-      joined_at: new Date().toISOString(),
+    });
+    return {
+      waitlist_id: data.waitlist_id || data.waitlistId,
+      experience_id: experienceId,
+      position: data.position || 1,
+      name,
+      phone,
+      joined_at: data.joinedAt || data.joined_at || new Date().toISOString(),
     };
   },
 
   async requestRefund(bookingId: string, reason: string, amount: number): Promise<RefundRequest> {
-    try {
-      const { data } = await api.post<any>('/v1/experiences/refund', {
-        bookingId,
-        reason,
-        amount,
-      });
-      if (data?.refundId || data?.refund_id) {
-        return {
-          refund_id: data.refund_id || data.refundId,
-          booking_id: bookingId,
-          reason,
-          amount_requested: data.amountRequested ?? data.amount_requested ?? amount,
-          status: (data.status || 'REQUESTED') as 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'PROCESSED',
-          requested_at: data.requestedAt || data.requested_at || new Date().toISOString(),
-          estimated_days: data.estimatedDays ?? data.estimated_days ?? 5,
-        };
-      }
-    } catch {}
+    const { data } = await api.post<any>('/v1/experiences/refund', {
+      bookingId,
+      reason,
+      amount,
+    });
     return {
-      refund_id: `REF-${Date.now()}`,
+      refund_id: data.refund_id || data.refundId,
       booking_id: bookingId,
       reason,
-      amount_requested: amount,
-      status: 'REQUESTED',
-      requested_at: new Date().toISOString(),
-      estimated_days: 5,
+      amount_requested: data.amountRequested ?? data.amount_requested ?? amount,
+      status: (data.status || 'REQUESTED') as 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'PROCESSED',
+      requested_at: data.requestedAt || data.requested_at || new Date().toISOString(),
+      estimated_days: data.estimatedDays ?? data.estimated_days ?? 5,
     };
   },
 
   async getMyOrganizedExperiences(): Promise<Experience[]> {
-    try {
-      const { data } = await api.get<Experience[]>('/v1/experiences/organizer');
-      if (Array.isArray(data)) return data;
-    } catch {}
-    return MOCK_EXPERIENCES.filter(e => e.organizer_verified).slice(0, 4);
+    const { data } = await api.get<any[]>('/v1/experiences/organizer');
+    return Array.isArray(data) ? data.map(normalizeExperience) : [];
   },
 
   async getOrganizerReport(experienceId: string): Promise<OrganizerReport> {
-    try {
-      const { data } = await api.get<any>(`/v1/experiences/organizer/${encodeURIComponent(experienceId)}/report`);
-      if (data && (data.experienceId || data.experience_id)) {
-        return {
-          experience_id: data.experienceId || data.experience_id,
-          experience_title: data.experienceTitle || data.experience_title,
-          emoji: data.emoji,
-          backdrop_color: data.backdropColor || data.backdrop_color,
-          start_date: data.startDate || data.start_date,
-          venue: data.venue,
-          capacity: data.capacity,
-          registered_count: data.registeredCount ?? data.registered_count ?? 0,
-          checked_in_count: data.checkedInCount ?? data.checked_in_count ?? 0,
-          gross_revenue: data.grossRevenue ?? data.gross_revenue ?? 0,
-          platform_fee: data.platformFee ?? data.platform_fee ?? 0,
-          net_settlement: data.netSettlement ?? data.net_settlement ?? 0,
-          refunds_total: data.refundsTotal ?? data.refunds_total ?? 0,
-          ticket_breakdown: data.ticketBreakdown || data.ticket_breakdown || [],
-          coupon_usage_count: data.couponUsageCount ?? data.coupon_usage_count ?? 0,
-          attendees: (data.attendees || []).map((a: any) => ({
-            booking_id: a.bookingId || a.booking_id,
-            name: a.name,
-            phone: a.phone,
-            ticket_type: a.ticketType || a.ticket_type,
-            attendee_count: a.attendeeCount ?? a.attendee_count ?? 1,
-            amount_paid: a.amountPaid ?? a.amount_paid ?? 0,
-            status: a.status,
-            booked_at: a.bookedAt || a.booked_at,
-            checked_in: Boolean(a.checkedIn || a.checked_in),
-            checked_in_at: a.checkedInAt || a.checked_in_at,
-            coupon_used: a.couponUsed || a.coupon_used,
-            refund_status: a.refundStatus || a.refund_status,
-          })),
-        };
-      }
-    } catch {}
-    const exp = MOCK_EXPERIENCES.find(e => e.id === experienceId)!;
-    const grossRevenue = exp.is_free ? 0 : (exp.price_individual ?? 0) * exp.registered_count;
-    const platformFee = Math.round(grossRevenue * 0.05);
-    const mockAttendees: OrganizerAttendee[] = Array.from({ length: Math.min(exp.registered_count, 8) }, (_, i) => ({
-      booking_id: `EXP-BK-${1000 + i}`,
-      name: ['Priya Reddy', 'Kiran Kumar', 'Ananya Singh', 'Rahul Verma', 'Sunita Patel', 'Arun Sharma', 'Deepa Nair', 'Vijay Iyer'][i],
-      phone: `98${String(40000000 + i * 1111111).slice(0, 8)}`,
-      ticket_type: ['GENERAL', 'FAMILY', 'GROUP', 'GENERAL', 'VIP', 'GENERAL', 'FAMILY', 'GENERAL'][i] as string,
-      attendee_count: [1, 3, 5, 2, 1, 1, 2, 1][i],
-      amount_paid: exp.is_free ? 0 : ([699, 0, 3495, 1398, 699, 699, 1398, 699][i] as number),
-      status: (['CONFIRMED', 'CONFIRMED', 'CONFIRMED', 'ATTENDED', 'CONFIRMED', 'ATTENDED', 'CANCELLED', 'CONFIRMED'][i]) as BookingStatus,
-      booked_at: new Date(Date.now() - (i + 1) * 86400000).toISOString(),
-      checked_in: [false, false, false, true, false, true, false, false][i],
-      checked_in_at: [undefined, undefined, undefined, new Date(Date.now() - 3600000).toISOString(), undefined, new Date(Date.now() - 3600000).toISOString(), undefined, undefined][i],
-      coupon_used: i === 1 ? 'MANA10' : undefined,
-      refund_status: i === 6 ? 'REQUESTED' : 'NONE',
-    }));
+    const { data } = await api.get<any>(`/v1/experiences/organizer/${encodeURIComponent(experienceId)}/report`);
     return {
-      experience_id: experienceId,
-      experience_title: exp.title,
-      emoji: exp.emoji,
-      backdrop_color: exp.backdrop_color,
-      start_date: exp.start_date,
-      venue: exp.venue,
-      capacity: exp.capacity,
-      registered_count: exp.registered_count,
-      checked_in_count: mockAttendees.filter(a => a.checked_in).length,
-      gross_revenue: grossRevenue,
-      platform_fee: platformFee,
-      net_settlement: grossRevenue - platformFee,
-      refunds_total: mockAttendees.filter(a => a.refund_status === 'REQUESTED' || a.refund_status === 'PROCESSED').reduce((s, a) => s + a.amount_paid, 0),
-      ticket_breakdown: [
-        { type: 'General', count: mockAttendees.filter(a => a.ticket_type === 'GENERAL').length, revenue: mockAttendees.filter(a => a.ticket_type === 'GENERAL').reduce((s, a) => s + a.amount_paid, 0) },
-        { type: 'Family', count: mockAttendees.filter(a => a.ticket_type === 'FAMILY').length, revenue: mockAttendees.filter(a => a.ticket_type === 'FAMILY').reduce((s, a) => s + a.amount_paid, 0) },
-        { type: 'Group', count: mockAttendees.filter(a => a.ticket_type === 'GROUP').length, revenue: mockAttendees.filter(a => a.ticket_type === 'GROUP').reduce((s, a) => s + a.amount_paid, 0) },
-      ].filter(t => t.count > 0),
-      coupon_usage_count: mockAttendees.filter(a => a.coupon_used).length,
-      attendees: mockAttendees,
+      experience_id: data.experienceId || data.experience_id,
+      experience_title: data.experienceTitle || data.experience_title,
+      emoji: data.emoji,
+      backdrop_color: data.backdropColor || data.backdrop_color,
+      start_date: data.startDate || data.start_date,
+      venue: data.venue,
+      capacity: data.capacity ?? 0,
+      registered_count: data.registeredCount ?? data.registered_count ?? 0,
+      checked_in_count: data.checkedInCount ?? data.checked_in_count ?? 0,
+      gross_revenue: data.grossRevenue ?? data.gross_revenue ?? 0,
+      platform_fee: data.platformFee ?? data.platform_fee ?? 0,
+      net_settlement: data.netSettlement ?? data.net_settlement ?? 0,
+      refunds_total: data.refundsTotal ?? data.refund_total ?? data.refunds_total ?? 0,
+      ticket_breakdown: data.ticketBreakdown || data.ticket_breakdown || [],
+      coupon_usage_count: data.couponUsageCount ?? data.coupon_usage_count ?? 0,
+      attendees: (data.attendees || []).map((a: any) => ({
+        booking_id: a.bookingId || a.booking_id,
+        name: a.name,
+        phone: a.phone,
+        ticket_type: a.ticketType || a.ticket_type,
+        attendee_count: a.attendeeCount ?? a.attendee_count ?? 1,
+        amount_paid: a.amountPaid ?? a.amount_paid ?? 0,
+        status: a.status,
+        booked_at: a.bookedAt || a.booked_at,
+        checked_in: Boolean(a.checkedIn || a.checked_in),
+        checked_in_at: a.checkedInAt || a.checked_in_at,
+        coupon_used: a.couponUsed || a.coupon_used,
+        refund_status: a.refundStatus || a.refund_status,
+      })),
     };
   },
 
