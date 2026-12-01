@@ -3,10 +3,10 @@ import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
 import type { GroupOrderDto } from '@/types/groupBuying';
+import QrCodeDisplay from '@/components/common/QrCodeDisplay';
 
 export default function QRPickupPass({ order }: { order: GroupOrderDto }) {
-  const token = order.qrCode;
-  // QR visual represented as block pattern (real implementation would use react-native-qrcode-svg)
+  const token = (order.qrCode || order.pickupQrCode || order.qrToken || '').trim();
   return (
     <View style={s.pass}>
       <View style={s.header}>
@@ -21,9 +21,11 @@ export default function QRPickupPass({ order }: { order: GroupOrderDto }) {
       {/* QR Block */}
       <View style={s.qrBox}>
         <View style={s.qrInner}>
-          <Ionicons name="qr-code-outline" size={100} color={COLORS.text} />
+          <QrCodeDisplay value={token} size={136} color={COLORS.text} backgroundColor="#FFFFFF" />
         </View>
-        <Text style={s.tokenText}>{(token || "").slice(0, 22)}…</Text>
+        <Text style={s.tokenText}>
+          {token ? (token.length > 22 ? `${token.slice(0, 22)}…` : token) : 'Pickup token unavailable'}
+        </Text>
       </View>
       {/* Order details */}
       <View style={s.details}>

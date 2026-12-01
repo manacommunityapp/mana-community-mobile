@@ -16,6 +16,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { COLORS, SPACING, RADIUS, SHADOWS } from '@/constants/config';
 import { offersService } from '@/services/offersService';
 import type { UserOfferClaim } from '@/types/offers';
+import QrCodeDisplay from '@/components/common/QrCodeDisplay';
 
 export default function MyClaimsScreen() {
   const qc = useQueryClient();
@@ -251,9 +252,14 @@ export default function MyClaimsScreen() {
                 <Text style={styles.qrBizTitle}>{activeQrModal.businessName}</Text>
                 <Text style={styles.qrDealTitle}>{activeQrModal.offerTitle}</Text>
 
-                {/* Big Simulated QR Box */}
+                {/* Voucher QR Box */}
                 <View style={styles.bigQrBox}>
-                  <Ionicons name="qr-code" size={160} color="#1E1B4B" />
+                  <QrCodeDisplay
+                    value={activeQrModal.voucherCode}
+                    size={160}
+                    color="#1E1B4B"
+                    backgroundColor="#FFFFFF"
+                  />
                   <Text style={styles.bigCodeText}>{activeQrModal.voucherCode}</Text>
                   {activeQrModal.counterPin && (
                     <View style={styles.pinBox}>

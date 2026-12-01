@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { COLORS, SPACING, RADIUS, SHADOWS } from '@/constants/config';
 import { academyService } from '@/services/academyService';
+import QrCodeDisplay from '@/components/common/QrCodeDisplay';
 import type {
   UserEnrollment,
   DigitalCertificate,
@@ -482,7 +483,12 @@ export default function MyLearningScreen() {
                 <Text style={styles.passModalTime}>⏰ {activePassModal.startDate} · {activePassModal.startTime}</Text>
 
                 <View style={styles.simulatedQrBox}>
-                  <Ionicons name="qr-code" size={130} color="#1E1B4B" />
+                  <QrCodeDisplay
+                    value={activePassModal.qrCheckInToken}
+                    size={136}
+                    color="#1E1B4B"
+                    backgroundColor="#FFFFFF"
+                  />
                   <Text style={styles.qrTokenText}>{activePassModal.qrCheckInToken}</Text>
                 </View>
 
