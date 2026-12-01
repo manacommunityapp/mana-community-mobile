@@ -1,12 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  ActivityIndicator,
   StatusBar,
-  Dimensions,
   Modal,
   TextInput,
   Alert,
@@ -14,40 +12,19 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { CameraView, useCameraPermissions } from 'expo-camera';
-import {
-  biometricAccessService,
-  type KioskPunchType,
-  type KioskAttendanceResult,
-} from '@/services/biometricAccessService';
-import { COLORS, SHADOWS, RADIUS, FONTS } from '@/constants/config';
-
-const { width, height } = Dimensions.get('window');
+import { biometricAccessService, type KioskPunchType } from '@/services/biometricAccessService';
 
 export default function MobileFaceKioskScreen() {
   const router = useRouter();
-  const [permission, requestPermission] = useCameraPermissions();
   const [punchMode, setPunchMode] = useState<KioskPunchType>('CLOCK_IN');
-  const [facing, setFacing] = useState<'front' | 'back'>('front');
-  const [isScanning, setIsScanning] = useState<boolean>(false);
-  const [lastMatch, setLastMatch] = useState<KioskAttendanceResult | null>(null);
-  const [relayActive, setRelayActive] = useState<boolean>(false);
-  const [relaySecondsLeft, setRelaySecondsLeft] = useState<number>(0);
   const [offlineCount, setOfflineCount] = useState<number>(0);
-  const [isOnline, setIsOnline] = useState<boolean>(true);
 
   // Admin PIN modal
   const [pinModalOpen, setPinModalOpen] = useState<boolean>(false);
   const [pinInput, setPinInput] = useState<string>('');
 
-  const countdownTimer = useRef<any>(null);
-
   useEffect(() => {
     refreshQueue();
-    if (!permission?.granted) {
-      requestPermission();
-    }
 
     // Auto-sync offline punches periodically every 30 seconds when network is restored
     const autoSyncInterval = setInterval(async () => {
@@ -64,58 +41,24 @@ export default function MobileFaceKioskScreen() {
     }, 30000);
 
     return () => clearInterval(autoSyncInterval);
-  }, [permission]);
+  }, []);
 
   const refreshQueue = async () => {
     const punches = await biometricAccessService.getOfflinePunches();
     setOfflineCount(punches.filter((p) => !p.synced).length);
   };
 
-  const handleTriggerPunch = async (simulatedRole?: 'DOMESTIC_STAFF' | 'SECURITY_GUARD' | 'VENDOR_WORKER') => {
-    if (isScanning || relayActive) return;
-    setIsScanning(true);
-
-    try {
-      const res = await biometricAccessService.recordKioskAttendance({
-        societyId: 1,
-        turnstileCode: 'TS-MAIN-ENTRY-01',
-        punchType: punchMode,
-        confidenceScore: 0.952,
-        timestamp: new Date().toISOString(),
-        isLivenessVerified: true,
-      });
-
-      setLastMatch(res);
-      triggerRelayCountdown(3);
-      refreshQueue();
-    } catch {
-      Alert.alert('Scan Issue', 'Attendance logged to offline cache.');
-    } finally {
-      setIsScanning(false);
-    }
-  };
-
-  const triggerRelayCountdown = (seconds: number) => {
-    setRelayActive(true);
-    setRelaySecondsLeft(seconds);
-    if (countdownTimer.current) clearInterval(countdownTimer.current);
-
-    countdownTimer.current = setInterval(() => {
-      setRelaySecondsLeft((prev) => {
-        if (prev <= 1) {
-          if (countdownTimer.current) clearInterval(countdownTimer.current);
-          setRelayActive(false);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+  const handleTriggerPunch = () => {
+    Alert.alert(
+      'Biometric verification unavailable',
+      'A trusted face verifier is not configured. No attendance was recorded and the gate remains locked.',
+    );
   };
 
   const handleSyncPunches = async () => {
     const res = await biometricAccessService.syncOfflinePunches();
     refreshQueue();
-    Alert.alert('Offline Sync', `Synced ${res.synced} offline punch records to cloud.`);
+    Alert.alert('Offline Sync', `${res.synced} accepted; ${res.failed} remain pending because the server did not confirm them.`);
   };
 
   const handleVerifyPin = () => {
@@ -132,18 +75,10 @@ export default function MobileFaceKioskScreen() {
     <View style={s.container}>
       <StatusBar hidden />
 
-      {/* Live Camera View with fallback */}
-      {permission?.granted ? (
-        <CameraView style={StyleSheet.absoluteFill} facing={facing} />
-      ) : (
-        <View style={[StyleSheet.absoluteFill, s.cameraFallback]}>
-          <Ionicons name="camera-reverse-outline" size={64} color="#64748B" />
-          <Text style={s.cameraFallbackText}>Camera Access Standby</Text>
-          <TouchableOpacity style={s.permissionBtn} onPress={requestPermission}>
-            <Text style={s.permissionBtnText}>Grant Camera Permission</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+      <View style={[StyleSheet.absoluteFill, s.cameraFallback]}>
+        <Ionicons name="lock-closed" size={64} color="#F59E0B" />
+        <Text style={s.cameraFallbackText}>Biometric access is disabled</Text>
+      </View>
 
       {/* Dark Vignette Overlay */}
       <View style={s.vignette} pointerEvents="none" />
@@ -155,8 +90,8 @@ export default function MobileFaceKioskScreen() {
             <Ionicons name="scan-circle" size={24} color="#10B981" />
           </View>
           <View>
-            <Text style={s.kioskTitle}>Truein-Parity Face Kiosk</Text>
-            <Text style={s.kioskSub}>Gate Turnstile TS-MAIN-ENTRY-01</Text>
+            <Text style={s.kioskTitle}>Face Access Kiosk</Text>
+            <Text style={s.kioskSub}>Trusted verifier unavailable</Text>
           </View>
         </View>
 
@@ -197,7 +132,7 @@ export default function MobileFaceKioskScreen() {
         <View
           style={[
             s.reticle,
-            relayActive ? s.reticleSuccess : isScanning ? s.reticleScanning : s.reticleIdle,
+            s.reticleIdle,
           ]}
         >
           {/* Reticle Corner Brackets */}
@@ -207,89 +142,26 @@ export default function MobileFaceKioskScreen() {
           <View style={[s.bracket, s.bottomRight]} />
 
           {/* Center Scan Indicator */}
-          {relayActive ? (
-            <Ionicons name="checkmark-circle" size={64} color="#10B981" />
-          ) : isScanning ? (
-            <ActivityIndicator size="large" color="#22D3EE" />
-          ) : (
-            <Ionicons name="person-circle-outline" size={80} color="rgba(255,255,255,0.4)" />
-          )}
+          <Ionicons name="lock-closed" size={64} color="#F59E0B" />
         </View>
 
         {/* Status Banner */}
         <View style={s.statusPill}>
           <Text style={s.statusPillText}>
-            {relayActive
-              ? `ACCESS GRANTED • GATE UNLOCKED (${relaySecondsLeft}s)`
-              : isScanning
-              ? 'Analyzing Face Vectors & Anti-Spoof Liveness...'
-              : 'Look straight at camera for touchless attendance'}
+            Gate remains locked until trusted verification is configured
           </Text>
         </View>
       </View>
 
-      {/* Bottom Result Card & Quick Simulators */}
+      {/* Bottom status and safe verification action */}
       <SafeAreaView style={s.bottomContainer} edges={['bottom']}>
-        {lastMatch ? (
-          <View style={s.resultCard}>
-            <View style={s.resultHeader}>
-              <View>
-                <Text style={s.resultName}>{lastMatch.userFullName}</Text>
-                <Text style={s.resultRole}>
-                  {lastMatch.roleName} • {lastMatch.contractorAgencyName || 'Apartment Staff'}
-                </Text>
-              </View>
-              <View style={s.confidenceBadge}>
-                <Text style={s.confidenceText}>{(lastMatch.confidenceScore * 100).toFixed(1)}%</Text>
-              </View>
-            </View>
-
-            <View style={s.resultDetails}>
-              <Text style={s.detailText}>
-                Shift: <Text style={s.detailBold}>{lastMatch.shiftName || 'Standard Day'}</Text>
-              </Text>
-              <Text style={s.detailText}>
-                Punch: <Text style={s.detailBold}>{lastMatch.punchType.replace('_', ' ')}</Text>
-              </Text>
-              {lastMatch.workHoursToday && (
-                <Text style={s.detailText}>
-                  Hours Today: <Text style={s.detailBoldGreen}>{lastMatch.workHoursToday}</Text>
-                </Text>
-              )}
-            </View>
-          </View>
-        ) : (
-          <View style={s.readyCard}>
-            <Text style={s.readyTitle}>Kiosk Terminal Ready</Text>
-            <Text style={s.readySub}>Sub-second AI matching with DPDP Act 2023 s.6 legal consent verification</Text>
-          </View>
-        )}
-
-        {/* Quick Simulation Trigger Bar */}
+        <View style={s.readyCard}>
+          <Text style={s.readyTitle}>Biometric verification is unavailable</Text>
+          <Text style={s.readySub}>No face scan, attendance event, or gate unlock will be simulated.</Text>
+        </View>
         <View style={s.simBar}>
-          <TouchableOpacity
-            style={s.simBtn}
-            onPress={() => handleTriggerPunch('DOMESTIC_STAFF')}
-          >
-            <Text style={s.simBtnText}>Simulate Maid</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={s.simBtn}
-            onPress={() => handleTriggerPunch('SECURITY_GUARD')}
-          >
-            <Text style={s.simBtnText}>Simulate Guard</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={s.simBtn}
-            onPress={() => handleTriggerPunch('VENDOR_WORKER')}
-          >
-            <Text style={s.simBtnText}>Simulate Contractor</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={s.flipBtn}
-            onPress={() => setFacing((f) => (f === 'front' ? 'back' : 'front'))}
-          >
-            <Ionicons name="camera-reverse" size={18} color="#FFF" />
+          <TouchableOpacity style={s.simBtn} onPress={handleTriggerPunch}>
+            <Text style={s.simBtnText}>Check verification status</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -300,7 +172,7 @@ export default function MobileFaceKioskScreen() {
           <View style={s.modalContent}>
             <Ionicons name="key" size={32} color="#06B6D4" style={{ alignSelf: 'center', marginBottom: 12 }} />
             <Text style={s.modalTitle}>Admin Terminal PIN</Text>
-            <Text style={s.modalSub}>Enter Kiosk PIN to exit or configure hardware. (Default: 1234)</Text>
+            <Text style={s.modalSub}>Enter Kiosk PIN to exit or configure hardware.</Text>
 
             <TextInput
               style={s.pinInput}
