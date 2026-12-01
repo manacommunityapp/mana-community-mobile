@@ -48,28 +48,6 @@ function SportScore({ match }: { match: MatchDto }) {
     );
   }
 
-  if (sport === 'CRICKET') {
-    const awayNotStarted = match.status !== 'COMPLETED' && !dispAway && !match.awayOvers;
-    return (
-      <View style={ss.scoreContent}>
-        <View style={ss.scorePair}>
-          <Text style={ss.cricketScore} numberOfLines={1} adjustsFontSizeToFit>{dispHome ? String(dispHome) : `${match.homeScore}/${match.homeWickets ?? 0}`}</Text>
-          <Text style={ss.scoreDash}>–</Text>
-          {awayNotStarted ? (
-            <Text style={ss.pending}>Yet to bat</Text>
-          ) : (
-            <Text style={ss.cricketScore} numberOfLines={1} adjustsFontSizeToFit>{dispAway ? String(dispAway) : `${match.awayScore}/${match.awayWickets ?? 0}`}</Text>
-          )}
-        </View>
-        {(match.homeOvers || match.awayOvers || match.currentPeriod) && (
-          <Text style={ss.period} numberOfLines={1}>
-            {match.currentPeriod || [match.homeOvers && `${match.homeOvers} ov`, match.awayOvers && `${match.awayOvers} ov`].filter(Boolean).join(' · ')}
-          </Text>
-        )}
-      </View>
-    );
-  }
-
   if (isSetBasedSport(sport)) {
     return (
       <View style={ss.setsRow}>
@@ -89,6 +67,48 @@ function SportScore({ match }: { match: MatchDto }) {
         <Text style={ss.genericScore}>{match.awayScore}</Text>
       </View>
       {!!match.currentPeriod && <Text style={ss.period}>{match.currentPeriod}</Text>}
+    </View>
+  );
+}
+
+function getCricketScore(match: MatchDto, home: boolean): { score: string; detail?: string } {
+  const display = (home ? match.homeScoreDisplay : match.awayScoreDisplay)?.trim();
+  const overs = home ? match.homeOvers : match.awayOvers;
+  const wickets = home ? match.homeWickets : match.awayWickets;
+  const runs = home ? match.homeScore : match.awayScore;
+
+  if (display) {
+    if (/pending|yet to bat/i.test(display)) return { score: 'Pending' };
+    return { score: display };
+  }
+  if (!home && match.status !== 'COMPLETED' && !overs && !runs && !wickets) {
+    return { score: 'Pending' };
+  }
+
+  return {
+    score: `${runs}/${wickets ?? 0}`,
+    detail: overs ? `${overs} ov` : undefined,
+  };
+}
+
+function CricketTeamScoreRow({ match, home, won }: { match: MatchDto; home: boolean; won: boolean }) {
+  const teamName = home ? match.homeTeamName : match.awayTeamName;
+  const teamEmoji = home ? match.homeTeamEmoji : match.awayTeamEmoji;
+  const { score, detail } = getCricketScore(match, home);
+
+  return (
+    <View style={c.cricketTeamRow}>
+      <View style={c.cricketTeamInfo}>
+        <View style={c.cricketAvatar}><Text style={c.teamEmoji}>{teamEmoji || '🏅'}</Text></View>
+        <Text style={[c.cricketTeamName, won && c.teamWon]} numberOfLines={1}>{teamName}</Text>
+        {won && <Ionicons name="trophy" size={13} color="#0B8C65" />}
+      </View>
+      <View style={c.cricketScoreInfo}>
+        <Text style={[c.cricketScoreValue, score === 'Pending' && c.cricketPending]} numberOfLines={2} adjustsFontSizeToFit>
+          {score}
+        </Text>
+        {detail && <Text style={c.cricketOvers}>{detail}</Text>}
+      </View>
     </View>
   );
 }
@@ -207,45 +227,48 @@ export function ScoreCard({ match, compact = false }: ScoreCardProps) {
         )}
       </View>
 
-      {/* Teams + Score */}
-      <View style={c.body}>
-        {/* Home team */}
-        <View style={c.teamSide}>
-          <View style={c.teamEmojiCircle}>
-            <Text style={c.teamEmoji}>{match.homeTeamEmoji || '🏠'}</Text>
-          </View>
-          <Text style={[c.teamName, homeWon && c.teamWon]} numberOfLines={2}>
-            {match.homeTeamName}
-          </Text>
-          {homeWon && (
-            <View style={c.winnerChip}>
-              <Ionicons name="trophy" size={9} color="#065F46" />
-              <Text style={c.winnerText}>WON</Text>
+      {/* Cricket innings are aligned row-by-row so each score stays attached to its team. */}
+      {match.sport === 'CRICKET' && match.status !== 'SCHEDULED' ? (
+        <View style={c.cricketBody}>
+          <CricketTeamScoreRow match={match} home won={homeWon} />
+          <View style={c.cricketRowDivider} />
+          <CricketTeamScoreRow match={match} home={false} won={awayWon} />
+        </View>
+      ) : (
+        <View style={c.body}>
+          <View style={c.teamSide}>
+            <View style={c.teamEmojiCircle}>
+              <Text style={c.teamEmoji}>{match.homeTeamEmoji || '🏠'}</Text>
             </View>
-          )}
-        </View>
-
-        {/* Score */}
-        <View style={c.scoreBox}>
-          <SportScore match={match} />
-        </View>
-
-        {/* Away team */}
-        <View style={[c.teamSide, c.teamSideRight]}>
-          <View style={c.teamEmojiCircle}>
-            <Text style={c.teamEmoji}>{match.awayTeamEmoji || '🏃'}</Text>
+            <Text style={[c.teamName, homeWon && c.teamWon]} numberOfLines={2}>
+              {match.homeTeamName}
+            </Text>
+            {homeWon && (
+              <View style={c.winnerChip}>
+                <Ionicons name="trophy" size={9} color="#065F46" />
+                <Text style={c.winnerText}>WON</Text>
+              </View>
+            )}
           </View>
-          <Text style={[c.teamName, { textAlign: 'right' }, awayWon && c.teamWon]} numberOfLines={2}>
-            {match.awayTeamName}
-          </Text>
-          {awayWon && (
-            <View style={c.winnerChip}>
-              <Ionicons name="trophy" size={9} color="#065F46" />
-              <Text style={c.winnerText}>WON</Text>
+          <View style={c.scoreBox}>
+            <SportScore match={match} />
+          </View>
+          <View style={[c.teamSide, c.teamSideRight]}>
+            <View style={c.teamEmojiCircle}>
+              <Text style={c.teamEmoji}>{match.awayTeamEmoji || '🏃'}</Text>
             </View>
-          )}
+            <Text style={[c.teamName, { textAlign: 'right' }, awayWon && c.teamWon]} numberOfLines={2}>
+              {match.awayTeamName}
+            </Text>
+            {awayWon && (
+              <View style={c.winnerChip}>
+                <Ionicons name="trophy" size={9} color="#065F46" />
+                <Text style={c.winnerText}>WON</Text>
+              </View>
+            )}
+          </View>
         </View>
-      </View>
+      )}
 
       {/* Venue */}
       {!compact && (match.venue || match.scheduledAt || match.matchNumber != null) && (
@@ -359,6 +382,50 @@ const c = StyleSheet.create({
   scheduledText: { fontSize: 8, fontFamily: 'DMSans-Bold', color: '#5B4B7A', letterSpacing: 0.3 },
 
   // Teams & score
+  cricketBody: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: '#FFFEFF',
+    borderTopWidth: 1,
+    borderTopColor: '#F2EFF5',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F2EFF5',
+  },
+  cricketTeamRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 42,
+    gap: 10,
+  },
+  cricketTeamInfo: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cricketAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 11,
+    backgroundColor: '#F3EEF7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#EDE7F2',
+  },
+  cricketTeamName: { flex: 1, minWidth: 0, color: COLORS.text, fontSize: 12.5, fontFamily: 'DMSans-Bold', fontWeight: '700' },
+  cricketScoreInfo: {
+    minWidth: 102,
+    maxWidth: 142,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#F7F4F9',
+    borderWidth: 1,
+    borderColor: '#EEE8F3',
+  },
+  cricketScoreValue: { color: COLORS.text, fontSize: 13, fontFamily: 'DMSans-Bold', fontWeight: '800', textAlign: 'right', fontVariant: ['tabular-nums'] },
+  cricketPending: { color: '#7B7087', fontSize: 12, fontFamily: 'DMSans-SemiBold' },
+  cricketOvers: { color: COLORS.textMuted, fontSize: 9, fontFamily: 'DMSans-Medium', marginTop: 1 },
+  cricketRowDivider: { height: 1, backgroundColor: '#F0ECF3', marginLeft: 40, marginVertical: 4 },
   body: {
     flexDirection: 'row',
     alignItems: 'center',
