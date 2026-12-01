@@ -1375,7 +1375,7 @@ const CommunityHighlightBanner = React.memo(function CommunityHighlightBanner({
 
 // ─── Feed Post Card ───────────────────────────────────────────────────────────
 
-const FeedPostCard = React.memo(function FeedPostCard({ post, liked, liking, onLike }: { post: PostDto; liked: boolean; liking?: boolean; onLike: () => void }) {
+const FeedPostCard = React.memo(function FeedPostCard({ post, liked, liking, onLike, pollVoting, onVote }: { post: PostDto; liked: boolean; liking?: boolean; onLike: () => void; pollVoting?: boolean; onVote: (optionId: number) => void }) {
   const router = useRouter();
   const { palette } = useAppTheme();
   const initials = useMemo(() => {
@@ -1384,14 +1384,13 @@ const FeedPostCard = React.memo(function FeedPostCard({ post, liked, liking, onL
   const gradColors: readonly [string, string] = post.official ? palette.primaryGradient : ['#EC4899', '#F43F5E'];
   const [imageError, setImageError] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
-  const qc = useQueryClient();
-  const [votedOption, setVotedOption] = useState<number | null>(null);
-  const handleVote = useCallback((optionId: number) => {
-    setVotedOption(optionId);
-    pollService.vote(post.id, [optionId])
-      .then(() => qc.invalidateQueries({ queryKey: ['home-feed'] }))
-      .catch(() => setVotedOption(null));
-  }, [post.id, qc]);
+  // Selected option and vote eligibility come from the server-reported poll
+  // state (votedOptionId/isActive/deadline), not local-only component state —
+  // otherwise a refresh or re-render loses the "already voted" fact entirely.
+  const votedOption = post.poll?.votedOptionId ?? null;
+  const pollDeadlinePassed = Boolean(post.poll?.deadline && new Date(post.poll.deadline).getTime() < Date.now());
+  const pollClosed = Boolean(post.poll && (post.poll.isActive === false || pollDeadlinePassed));
+  const pollLocked = pollClosed || votedOption != null || Boolean(pollVoting);
 
   // Format relative timestamp
   const timeDisplay = useMemo(() => {
@@ -1484,8 +1483,10 @@ const FeedPostCard = React.memo(function FeedPostCard({ post, liked, liking, onL
                   styles.pollOptionBox,
                   { backgroundColor: palette.surface, borderColor: palette.border },
                   isSelected && { borderColor: palette.link, backgroundColor: palette.primaryLight },
+                  pollLocked && { opacity: isSelected ? 1 : 0.6 },
                 ]}
-                onPress={() => handleVote(opt.id)}
+                onPress={() => { if (!pollLocked) onVote(opt.id); }}
+                disabled={pollLocked}
                 activeOpacity={0.8}
               >
                 <View style={[styles.pollProgressFill, { width: `${pct}%`, backgroundColor: palette.primaryLight }]} />
@@ -1502,7 +1503,7 @@ const FeedPostCard = React.memo(function FeedPostCard({ post, liked, liking, onL
           })}
           <Text style={[styles.pollTotalText, { color: palette.textMuted }]}>
             {post.poll.totalVotes} vote{post.poll.totalVotes !== 1 ? 's' : ''}
-            {post.poll.deadline ? ` · Closes ${new Date(post.poll.deadline).toLocaleDateString()}` : ''}
+            {pollClosed ? ' · Closed' : post.poll.deadline ? ` · Closes ${new Date(post.poll.deadline).toLocaleDateString()}` : ''}
           </Text>
         </View>
       )}
@@ -2045,6 +2046,49 @@ export default function HomeScreen() {
     likeMutation.mutate(id);
   }, [likeMutation]);
 
+  // Poll vote mutation — uses the same feedQueryKey as likes so the optimistic
+  // update and rollback actually touch the data the screen renders.
+  const [votingPostIds, setVotingPostIds] = useState<Set<number>>(() => new Set());
+  const voteMutation = useMutation({
+    mutationFn: ({ postId, optionId }: { postId: number; optionId: number }) => pollService.vote(postId, [optionId]),
+    onMutate: async ({ postId, optionId }) => {
+      await qc.cancelQueries({ queryKey: feedQueryKey });
+      const previous = qc.getQueryData(feedQueryKey);
+      qc.setQueryData(feedQueryKey, (old: any) => {
+        if (!old?.pages) return old;
+        return {
+          ...old,
+          pages: old.pages.map((page: any) => ({
+            ...page,
+            content: page.content.map((p: PostDto) => {
+              if (p.id !== postId || !p.poll) return p;
+              const options = p.poll.options.map((o) => (o.id === optionId ? { ...o, voteCount: o.voteCount + 1 } : o));
+              return { ...p, poll: { ...p.poll, options, totalVotes: (p.poll.totalVotes ?? 0) + 1, votedOptionId: optionId } };
+            }),
+          })),
+        };
+      });
+      return { previous };
+    },
+    onError: (err, _vars, context) => {
+      if (context?.previous) qc.setQueryData(feedQueryKey, context.previous);
+      Alert.alert('Could not submit vote', err instanceof Error ? err.message : 'Please try again.');
+    },
+    onSettled: (_data, _error, vars) => {
+      setVotingPostIds((prev) => {
+        const next = new Set(prev);
+        next.delete(vars.postId);
+        return next;
+      });
+      qc.invalidateQueries({ queryKey: feedQueryKey });
+    },
+  });
+  const handleVote = useCallback((postId: number, optionId: number) => {
+    if (votingPostIds.has(postId)) return;
+    setVotingPostIds((prev) => new Set(prev).add(postId));
+    voteMutation.mutate({ postId, optionId });
+  }, [votingPostIds, voteMutation]);
+
   const loadMorePosts = useCallback(async () => {
     if (!hasNextPage || isFetchingNextPage || loadingMorePostsRef.current) return;
     loadingMorePostsRef.current = true;
@@ -2369,6 +2413,8 @@ export default function HomeScreen() {
               liked={Boolean(post.liked)}
               liking={pendingLikeIds.has(Number(post.id))}
               onLike={() => toggleLike(post.id)}
+              pollVoting={votingPostIds.has(Number(post.id))}
+              onVote={(optionId) => handleVote(Number(post.id), optionId)}
             />
           ))
         ) : feedError ? (
