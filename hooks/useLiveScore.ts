@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState, Platform, type AppStateStatus } from 'react-native';
 import { sportsService } from '@/services/sportsService';
 import { websocketManager } from '@/services/websocketManager';
 import { secureLog } from '@/security';
@@ -20,7 +20,7 @@ try {
 } catch {}
 
 function notifyMatchEnded(match: MatchDto, homeScore?: number, awayScore?: number) {
-  if (!Notifications || typeof Notifications.scheduleNotificationAsync !== 'function') return;
+  if (Platform.OS === 'web' || !Notifications || typeof Notifications.scheduleNotificationAsync !== 'function') return;
   try {
     const h = homeScore ?? match.homeScore ?? 0;
     const a = awayScore ?? match.awayScore ?? 0;

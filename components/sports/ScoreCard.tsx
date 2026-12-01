@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Animated, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { safeFormat } from '@/utils/dateUtils';
 import type { MatchDto } from '@/types/api';
-import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
+import { COLORS, SHADOWS } from '@/constants/config';
 import { SPORT_EMOJI, isSetBasedSport } from '@/constants/sports';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -27,32 +27,44 @@ function SportScore({ match }: { match: MatchDto }) {
   const dispAway = match.awayScoreDisplay;
 
   if (match.status === 'SCHEDULED') {
-    return <Text style={ss.time}>{safeFormat(match.scheduledAt, 'h:mm a')}</Text>;
+    return (
+      <View style={ss.kickoff}>
+        <Text style={ss.kickoffLabel}>KICK-OFF</Text>
+        <Text style={ss.time}>{safeFormat(match.scheduledAt, 'h:mm a')}</Text>
+      </View>
+    );
   }
 
   if (dispHome != null && String(dispHome).trim() !== '' && dispAway != null && String(dispAway).trim() !== '') {
     return (
-      <View style={ss.wrap}>
-        <Text style={ss.mainScore} numberOfLines={1}>{String(dispHome)}</Text>
-        <Text style={ss.vs}>vs</Text>
-        <Text style={ss.mainScore} numberOfLines={1}>{String(dispAway)}</Text>
+      <View style={ss.scoreContent}>
+        <View style={ss.scorePair}>
+          <Text style={ss.mainScore} numberOfLines={1} adjustsFontSizeToFit>{String(dispHome)}</Text>
+          <Text style={ss.scoreDash}>–</Text>
+          <Text style={ss.mainScore} numberOfLines={1} adjustsFontSizeToFit>{String(dispAway)}</Text>
+        </View>
+        {!!match.currentPeriod && <Text style={ss.period}>{match.currentPeriod}</Text>}
       </View>
     );
   }
 
   if (sport === 'CRICKET') {
+    const awayNotStarted = match.status !== 'COMPLETED' && !dispAway && !match.awayOvers;
     return (
-      <View style={ss.wrap}>
-        <Text style={ss.mainScore}>{dispHome ? String(dispHome) : `${match.homeScore}/${match.homeWickets ?? 0}`}</Text>
-        {match.homeOvers && !String(dispHome || '').includes('ov') && <Text style={ss.sub}>({match.homeOvers} ov)</Text>}
-        <Text style={ss.vs}>vs</Text>
-        {match.status === 'COMPLETED' || dispAway || match.awayOvers ? (
-          <>
-            <Text style={ss.mainScore}>{dispAway ? String(dispAway) : `${match.awayScore}/${match.awayWickets ?? 0}`}</Text>
-            {match.awayOvers && !String(dispAway || '').includes('ov') && <Text style={ss.sub}>({match.awayOvers} ov)</Text>}
-          </>
-        ) : (
-          <Text style={ss.pending}>Yet to bat</Text>
+      <View style={ss.scoreContent}>
+        <View style={ss.scorePair}>
+          <Text style={ss.cricketScore} numberOfLines={1} adjustsFontSizeToFit>{dispHome ? String(dispHome) : `${match.homeScore}/${match.homeWickets ?? 0}`}</Text>
+          <Text style={ss.scoreDash}>–</Text>
+          {awayNotStarted ? (
+            <Text style={ss.pending}>Yet to bat</Text>
+          ) : (
+            <Text style={ss.cricketScore} numberOfLines={1} adjustsFontSizeToFit>{dispAway ? String(dispAway) : `${match.awayScore}/${match.awayWickets ?? 0}`}</Text>
+          )}
+        </View>
+        {(match.homeOvers || match.awayOvers || match.currentPeriod) && (
+          <Text style={ss.period} numberOfLines={1}>
+            {match.currentPeriod || [match.homeOvers && `${match.homeOvers} ov`, match.awayOvers && `${match.awayOvers} ov`].filter(Boolean).join(' · ')}
+          </Text>
         )}
       </View>
     );
@@ -70,28 +82,35 @@ function SportScore({ match }: { match: MatchDto }) {
   }
 
   return (
-    <View style={ss.genericRow}>
-      <Text style={ss.genericScore}>{match.homeScore}</Text>
-      <Text style={ss.genericDash}> – </Text>
-      <Text style={ss.genericScore}>{match.awayScore}</Text>
+    <View style={ss.scoreContent}>
+      <View style={ss.genericRow}>
+        <Text style={ss.genericScore}>{match.homeScore}</Text>
+        <Text style={ss.genericDash}> – </Text>
+        <Text style={ss.genericScore}>{match.awayScore}</Text>
+      </View>
+      {!!match.currentPeriod && <Text style={ss.period}>{match.currentPeriod}</Text>}
     </View>
   );
 }
 
 const ss = StyleSheet.create({
-  wrap:         { alignItems: 'center', gap: 0 },
-  mainScore:    { fontSize: 20, fontFamily: 'DMSans-Bold', fontWeight: '900', color: COLORS.text },
-  sub:          { fontSize: 11, color: COLORS.textMuted },
-  vs:           { fontSize: 11, color: COLORS.textMuted, marginVertical: 1 },
-  pending:      { fontSize: 12, color: COLORS.textMuted, fontStyle: 'italic' },
-  setsRow:      { flexDirection: 'row', alignItems: 'baseline' },
-  setsScore:    { fontSize: 24, fontWeight: '900', color: COLORS.text },
-  setsDash:     { fontSize: 18, color: COLORS.textMuted, marginHorizontal: 4 },
-  setsSub:      { fontSize: 11, color: COLORS.textMuted },
-  genericRow:   { flexDirection: 'row', alignItems: 'center' },
-  genericScore: { fontSize: 24, fontWeight: '900', color: COLORS.text },
-  genericDash:  { fontSize: 18, color: COLORS.textMuted },
-  time:         { fontSize: 17, fontWeight: '800', color: COLORS.primary },
+  kickoff:       { alignItems: 'center', gap: 2 },
+  kickoffLabel:  { color: COLORS.textMuted, fontSize: 8, fontFamily: 'DMSans-Bold', letterSpacing: 0.7 },
+  time:          { fontSize: 15, fontFamily: 'DMSans-Bold', fontWeight: '800', color: COLORS.primary },
+  scoreContent:  { alignItems: 'center', gap: 3, maxWidth: '100%' },
+  scorePair:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: '100%' },
+  mainScore:     { flexShrink: 1, fontSize: 17, fontFamily: 'DMSans-Bold', fontWeight: '900', color: COLORS.text, fontVariant: ['tabular-nums'] },
+  cricketScore:  { flexShrink: 1, fontSize: 14, fontFamily: 'DMSans-Bold', fontWeight: '800', color: COLORS.text, fontVariant: ['tabular-nums'] },
+  scoreDash:     { color: '#A69BB2', fontSize: 13, fontFamily: 'DMSans-Bold' },
+  period:        { color: COLORS.textMuted, fontSize: 9, fontFamily: 'DMSans-SemiBold', textAlign: 'center' },
+  pending:       { flexShrink: 1, color: COLORS.textMuted, fontSize: 9, fontFamily: 'DMSans-SemiBold', fontStyle: 'italic' },
+  setsRow:       { flexDirection: 'row', alignItems: 'baseline' },
+  setsScore:     { fontSize: 23, fontFamily: 'DMSans-Bold', fontWeight: '900', color: COLORS.text, fontVariant: ['tabular-nums'] },
+  setsDash:      { fontSize: 16, color: COLORS.textMuted, marginHorizontal: 4 },
+  setsSub:       { fontSize: 10, color: COLORS.textMuted },
+  genericRow:    { flexDirection: 'row', alignItems: 'center' },
+  genericScore:  { fontSize: 22, fontFamily: 'DMSans-Bold', fontWeight: '900', color: COLORS.text, fontVariant: ['tabular-nums'] },
+  genericDash:   { fontSize: 16, color: COLORS.textMuted },
 });
 
 // ── Pulsing live dot ──────────────────────────────────────────────────────────
@@ -100,8 +119,8 @@ function PulsingDot() {
   useEffect(() => {
     const animation = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulse, { toValue: 1.6, duration: 700, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1,   duration: 700, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1.6, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
+        Animated.timing(pulse, { toValue: 1,   duration: 700, useNativeDriver: Platform.OS !== 'web' }),
       ])
     );
     animation.start();
@@ -155,7 +174,10 @@ export function ScoreCard({ match, compact = false }: ScoreCardProps) {
 
       {/* Meta row: sport emoji + tournament + status badge */}
       <View style={c.meta}>
-        <Text style={c.sportEmoji}>{SPORT_EMOJI[match.sport]}</Text>
+        <View style={c.sportTag}>
+          <Text style={c.sportEmoji}>{SPORT_EMOJI[match.sport]}</Text>
+          <Text style={c.sportTagText}>{match.sport.replace(/_/g, ' ')}</Text>
+        </View>
         <Text style={c.tournamentName} numberOfLines={1}>{match.tournamentName}</Text>
         {match.round && (
           <View style={c.roundChip}>
@@ -175,6 +197,12 @@ export function ScoreCard({ match, compact = false }: ScoreCardProps) {
           <View style={c.doneBadge}>
             <Ionicons name="checkmark-circle" size={11} color={COLORS.textMuted} />
             <Text style={c.doneText}>FT</Text>
+          </View>
+        )}
+        {match.status === 'SCHEDULED' && (
+          <View style={c.scheduledBadge}>
+            <Ionicons name="calendar-outline" size={11} color="#5B4B7A" />
+            <Text style={c.scheduledText}>UPCOMING</Text>
           </View>
         )}
       </View>
@@ -220,10 +248,22 @@ export function ScoreCard({ match, compact = false }: ScoreCardProps) {
       </View>
 
       {/* Venue */}
-      {match.venue && !compact && (
+      {!compact && (match.venue || match.scheduledAt || match.matchNumber != null) && (
         <View style={c.venueRow}>
-          <Ionicons name="location-outline" size={12} color={COLORS.textMuted} />
-          <Text style={c.venue} numberOfLines={1}>{typeof match.venue === 'string' ? match.venue : match.venue?.name ?? ''}</Text>
+          {match.venue ? (
+            <>
+              <Ionicons name="location-outline" size={13} color={COLORS.textMuted} />
+              <Text style={c.venue} numberOfLines={1}>{typeof match.venue === 'string' ? match.venue : match.venue?.name ?? ''}</Text>
+            </>
+          ) : null}
+          {match.scheduledAt ? (
+            <>
+              <Ionicons name="calendar-outline" size={12} color={COLORS.textMuted} />
+              <Text style={c.dateText} numberOfLines={1}>{safeFormat(match.scheduledAt, 'MMM d')}</Text>
+            </>
+          ) : null}
+          {match.matchNumber != null && <Text style={c.matchNumber}>MATCH {match.matchNumber}</Text>}
+          <Ionicons name="chevron-forward" size={14} color="#A59AAF" />
         </View>
       )}
     </TouchableOpacity>
@@ -233,30 +273,41 @@ export function ScoreCard({ match, compact = false }: ScoreCardProps) {
 const c = StyleSheet.create({
   card: {
     backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.lg,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: COLORS.border,
     overflow: 'hidden',
     ...SHADOWS.sm,
   },
   cardLive: {
-    borderColor: '#FECACA',
+    borderColor: '#FDB7B7',
+    borderWidth: 1.5,
     ...SHADOWS.md,
   },
   topBar: {
-    height: 3.5,
+    height: 4,
   },
   meta: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 14,
-    paddingTop: 11,
-    paddingBottom: 4,
+    paddingTop: 12,
+    paddingBottom: 8,
     flexWrap: 'wrap',
   },
-  sportEmoji:     { fontSize: 14 },
-  tournamentName: { fontSize: 12, color: COLORS.textMuted, fontFamily: 'DMSans-SemiBold', fontWeight: '600', flex: 1 },
+  sportTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F2EDF7',
+    borderRadius: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+  },
+  sportEmoji:     { fontSize: 12 },
+  sportTagText:   { color: '#554668', fontSize: 8, fontFamily: 'DMSans-Bold', letterSpacing: 0.45 },
+  tournamentName: { fontSize: 11, color: COLORS.textMuted, fontFamily: 'DMSans-SemiBold', fontWeight: '600', flex: 1, minWidth: 56 },
   roundChip: {
     backgroundColor: COLORS.surfaceAlt,
     borderRadius: 6,
@@ -296,36 +347,51 @@ const c = StyleSheet.create({
     paddingVertical: 3,
   },
   doneText: { fontSize: 10, fontWeight: '700', color: COLORS.textMuted },
+  scheduledBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F1ECF7',
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+  },
+  scheduledText: { fontSize: 8, fontFamily: 'DMSans-Bold', color: '#5B4B7A', letterSpacing: 0.3 },
 
   // Teams & score
   body: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 10,
+    paddingVertical: 14,
+    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#F2EFF5',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F2EFF5',
   },
   teamSide: {
     flex: 1,
     alignItems: 'flex-start',
-    gap: 6,
+    gap: 7,
+    minWidth: 0,
   },
   teamSideRight: {
     alignItems: 'flex-end',
   },
   teamEmojiCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: COLORS.surfaceAlt,
+    width: 42,
+    height: 42,
+    borderRadius: 15,
+    backgroundColor: '#F5F1F8',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: '#EDE7F2',
   },
   teamEmoji: { fontSize: 20 },
   teamName: {
-    fontSize: 13.5,
+    fontSize: 12.5,
     fontFamily: 'DMSans-Bold', fontWeight: '700',
     color: COLORS.text,
   },
@@ -342,23 +408,25 @@ const c = StyleSheet.create({
   winnerText: { fontSize: 9, fontWeight: '800', color: '#065F46', letterSpacing: 0.5 },
   scoreBox: {
     alignItems: 'center',
-    minWidth: 70,
-    paddingHorizontal: 4,
-    paddingVertical: 4,
-    backgroundColor: COLORS.surfaceAlt,
-    borderRadius: RADIUS.md,
+    justifyContent: 'center',
+    minWidth: 82,
+    maxWidth: 116,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    backgroundColor: '#F7F4F9',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: '#EEE8F3',
   },
   venueRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    minHeight: 36,
     paddingHorizontal: 14,
-    paddingBottom: 11,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    paddingTop: 8,
+    paddingVertical: 8,
   },
-  venue: { fontSize: 11, color: COLORS.textMuted, flex: 1 },
+  venue: { fontSize: 10.5, color: COLORS.textMuted, flex: 1, fontFamily: 'DMSans-Medium' },
+  dateText: { color: COLORS.textMuted, fontSize: 9, fontFamily: 'DMSans-SemiBold' },
+  matchNumber: { color: '#8D8299', fontSize: 8, fontFamily: 'DMSans-Bold', letterSpacing: 0.45 },
 });

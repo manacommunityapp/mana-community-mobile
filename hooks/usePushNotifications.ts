@@ -12,7 +12,7 @@ let Notifications: typeof import('expo-notifications') | null = null;
 try {
   Notifications = require('expo-notifications');
 
-  if (Notifications) {
+  if (Notifications && Platform.OS !== 'web') {
     Notifications.setNotificationHandler({
       handleNotification: async () => ({
         shouldShowAlert: true,
@@ -271,7 +271,7 @@ export function usePushNotifications(isAuthenticated: boolean) {
 
   useEffect(() => {
     const notifs = Notifications;
-    if (!notifs || !isAuthenticated) {
+    if (Platform.OS === 'web' || !notifs || !isAuthenticated) {
       tokenRegistered.current = false;
       return;
     }
