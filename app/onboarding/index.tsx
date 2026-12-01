@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import React, { useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
@@ -38,14 +39,14 @@ export default function WelcomeScreen() {
 
   useEffect(() => {
     Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 650, useNativeDriver: true }),
-      Animated.timing(slideAnim, { toValue: 0, duration: 550, useNativeDriver: true }),
+      Animated.timing(fadeAnim, { toValue: 1, duration: 650, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
+      Animated.timing(slideAnim, { toValue: 0, duration: 550, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
     ]).start();
 
     Animated.loop(
       Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.06, duration: 2400, useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 1, duration: 2400, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1.06, duration: 2400, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 2400, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
       ]),
     ).start();
   }, [fadeAnim, pulseAnim, slideAnim]);

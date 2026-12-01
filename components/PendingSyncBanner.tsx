@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import { useRequestQueue } from '@/hooks/useRequestQueue';
@@ -10,7 +11,7 @@ export function PendingSyncBanner() {
     Animated.timing(opacity, {
       toValue: pendingCount > 0 ? 1 : 0,
       duration: 300,
-      useNativeDriver: true,
+      useNativeDriver: ANIMATED_USE_NATIVE_DRIVER,
     }).start();
   }, [pendingCount, opacity]);
 

@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import { useRef, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Alert,
@@ -10,7 +11,7 @@ import { useLiveScore } from '@/hooks/useLiveScore';
 import { useAuth } from '@/hooks/useAuth';
 import { sportsService } from '@/services/sportsService';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
-import { SPORT_EMOJI, getVenueName, getVenueDisplay, isSetBasedSport, isRaceSport as checkIsRaceSport } from '@/constants/sports';
+import { SPORT_EMOJI, getVenueName, getVenueDisplay, isCricketSport, isSetBasedSport, isRaceSport as checkIsRaceSport } from '@/constants/sports';
 import { canScoreSportsMatch } from '@/utils/sportsPermissions';
 import { safeFormat } from '@/utils/dateUtils';
 import { shareMatch } from '@/utils/sportsShare';
@@ -32,31 +33,60 @@ function Scoreboard({ match }: { match: MatchDto }) {
   const isDone = match.status === 'COMPLETED';
   const dispHome = match.homeScoreDisplay;
   const dispAway = match.awayScoreDisplay;
+  const isCricket = isCricketSport(match.sport, match.rawSportName)
+    || match.homeOvers != null
+    || match.awayOvers != null
+    || /\d+\s*\/\s*\d+[^\n]*\bov\b/i.test(`${match.homeScoreDisplay || ''} ${match.awayScoreDisplay || ''}`);
+  const awayPending = !isDone
+    && !match.awayOvers
+    && (!dispAway || /pending|yet to bat/i.test(dispAway));
+  const homeEmoji = match.homeTeamEmoji && match.homeTeamEmoji !== SPORT_EMOJI.OTHER ? match.homeTeamEmoji : '🏏';
+  const awayEmoji = match.awayTeamEmoji && match.awayTeamEmoji !== SPORT_EMOJI.OTHER ? match.awayTeamEmoji : '🏏';
 
-  if (sport === 'CRICKET') {
+  if (isCricket) {
     return (
-      <View style={sb.cricketWrap}>
-        {/* Home batting */}
-        <View style={sb.inning}>
-          <Text style={sb.inningTeam}>{match.homeTeamEmoji || '🏏'} {match.homeTeamName}</Text>
-          <Text style={sb.runs}>
-            {dispHome ? String(dispHome) : `${match.homeScore}/${match.homeWickets ?? 0}`}
-            {match.homeOvers && !String(dispHome || '').includes('ov') ? <Text style={sb.overs}> ({match.homeOvers} ov)</Text> : null}
-          </Text>
+      <View style={sb.cricketCard}>
+        <View style={sb.cricketRow}>
+          <View style={sb.inningTeamWrap}>
+            <View style={sb.inningEmoji}><Text style={sb.inningEmojiText}>{homeEmoji}</Text></View>
+            <View style={sb.inningNameBlock}>
+              <Text style={sb.inningLabel}>HOME INNINGS</Text>
+              <Text style={sb.inningTeam} numberOfLines={1}>{match.homeTeamName}</Text>
+            </View>
+          </View>
+          <View style={sb.inningScoreBlock}>
+            <Text style={sb.runs} numberOfLines={1} adjustsFontSizeToFit>
+              {dispHome ? String(dispHome) : `${match.homeScore}/${match.homeWickets ?? 0}`}
+            </Text>
+            {match.homeOvers && !String(dispHome || '').includes('ov') && <Text style={sb.overs}>{match.homeOvers} overs</Text>}
+          </View>
         </View>
         <View style={sb.divider} />
-        {/* Away */}
-        <View style={sb.inning}>
-          <Text style={sb.inningTeam}>{match.awayTeamEmoji || '🏏'} {match.awayTeamName}</Text>
-          {isDone || dispAway || match.awayOvers ? (
-            <Text style={sb.runs}>
-              {dispAway ? String(dispAway) : `${match.awayScore}/${match.awayWickets ?? 0}`}
-              {match.awayOvers && !String(dispAway || '').includes('ov') ? <Text style={sb.overs}> ({match.awayOvers} ov)</Text> : null}
-            </Text>
-          ) : (
-            <Text style={sb.pending}>Yet to bat</Text>
-          )}
+        <View style={sb.cricketRow}>
+          <View style={sb.inningTeamWrap}>
+            <View style={sb.inningEmoji}><Text style={sb.inningEmojiText}>{awayEmoji}</Text></View>
+            <View style={sb.inningNameBlock}>
+              <Text style={sb.inningLabel}>AWAY INNINGS</Text>
+              <Text style={sb.inningTeam} numberOfLines={1}>{match.awayTeamName}</Text>
+            </View>
+          </View>
+          <View style={sb.inningScoreBlock}>
+            {!awayPending ? (
+              <Text style={sb.runs} numberOfLines={1} adjustsFontSizeToFit>
+                {dispAway ? String(dispAway) : `${match.awayScore}/${match.awayWickets ?? 0}`}
+              </Text>
+            ) : (
+              <Text style={sb.pending}>Pending</Text>
+            )}
+            {match.awayOvers && !String(dispAway || '').includes('ov') && <Text style={sb.overs}>{match.awayOvers} overs</Text>}
+          </View>
         </View>
+        {!!match.currentPeriod && isLive && (
+          <View style={sb.currentPeriodBadge}>
+            <Ionicons name="radio" size={11} color="#9A3412" />
+            <Text style={sb.currentPeriodText}>{match.currentPeriod}</Text>
+          </View>
+        )}
       </View>
     );
   }
@@ -109,13 +139,21 @@ function Scoreboard({ match }: { match: MatchDto }) {
 
 const sb = StyleSheet.create({
   // Cricket
-  cricketWrap:  { gap: 10 },
-  inning:       { gap: 2 },
-  inningTeam:   { fontSize: 14, fontFamily: 'DMSans-SemiBold', fontWeight: '600', color: COLORS.textMuted },
-  runs:         { fontSize: 36, fontWeight: '900', color: COLORS.text },
-  overs:        { fontSize: 14, color: COLORS.textMuted, fontWeight: '400' },
-  pending:      { fontSize: 16, color: COLORS.textMuted, fontStyle: 'italic' },
-  divider:      { height: 1, backgroundColor: COLORS.border, marginVertical: 4 },
+  cricketCard:  { backgroundColor: COLORS.surfaceAlt, borderColor: COLORS.border, borderWidth: 1, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8, gap: 2 },
+  cricketRow:   { minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  inningTeamWrap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  inningEmoji:  { width: 38, height: 38, borderRadius: 13, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, alignItems: 'center', justifyContent: 'center' },
+  inningEmojiText: { fontSize: 19 },
+  inningNameBlock: { flex: 1, minWidth: 0, gap: 3 },
+  inningLabel:  { fontSize: 8, color: COLORS.textMuted, fontFamily: 'DMSans-Bold', letterSpacing: 0.7 },
+  inningTeam:   { fontSize: 13, fontFamily: 'DMSans-Bold', fontWeight: '700', color: COLORS.text },
+  inningScoreBlock: { minWidth: 108, maxWidth: 180, alignItems: 'flex-end', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 7, backgroundColor: COLORS.surface, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border },
+  runs:         { fontSize: 20, fontFamily: 'DMSans-Bold', fontWeight: '900', color: COLORS.text, fontVariant: ['tabular-nums'] },
+  overs:        { fontSize: 10, color: COLORS.textMuted, fontFamily: 'DMSans-Medium', marginTop: 2 },
+  pending:      { fontSize: 13, color: COLORS.textMuted, fontFamily: 'DMSans-SemiBold', fontStyle: 'italic' },
+  divider:      { height: 1, backgroundColor: COLORS.border, marginVertical: 2, marginLeft: 48 },
+  currentPeriodBadge: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#FFF7ED', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5, marginTop: 5 },
+  currentPeriodText: { color: '#9A3412', fontSize: 10, fontFamily: 'DMSans-Bold' },
   // Badminton / TT
   setsWrap:     { flexDirection: 'row', alignItems: 'center', gap: 16 },
   setsTeamCol:  { flex: 1, gap: 10 },
@@ -206,8 +244,8 @@ export default function LiveMatchScreen() {
     if (events.length > prevEventsLen.current) {
       prevEventsLen.current = events.length;
       Animated.sequence([
-        Animated.timing(flashAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
-        Animated.timing(flashAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
+        Animated.timing(flashAnim, { toValue: 1, duration: 150, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
+        Animated.timing(flashAnim, { toValue: 0, duration: 400, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
       ]).start();
     }
   }, [events.length, flashAnim]);

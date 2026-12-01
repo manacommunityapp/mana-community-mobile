@@ -10,7 +10,9 @@ import { secureLog } from '@/security';
 let Notifications: typeof import('expo-notifications') | null = null;
 
 try {
-  Notifications = require('expo-notifications');
+  if (Platform.OS !== 'web') {
+    Notifications = require('expo-notifications');
+  }
 
   if (Notifications && Platform.OS !== 'web') {
     Notifications.setNotificationHandler({

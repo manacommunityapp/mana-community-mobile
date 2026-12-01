@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import React, { useRef, useState, useMemo } from 'react';
 import {
   View,
@@ -263,10 +264,10 @@ function CategoryCard({ item }: { item: Category }) {
   const scale = useRef(new Animated.Value(1)).current;
 
   const onPressIn = () =>
-    Animated.spring(scale, { toValue: 0.98, useNativeDriver: true, speed: 30, bounciness: 0 }).start();
+    Animated.spring(scale, { toValue: 0.98, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER, speed: 30, bounciness: 0 }).start();
 
   const onPressOut = () =>
-    Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
+    Animated.spring(scale, { toValue: 1, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER, speed: 20, bounciness: 4 }).start();
 
   return (
     <Animated.View style={[{ transform: [{ scale }] }, styles.categoryCardWrapper]}>

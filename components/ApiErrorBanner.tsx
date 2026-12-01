@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ApiError } from '@/services/apiClient';
@@ -21,7 +22,7 @@ export function ApiErrorBanner({ error, onDismiss, autoDismissMs = 5000 }: Props
     Animated.timing(translateY, {
       toValue: 0,
       duration: 300,
-      useNativeDriver: true,
+      useNativeDriver: ANIMATED_USE_NATIVE_DRIVER,
     }).start();
 
     if (autoDismissMs > 0) {

@@ -65,6 +65,12 @@ export function isSetBasedSport(sport?: string | null): boolean {
   return SET_BASED_SPORTS.has(String(sport).trim().toUpperCase().replace(/\s+/g, '_'));
 }
 
+export function isCricketSport(sport?: string | null, rawSportName?: string | null): boolean {
+  return [sport, rawSportName].some((value) =>
+    String(value ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').includes('CRICKET'),
+  );
+}
+
 export function isRaceSport(sport?: string | null): boolean {
   if (!sport) return false;
   return RACE_SPORTS.has(String(sport).trim().toUpperCase().replace(/\s+/g, '_'));

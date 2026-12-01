@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView,
@@ -28,12 +29,12 @@ function AnimatedPrice({
     if (!flash) return;
     Animated.parallel([
       Animated.sequence([
-        Animated.timing(scale,     { toValue: 1.18, duration: 150, useNativeDriver: true }),
-        Animated.timing(scale,     { toValue: 1,    duration: 250, useNativeDriver: true }),
+        Animated.timing(scale,     { toValue: 1.18, duration: 150, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
+        Animated.timing(scale,     { toValue: 1,    duration: 250, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
       ]),
       Animated.sequence([
-        Animated.timing(bgOpacity, { toValue: 1, duration: 100, useNativeDriver: true }),
-        Animated.timing(bgOpacity, { toValue: 0, duration: 500, useNativeDriver: true }),
+        Animated.timing(bgOpacity, { toValue: 1, duration: 100, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
+        Animated.timing(bgOpacity, { toValue: 0, duration: 500, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
       ]),
     ]).start();
   }, [flash]);
@@ -114,7 +115,7 @@ function WinnerModal({
   const scale = useRef(new Animated.Value(0.5)).current;
 
   useEffect(() => {
-    Animated.spring(scale, { toValue: 1, friction: 6, tension: 100, useNativeDriver: true }).start();
+    Animated.spring(scale, { toValue: 1, friction: 6, tension: 100, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }).start();
   }, []);
 
   return (
@@ -177,9 +178,9 @@ export default function AuctionRoomScreen() {
   useEffect(() => {
     if (wasOutbid) {
       Animated.sequence([
-        Animated.timing(outbidOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+        Animated.timing(outbidOpacity, { toValue: 1, duration: 200, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
         Animated.delay(3000),
-        Animated.timing(outbidOpacity, { toValue: 0, duration: 400, useNativeDriver: true }),
+        Animated.timing(outbidOpacity, { toValue: 0, duration: 400, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
       ]).start(() => clearOutbid());
     }
   }, [wasOutbid]);

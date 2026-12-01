@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,8 +24,8 @@ function ActivityRow({ activity, delay }: { activity: NeighborActivity; delay: n
 
   useEffect(() => {
     Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 300, delay, useNativeDriver: true }),
-      Animated.timing(slideAnim, { toValue: 0, duration: 300, delay, useNativeDriver: true }),
+      Animated.timing(fadeAnim, { toValue: 1, duration: 300, delay, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
+      Animated.timing(slideAnim, { toValue: 0, duration: 300, delay, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
     ]).start();
   }, [delay]);
 

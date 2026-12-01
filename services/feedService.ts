@@ -109,6 +109,9 @@ export const feedService = {
       }
     } catch (err: any) {
       lastError = err;
+      if (err?.response?.status === 401 || err?.response?.status === 403) {
+        throw err;
+      }
     }
 
     // 2. Fallback to standard /posts

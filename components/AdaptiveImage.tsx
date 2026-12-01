@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import { useRef, useEffect } from 'react';
 import { Image, View, Animated, StyleSheet, ImageStyle, ViewStyle, StyleProp } from 'react-native';
 import { useAdaptiveImage } from '@/hooks/useAdaptiveImage';
@@ -45,7 +46,7 @@ export function AdaptiveImage({ uri, reducedUri, placeholderColor = '#E2E8F0', s
           Animated.timing(opacity, {
             toValue: 1,
             duration: 220,
-            useNativeDriver: true,
+            useNativeDriver: ANIMATED_USE_NATIVE_DRIVER,
           }).start()
         }
         resizeMode="cover"

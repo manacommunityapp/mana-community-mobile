@@ -1,3 +1,4 @@
+import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
@@ -38,8 +39,8 @@ function PulsingDot() {
   useEffect(() => {
     const anim = Animated.loop(
       Animated.sequence([
-        Animated.timing(scale, { toValue: 1.35, duration: 600, useNativeDriver: true }),
-        Animated.timing(scale, { toValue: 1,    duration: 600, useNativeDriver: true }),
+        Animated.timing(scale, { toValue: 1.35, duration: 600, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
+        Animated.timing(scale, { toValue: 1,    duration: 600, useNativeDriver: ANIMATED_USE_NATIVE_DRIVER }),
       ])
     );
     anim.start();
