@@ -55,5 +55,13 @@ describe('Mobile AcademyService contract alignment', () => {
     const certs = await academyService.issueProgramCertificates('42');
     expect(certs).toHaveLength(1);
     expect(mockApi.post).toHaveBeenCalledWith('/academy/programs/42/certificates/issue');
+
+    mockApi.get.mockResolvedValueOnce({ data: { primaryGateway: 'CASHFREE', gatewayOptions: ['CASHFREE', 'RAZORPAY'], manualPaymentEnabled: true } });
+    const opts = await academyService.getCheckoutOptions();
+    expect(opts.primaryGateway).toBe('CASHFREE');
+
+    mockApi.post.mockResolvedValueOnce({ data: { provider: 'CASHFREE', gatewayOrderId: 'CF-1', amount: 499 } });
+    const ord = await academyService.createProgramPaymentOrder('42', 'CASHFREE');
+    expect(ord.gatewayOrderId).toBe('CF-1');
   });
 });

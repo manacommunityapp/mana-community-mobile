@@ -32,8 +32,38 @@ export const academyService = {
     return res.data;
   },
 
-  async enrollProgram(programId: string): Promise<UserEnrollment> {
-    const res = await api.post<UserEnrollment>(`/academy/programs/${programId}/enroll`);
+  async getCheckoutOptions(): Promise<{
+    primaryGateway: string;
+    gatewayOptions: string[];
+    manualPaymentEnabled: boolean;
+  }> {
+    const res = await api.get('/academy/checkout-options');
+    return res.data;
+  },
+
+  async createProgramPaymentOrder(programId: string, gatewayProvider?: string): Promise<{
+    programId: string;
+    amount: number;
+    provider: string;
+    gatewayOrderId: string;
+    paymentSessionId?: string | null;
+    gatewayKeyId?: string | null;
+  }> {
+    const res = await api.post(`/academy/programs/${programId}/payment-order`, gatewayProvider ? { gatewayProvider } : {});
+    return res.data;
+  },
+
+  async enrollProgram(
+    programId: string,
+    payload: {
+      paymentRef?: string;
+      gatewayProvider?: string;
+      gatewayOrderId?: string;
+      gatewayPaymentId?: string;
+      gatewaySignature?: string;
+    } = {},
+  ): Promise<UserEnrollment> {
+    const res = await api.post<UserEnrollment>(`/academy/programs/${programId}/enroll`, payload);
     return res.data;
   },
 

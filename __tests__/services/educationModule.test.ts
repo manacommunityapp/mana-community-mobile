@@ -148,4 +148,43 @@ describe('Mobile Education Offline Queue & V632 API Service', () => {
       'https://api.manacommunity.test/api/education/institutions/3/examinations/50/seating/pdf',
     );
   });
+
+  it('dispatches V636 EDU-015 EduSys connector, test, sync, runs, and webhook endpoints', async () => {
+    mockApi.get.mockResolvedValue({ data: { configured: true } });
+    mockApi.put.mockResolvedValue({ data: { status: 'CONFIGURED' } });
+    mockApi.post.mockResolvedValue({ data: { status: 'CONNECTED' } });
+
+    await educationService.edusysConnector(3);
+    expect(mockApi.get).toHaveBeenCalledWith('/education/institutions/3/edusys/connector');
+
+    await educationService.saveEdusysConnector(3, {
+      tenantCode: 'DPS-03',
+      baseUrl: 'sandbox://edusys.local',
+      syncMode: 'DRY_RUN',
+    });
+    expect(mockApi.put).toHaveBeenCalledWith('/education/institutions/3/edusys/connector', {
+      tenantCode: 'DPS-03',
+      baseUrl: 'sandbox://edusys.local',
+      syncMode: 'DRY_RUN',
+    });
+
+    await educationService.testEdusysConnection(3);
+    expect(mockApi.post).toHaveBeenCalledWith('/education/institutions/3/edusys/test-connection', {});
+
+    await educationService.runEdusysSync(3, { direction: 'EXPORT_TO_EDUSYS', dryRun: true });
+    expect(mockApi.post).toHaveBeenCalledWith('/education/institutions/3/edusys/sync', {
+      direction: 'EXPORT_TO_EDUSYS',
+      dryRun: true,
+    });
+
+    await educationService.simulateEdusysWebhook(3, { eventType: 'EDUSYS_ATTENDANCE_PULSE', recordsCount: 3 });
+    expect(mockApi.post).toHaveBeenCalledWith('/education/institutions/3/edusys/webhooks/simulate', {
+      eventType: 'EDUSYS_ATTENDANCE_PULSE',
+      recordsCount: 3,
+    });
+
+    expect(educationService.edusysWebhookEndpoint(3)).toBe(
+      'https://api.manacommunity.test/api/education/edusys/webhooks/3',
+    );
+  });
 });

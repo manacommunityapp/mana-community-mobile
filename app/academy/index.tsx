@@ -141,6 +141,15 @@ export default function AcademyCatalogScreen() {
             <Ionicons name="shield-checkmark-outline" size={16} color="#059669" />
             <Text style={[styles.navHubCardText, { color: '#059669' }]}>Admin</Text>
           </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.navHubCard}
+            onPress={() => router.push('/education')}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="business-outline" size={16} color="#2563EB" />
+            <Text style={[styles.navHubCardText, { color: '#2563EB' }]}>Edu Hub</Text>
+          </TouchableOpacity>
         </View>
 
         {/* ── Hero Banner ─────────────────────────────────────────────── */}
