@@ -69,6 +69,7 @@ export default function EducationHomeScreen() {
   const [setupType, setSetupType] = useState('academic-years');
   const [setupValues, setSetupValues] = useState<Record<string, string>>({});
   const [teacherUserId, setTeacherUserId] = useState('');
+  const [memberRole, setMemberRole] = useState('TEACHER');
   const [scheduleValues, setScheduleValues] = useState<Record<string, string>>({});
 
   const setupFields: Record<string, string[]> = {
@@ -140,9 +141,9 @@ export default function EducationHomeScreen() {
     onError: (e: Error) => Alert.alert('Could not save academic setup', e.message),
   });
   const addTeacher = useMutation({
-    mutationFn: () => educationService.addMember(institutionId, { userId: Number(teacherUserId), role: 'TEACHER' }),
+    mutationFn: () => educationService.addMember(institutionId, { userId: Number(teacherUserId), role: memberRole }),
     onSuccess: async () => { setTeacherUserId(''); await refresh(); },
-    onError: (e: Error) => Alert.alert('Could not add teacher', e.message),
+    onError: (e: Error) => Alert.alert('Could not add member', e.message),
   });
   const saveTimetable = useMutation({
     mutationFn: () => educationService.createTimetable(institutionId, {
@@ -263,6 +264,13 @@ export default function EducationHomeScreen() {
             <Pressable style={styles.primaryButton} onPress={() => setShowInstitutionForm(true)}><Text style={styles.primaryText}>Create institution</Text></Pressable>
           ) : (
             <View style={styles.form}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+                {(['SCHOOL', 'COLLEGE', 'UNIVERSITY', 'PRESCHOOL', 'COACHING', 'OTHER'] as const).map((t) => (
+                  <Pressable key={t} onPress={() => setInstitutionForm((p) => ({ ...p, institutionType: t }))} style={[styles.tab, institutionForm.institutionType === t && styles.tabActive]}>
+                    <Text style={[styles.tabText, institutionForm.institutionType === t && styles.tabTextActive]}>{t}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
               {(['name', 'code', 'contactName', 'contactEmail', 'contactPhone', 'primaryBranchName'] as const).map((k) => (
                 <TextInput key={k} style={styles.input} placeholder={{ name: 'Institution name', code: 'Institution code', contactName: 'Contact person', contactEmail: 'Contact email', contactPhone: 'Phone', primaryBranchName: 'Primary branch name' }[k]} value={institutionForm[k]} onChangeText={(v) => setInstitutionForm((p) => ({ ...p, [k]: v }))} autoCapitalize={k === 'code' ? 'characters' : 'words'} keyboardType={k === 'contactEmail' ? 'email-address' : 'default'} />
               ))}
@@ -272,7 +280,7 @@ export default function EducationHomeScreen() {
                   <Text style={styles.primaryText}>{createInstitution.isPending ? 'Creating…' : 'Create institution'}</Text>
                 </Pressable>
               </View>
-              <Text style={styles.hint}>The backend accepts institution onboarding for school and college communities.</Text>
+              <Text style={styles.hint}>Onboarding is enabled for SCHOOL, COLLEGE, UNIVERSITY, COACHING, and PRESCHOOL communities.</Text>
             </View>
           )}
         </View>
@@ -413,9 +421,16 @@ export default function EducationHomeScreen() {
             </Pressable>
           </View>
           <View style={styles.form}>
-            <Text style={styles.rowTitle}>Activate teacher</Text>
-            <TextInput style={styles.input} placeholder="Teacher user ID" value={teacherUserId} keyboardType="numeric" onChangeText={setTeacherUserId} />
-            <Pressable style={styles.primaryButton} disabled={!teacherUserId || addTeacher.isPending} onPress={() => addTeacher.mutate()}><Text style={styles.primaryText}>Add teacher</Text></Pressable>
+            <Text style={styles.rowTitle}>Add institution member</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+              {(['TEACHER', 'PRINCIPAL', 'ADMIN', 'FINANCE_OFFICER', 'TRANSPORT_MANAGER', 'LIBRARIAN', 'WARDEN', 'STAFF'] as const).map((r) => (
+                <Pressable key={r} onPress={() => setMemberRole(r)} style={[styles.tab, memberRole === r && styles.tabActive]}>
+                  <Text style={[styles.tabText, memberRole === r && styles.tabTextActive]}>{r}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <TextInput style={styles.input} placeholder="Member user ID" value={teacherUserId} keyboardType="numeric" onChangeText={setTeacherUserId} />
+            <Pressable style={styles.primaryButton} disabled={!teacherUserId || addTeacher.isPending} onPress={() => addTeacher.mutate()}><Text style={styles.primaryText}>Add {memberRole}</Text></Pressable>
           </View>
           <View style={styles.form}>
             <Text style={styles.rowTitle}>Activate academic year</Text>
