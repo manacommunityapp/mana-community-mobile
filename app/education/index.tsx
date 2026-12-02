@@ -14,7 +14,9 @@ import { EducationEcosystemPanel } from '@/components/education/EducationEcosyst
 import { EducationExtendedPanel } from '@/components/education/EducationExtendedPanel';
 import { EducationEnhancementsPanel } from '@/components/education/EducationEnhancementsPanel';
 import { EducationP1ParityPanel } from '@/components/education/EducationP1ParityPanel';
+import { EducationP2ConsolidationPanel } from '@/components/education/EducationP2ConsolidationPanel';
 import { EducationS3UploadPicker } from '@/components/education/EducationS3UploadPicker';
+import { EDUCATION_LOCALES, useEducationI18n } from '@/services/educationI18n';
 
 type Tab = 'overview' | 'students' | 'attendance' | 'academics' | 'fees' | 'campus' | 'family' | 'groups' | 'career' | 'ecosystem';
 const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -36,6 +38,7 @@ const value = (row: EducationRecord, ...keys: string[]) => {
 
 export default function EducationHomeScreen() {
   const qc = useQueryClient();
+  const { locale, setLocale, t } = useEducationI18n();
   const [tab, setTab] = useState<Tab>('overview');
   const [selectedInstitutionId, setSelectedInstitutionId] = useState(0);
   const [showInstitutionForm, setShowInstitutionForm] = useState(false);
@@ -238,9 +241,16 @@ export default function EducationHomeScreen() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <View style={styles.topline}>
-        <View><Text style={styles.eyebrow}>MANA EDUCATION</Text><Text style={styles.title}>Campus workspace</Text></View>
+        <View><Text style={styles.eyebrow}>MANA EDUCATION</Text><Text style={styles.title}>{t('title')}</Text></View>
         <Pressable style={styles.logo} onPress={() => setShowInstitutionForm((v) => !v)}><Ionicons name="school" size={22} color={COLORS.primary} /></Pressable>
       </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+        {EDUCATION_LOCALES.map((l) => (
+          <Pressable key={l.code} onPress={() => setLocale(l.code)} style={[styles.tab, locale === l.code && styles.tabActive]}>
+            <Text style={[styles.tabText, locale === l.code && styles.tabTextActive]}>{l.label}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
 
       {(institutions.data?.length ?? 0) > 1 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
@@ -351,6 +361,7 @@ export default function EducationHomeScreen() {
               </Pressable>
             ))}
           </View>
+          <EducationP2ConsolidationPanel institutionId={institutionId} communityId={Number(institution?.community_id ?? 0)} institutionCode={value(institution, 'code')} mode="overview" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />
         </View>
       )}
 
@@ -512,6 +523,7 @@ export default function EducationHomeScreen() {
           <EducationEcosystemPanel institutionId={institutionId} mode="family" students={students.data ?? []} />
           <EducationExtendedPanel institutionId={institutionId} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
           <EducationEnhancementsPanel institutionId={institutionId} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
+          {institutionId > 0 && <EducationP2ConsolidationPanel institutionId={institutionId} communityId={Number(institution?.community_id ?? 0)} institutionCode={value(institution ?? {}, 'code')} mode="family" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
         </View>
       )}
 
@@ -520,6 +532,7 @@ export default function EducationHomeScreen() {
           <EducationEcosystemPanel institutionId={institutionId} mode={tab} students={students.data ?? []} />
           {tab === 'ecosystem' && <EducationExtendedPanel institutionId={institutionId} mode="ecosystem" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
           {tab === 'ecosystem' && <EducationEnhancementsPanel institutionId={institutionId} mode="ecosystem" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
+          {tab === 'ecosystem' && institutionId > 0 && <EducationP2ConsolidationPanel institutionId={institutionId} communityId={Number(institution?.community_id ?? 0)} institutionCode={value(institution ?? {}, 'code')} mode="ecosystem" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
         </>
       )}
 

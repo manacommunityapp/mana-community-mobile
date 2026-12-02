@@ -1174,4 +1174,46 @@ export const educationService = {
     const { data } = await api.get<EducationRecord>(`/education/institutions/${institutionId}/finance/checkout-options`);
     return data;
   },
+
+  // V631 P2 Ecosystem Consolidation: Public Microsite, SaaS Module Gating, Digital Diary, Horizontal Ticketing & Gallery
+  async publicInstitutionMicrosite(code: string): Promise<EducationRecord> {
+    const { data } = await api.get<EducationRecord>(`/education/public/institutions/${encodeURIComponent(code)}/microsite`);
+    return data;
+  },
+  async institutionModules(institutionId: number): Promise<EducationRecord> {
+    const { data } = await api.get<EducationRecord>(`/education/institutions/${institutionId}/modules`);
+    return data;
+  },
+  async updateModuleOverrides(institutionId: number, overrides: Record<string, boolean>): Promise<EducationRecord> {
+    const { data } = await api.put<EducationRecord>(`/education/institutions/${institutionId}/modules/overrides`, { overrides });
+    return data;
+  },
+  async createDiaryEntry(institutionId: number, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/diary`, payload);
+    return data;
+  },
+  async diaryEntries(institutionId: number, params?: { sectionId?: number; studentId?: number }): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/diary`, params ? { params } : undefined);
+    return Array.isArray(data) ? data : [];
+  },
+  async acknowledgeDiaryEntry(institutionId: number, entryId: number, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/diary/${entryId}/acknowledge`, payload);
+    return data;
+  },
+  async addEventTicketCategory(institutionId: number, eventId: number, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/events/${eventId}/ticket-categories`, payload);
+    return data;
+  },
+  async eventTicketCategories(institutionId: number, eventId: number): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/events/${eventId}/ticket-categories`);
+    return Array.isArray(data) ? data : [];
+  },
+  async addEventGalleryItem(institutionId: number, eventId: number, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/events/${eventId}/gallery`, payload);
+    return data;
+  },
+  async eventGallery(institutionId: number, eventId: number): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/events/${eventId}/gallery`);
+    return Array.isArray(data) ? data : [];
+  },
 };
