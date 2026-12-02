@@ -9,6 +9,7 @@ import { EducationAcademicsPanel } from '@/components/education/EducationAcademi
 import { EducationFinancePanel } from '@/components/education/EducationFinancePanel';
 import { EducationCampusPanel } from '@/components/education/EducationCampusPanel';
 import { EducationEcosystemPanel } from '@/components/education/EducationEcosystemPanel';
+import { EducationExtendedPanel } from '@/components/education/EducationExtendedPanel';
 
 type Tab = 'overview' | 'students' | 'attendance' | 'academics' | 'fees' | 'campus' | 'family' | 'groups' | 'career' | 'ecosystem';
 const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -311,6 +312,7 @@ export default function EducationHomeScreen() {
             <View key={s.id} style={styles.rowCard}><View style={styles.avatar}><Text style={styles.avatarText}>{value(s, 'given_name', 'givenName').slice(0, 1).toUpperCase()}</Text></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{value(s, 'given_name', 'givenName')} {value(s, 'family_name', 'familyName')}</Text><Text style={styles.muted}>ID {value(s, 'student_code', 'studentCode', 'admission_number', 'admissionNumber')} · {value(s, 'status')}</Text></View></View>
           )) : <Empty text="No student profiles yet." />}
           <EducationStudentPanel institutionId={institutionId} students={students.data ?? []} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} />
+          <EducationExtendedPanel institutionId={institutionId} mode="students" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
         </View>
       )}
 
@@ -332,6 +334,7 @@ export default function EducationHomeScreen() {
               </View>
             );
           })}
+          <EducationExtendedPanel institutionId={institutionId} mode="attendance" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
         </View>
       )}
 
@@ -382,6 +385,7 @@ export default function EducationHomeScreen() {
           </View>
           {(sections.data ?? []).map((section) => <SectionSchedule key={section.id} institutionId={institutionId} section={section} onDeactivate={(entryId) => deactivateEntry.mutate(entryId)} />)}
           <EducationAcademicsPanel institutionId={institutionId} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} students={students.data ?? []} curricula={curricula.data ?? []} />
+          <EducationExtendedPanel institutionId={institutionId} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
         </View>
       )}
 
@@ -398,10 +402,16 @@ export default function EducationHomeScreen() {
             <View key={d.id ?? i} style={styles.rowCard}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{value(d, 'customer_name', 'customerName', 'invoice_code', 'invoiceCode')}</Text><Text style={styles.muted}>Inv #{d.id} · Due {value(d, 'due_date', 'dueDate')}</Text></View><Text style={styles.amount}>{money(d.net_amount ?? d.netAmount)}</Text></View>
           ))}
           <EducationFinancePanel institutionId={institutionId} years={years.data ?? []} students={students.data ?? []} />
+          <EducationExtendedPanel institutionId={institutionId} mode="fees" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
         </View>
       )}
 
-      {institution && tab === 'campus' && <EducationCampusPanel institutionId={institutionId} branches={branches.data ?? []} students={students.data ?? []} />}
+      {institution && tab === 'campus' && (
+        <>
+          <EducationCampusPanel institutionId={institutionId} branches={branches.data ?? []} students={students.data ?? []} />
+          <EducationExtendedPanel institutionId={institutionId} mode="campus" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
+        </>
+      )}
 
       {tab === 'family' && (
         <View style={styles.block}>
@@ -417,11 +427,15 @@ export default function EducationHomeScreen() {
             <Pressable key={n.id} style={styles.rowCard} onPress={() => (n.read_at ? undefined : markRead.mutate(Number(n.id)))}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{value(n, 'title')}</Text><Text style={styles.muted}>{value(n, 'body')}</Text></View>{!n.read_at && <View style={styles.unreadDot} />}</Pressable>
           ))}
           <EducationEcosystemPanel institutionId={institutionId} mode="family" students={students.data ?? []} />
+          <EducationExtendedPanel institutionId={institutionId} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
         </View>
       )}
 
       {(tab === 'groups' || tab === 'career' || tab === 'ecosystem') && (
-        <EducationEcosystemPanel institutionId={institutionId} mode={tab} students={students.data ?? []} />
+        <>
+          <EducationEcosystemPanel institutionId={institutionId} mode={tab} students={students.data ?? []} />
+          {tab === 'ecosystem' && <EducationExtendedPanel institutionId={institutionId} mode="ecosystem" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
+        </>
       )}
 
       <Text style={styles.footer}>School data is scoped by the signed-in account and institution membership.</Text>
