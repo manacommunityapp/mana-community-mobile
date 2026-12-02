@@ -1078,4 +1078,30 @@ export const educationService = {
     const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/endowments/${campaignId}/pledges`);
     return Array.isArray(data) ? data : [];
   },
+
+  // V627 Bridge to existing Mana Sports & Mana Events platforms
+  async linkOrCreateSportsTournament(institutionId: number, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/sports/tournaments`, payload);
+    return data;
+  },
+  async bridgedSportsTournaments(institutionId: number, division?: string): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/sports/tournaments`, division ? { params: { division } } : undefined);
+    return Array.isArray(data) ? data : [];
+  },
+  async unlinkSportsTournament(institutionId: number, linkId: number): Promise<EducationRecord> {
+    const { data } = await api.delete<EducationRecord>(`/education/institutions/${institutionId}/sports/tournaments/${linkId}`);
+    return data;
+  },
+  async linkOrCreateCommunityEvent(institutionId: number, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/events`, payload);
+    return data;
+  },
+  async bridgedCommunityEvents(institutionId: number, category?: string): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/events`, category ? { params: { category } } : undefined);
+    return Array.isArray(data) ? data : [];
+  },
+  async unlinkCommunityEvent(institutionId: number, linkId: number): Promise<EducationRecord> {
+    const { data } = await api.delete<EducationRecord>(`/education/institutions/${institutionId}/events/${linkId}`);
+    return data;
+  },
 };
