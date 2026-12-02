@@ -3,9 +3,11 @@ import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
+import { EducationS3UploadPicker } from './EducationS3UploadPicker';
 
 interface Props {
   institutionId: number;
+  communityId?: number;
   students: EducationRecord[];
   branches: EducationRecord[];
   sections: EducationRecord[];
@@ -13,7 +15,7 @@ interface Props {
   courses: EducationRecord[];
 }
 
-export function EducationStudentPanel({ institutionId, students, branches, sections, years, courses }: Props) {
+export function EducationStudentPanel({ institutionId, communityId = 0, students, branches, sections, years, courses }: Props) {
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState(0);
   const sid = selectedId || Number(students[0]?.id ?? 0);
@@ -114,6 +116,15 @@ export function EducationStudentPanel({ institutionId, students, branches, secti
           <TextInput style={[s.input, { flex: 1 }]} placeholder="Verify card token" value={verifyToken} onChangeText={setVerifyToken} />
           <Pressable style={s.btnOutline} disabled={!verifyToken} onPress={() => verifyCard.mutate()}><Text style={s.btnOutlineText}>Verify</Text></Pressable>
         </View>
+        <EducationS3UploadPicker
+          communityId={communityId}
+          moduleId={`student-${sid}`}
+          label="Upload document to S3"
+          onUploaded={(mediaId, name) => {
+            setDocMediaId(mediaId);
+            if (!docName) setDocName(name);
+          }}
+        />
         <TextInput style={s.input} placeholder="Document media UUID" value={docMediaId} onChangeText={setDocMediaId} />
         <View style={s.row}>
           <TextInput style={[s.input, { flex: 1 }]} placeholder="Document title" value={docName} onChangeText={setDocName} />

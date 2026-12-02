@@ -1079,7 +1079,7 @@ export const educationService = {
     return Array.isArray(data) ? data : [];
   },
 
-  // V627 Bridge to existing Mana Sports & Mana Events platforms
+  // V628 Bridge to existing Mana Sports & Mana Events platforms
   async linkOrCreateSportsTournament(institutionId: number, payload: EducationRecord): Promise<EducationRecord> {
     const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/sports/tournaments`, payload);
     return data;
@@ -1102,6 +1102,76 @@ export const educationService = {
   },
   async unlinkCommunityEvent(institutionId: number, linkId: number): Promise<EducationRecord> {
     const { data } = await api.delete<EducationRecord>(`/education/institutions/${institutionId}/events/${linkId}`);
+    return data;
+  },
+
+  // V630 P1 High-Value EduSys Parity
+  async promoteStudents(institutionId: number, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/promotions`, payload);
+    return data;
+  },
+  async promotions(institutionId: number): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/promotions`);
+    return Array.isArray(data) ? data : [];
+  },
+  async bulkImportStudentsFile(institutionId: number, branchId: number, file: { uri: string; name: string; type: string }): Promise<EducationRecord> {
+    const form = new FormData();
+    form.append('file', { uri: file.uri, name: file.name, type: file.type } as any);
+    const { data } = await api.post<EducationRecord>(
+      `/education/institutions/${institutionId}/students/bulk-import-file?branchId=${branchId}`,
+      form,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    );
+    return data;
+  },
+  async convertEnquiryToStudent(institutionId: number, enquiryId: number, payload?: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/enquiries/${enquiryId}/convert`, payload ?? {});
+    return data;
+  },
+  async publicInstitution(code: string): Promise<EducationRecord> {
+    const { data } = await api.get<EducationRecord>(`/education/public/institutions/${encodeURIComponent(code)}`);
+    return data;
+  },
+  async submitPublicEnquiry(code: string, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/public/institutions/${encodeURIComponent(code)}/enquiries`, payload);
+    return data;
+  },
+  async studentTransportQr(institutionId: number, studentId: number): Promise<EducationRecord> {
+    const { data } = await api.get<EducationRecord>(`/education/institutions/${institutionId}/campus/students/${studentId}/transport-qr`);
+    return data;
+  },
+  async recordBoardingEvent(institutionId: number, vehicleId: number, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/campus/transport/vehicles/${vehicleId}/boarding`, payload);
+    return data;
+  },
+  async boardingLogs(institutionId: number, params?: { vehicleId?: number; studentId?: number }): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/campus/transport/boarding-logs`, params ? { params } : undefined);
+    return Array.isArray(data) ? data : [];
+  },
+  async courseObeAttainment(institutionId: number, courseId: number, params?: { academicYearId?: number; targetPercent?: number }): Promise<EducationRecord> {
+    const { data } = await api.get<EducationRecord>(`/education/institutions/${institutionId}/courses/${courseId}/obe-attainment`, params ? { params } : undefined);
+    return data;
+  },
+  async assignInvigilator(institutionId: number, examId: number, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/examinations/${examId}/invigilators`, payload);
+    return data;
+  },
+  async invigilators(institutionId: number, examId: number): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/examinations/${examId}/invigilators`);
+    return Array.isArray(data) ? data : [];
+  },
+  async removeInvigilator(institutionId: number, examId: number, invigilatorId: number): Promise<EducationRecord> {
+    const { data } = await api.delete<EducationRecord>(`/education/institutions/${institutionId}/examinations/${examId}/invigilators/${invigilatorId}`);
+    return data;
+  },
+  questionPaperPdfUrl(institutionId: number, examId: number): string {
+    return `${api.defaults.baseURL ?? ''}/education/institutions/${institutionId}/examinations/${examId}/question-paper/pdf`;
+  },
+  consolidatedMarksPdfUrl(institutionId: number, sectionId: number, academicYearId?: number): string {
+    return `${api.defaults.baseURL ?? ''}/education/institutions/${institutionId}/sections/${sectionId}/consolidated-marks/pdf${academicYearId ? `?academicYearId=${academicYearId}` : ''}`;
+  },
+  async checkoutOptions(institutionId: number): Promise<EducationRecord> {
+    const { data } = await api.get<EducationRecord>(`/education/institutions/${institutionId}/finance/checkout-options`);
     return data;
   },
 };

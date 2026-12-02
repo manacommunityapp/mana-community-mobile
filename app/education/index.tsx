@@ -13,6 +13,8 @@ import { EducationCampusPanel } from '@/components/education/EducationCampusPane
 import { EducationEcosystemPanel } from '@/components/education/EducationEcosystemPanel';
 import { EducationExtendedPanel } from '@/components/education/EducationExtendedPanel';
 import { EducationEnhancementsPanel } from '@/components/education/EducationEnhancementsPanel';
+import { EducationP1ParityPanel } from '@/components/education/EducationP1ParityPanel';
+import { EducationS3UploadPicker } from '@/components/education/EducationS3UploadPicker';
 
 type Tab = 'overview' | 'students' | 'attendance' | 'academics' | 'fees' | 'campus' | 'family' | 'groups' | 'career' | 'ecosystem';
 const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -321,6 +323,12 @@ export default function EducationHomeScreen() {
           </View>
           <View style={styles.form}>
             <Text style={styles.rowTitle}>Institution verification</Text>
+            <EducationS3UploadPicker
+              communityId={Number(institution?.community_id ?? 0)}
+              moduleId={String(institutionId)}
+              label="Upload evidence to S3"
+              onUploaded={(mediaId) => setVerifMediaIds((prev) => (prev ? `${prev}, ${mediaId}` : mediaId))}
+            />
             <TextInput style={styles.input} placeholder="Evidence media UUIDs (comma-separated)" value={verifMediaIds} onChangeText={setVerifMediaIds} />
             <Pressable style={styles.secondaryButton} disabled={!verifMediaIds.trim() || submitVerification.isPending} onPress={() => submitVerification.mutate()}><Text style={styles.secondaryText}>Submit evidence</Text></Pressable>
           </View>
@@ -363,9 +371,10 @@ export default function EducationHomeScreen() {
           {students.isLoading ? <ActivityIndicator color={COLORS.primary} /> : students.data?.length ? students.data.map((s) => (
             <View key={s.id} style={styles.rowCard}><View style={styles.avatar}><Text style={styles.avatarText}>{value(s, 'given_name', 'givenName').slice(0, 1).toUpperCase()}</Text></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{value(s, 'given_name', 'givenName')} {value(s, 'family_name', 'familyName')}</Text><Text style={styles.muted}>ID {value(s, 'student_code', 'studentCode', 'admission_number', 'admissionNumber')} · {value(s, 'status')}</Text></View></View>
           )) : <Empty text="No student profiles yet." />}
-          <EducationStudentPanel institutionId={institutionId} students={students.data ?? []} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} />
+          <EducationStudentPanel institutionId={institutionId} communityId={Number(institution?.community_id ?? 0)} students={students.data ?? []} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} />
           <EducationExtendedPanel institutionId={institutionId} mode="students" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
           <EducationEnhancementsPanel institutionId={institutionId} mode="students" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
+          <EducationP1ParityPanel institutionId={institutionId} mode="students" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
         </View>
       )}
 
@@ -457,6 +466,7 @@ export default function EducationHomeScreen() {
           <EducationAcademicsPanel institutionId={institutionId} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} students={students.data ?? []} curricula={curricula.data ?? []} />
           <EducationExtendedPanel institutionId={institutionId} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
           <EducationEnhancementsPanel institutionId={institutionId} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
+          <EducationP1ParityPanel institutionId={institutionId} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
         </View>
       )}
 
@@ -482,6 +492,7 @@ export default function EducationHomeScreen() {
         <>
           <EducationCampusPanel institutionId={institutionId} branches={branches.data ?? []} students={students.data ?? []} />
           <EducationExtendedPanel institutionId={institutionId} mode="campus" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
+          <EducationP1ParityPanel institutionId={institutionId} mode="campus" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
         </>
       )}
 

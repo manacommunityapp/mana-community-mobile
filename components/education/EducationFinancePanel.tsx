@@ -21,6 +21,8 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
   const [awardAmt, setAwardAmt] = useState('');
   const [payInvId, setPayInvId] = useState('');
   const [payAmount, setPayAmount] = useState('');
+  const [payMethod, setPayMethod] = useState<'UPI' | 'GATEWAY'>('UPI');
+  const [gatewayProvider, setGatewayProvider] = useState<'CASHFREE' | 'RAZORPAY'>('CASHFREE');
   const [payRef, setPayRef] = useState('');
   const [verifyId, setVerifyId] = useState('');
   const [gatewayPayId, setGatewayPayId] = useState('');
@@ -43,6 +45,7 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
   const structsQ = useQuery({ queryKey: ['education', institutionId, 'fee-structs'], queryFn: () => educationService.feeStructures(institutionId), enabled: institutionId > 0, retry: false });
   const awardsQ = useQuery({ queryKey: ['education', institutionId, 'fee-awards'], queryFn: () => educationService.feeAwards(institutionId), enabled: institutionId > 0, retry: false });
   const progsQ = useQuery({ queryKey: ['education', 'schol-progs'], queryFn: educationService.networkScholarshipPrograms, enabled: institutionId > 0, retry: false });
+  const checkoutOptsQ = useQuery({ queryKey: ['education', institutionId, 'checkout-options'], queryFn: () => educationService.checkoutOptions(institutionId), enabled: institutionId > 0, retry: false });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['education'] });
   const run = (fn: () => Promise<any>, ok: string) =>
@@ -58,7 +61,24 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
   const activate = run(() => educationService.activateFeeStructure(institutionId, Number(structId)), 'Fee structure activated.');
   const reqAward = run(() => educationService.requestFeeAward(institutionId, stu, { academicYearId: Number(years[0]?.id), awardType: 'SCHOLARSHIP', description: awardDesc, amount: Number(awardAmt) }), 'Fee award requested.');
   const issueInv = run(() => educationService.issueInvoice(institutionId, stu, { structureId: Number(structId) }), 'Invoice issued.');
-  const recordPay = run(() => educationService.recordFeePayment(institutionId, Number(payInvId), { amount: Number(payAmount), method: 'UPI', reference: payRef }), 'Payment recorded.');
+  const recordPay = useMutation({
+    mutationFn: () => educationService.recordFeePayment(institutionId, Number(payInvId), {
+      amount: Number(payAmount),
+      method: payMethod,
+      ...(payMethod === 'GATEWAY' ? { gatewayProvider } : { reference: payRef }),
+    }),
+    onSuccess: async (res) => {
+      setVerifyId(String(res.id ?? ''));
+      Alert.alert(
+        payMethod === 'GATEWAY' ? `${gatewayProvider} Order Created` : 'Done',
+        payMethod === 'GATEWAY'
+          ? `Payment #${res.id} · Ref ${val(res, 'reference')}${res.paymentSessionId ? `\nSession: ${String(res.paymentSessionId)}` : ''}`
+          : 'Payment recorded.',
+      );
+      await refresh();
+    },
+    onError: (e: Error) => Alert.alert('Error', e.message),
+  });
   const verifyPay = run(() => educationService.verifyFeePayment(institutionId, Number(verifyId), { decision: 'VERIFY', ...(gatewayPayId ? { gatewayPaymentId: gatewayPayId, gatewaySignature: gatewaySig } : {}) }), 'Payment verified.');
   const reqRefund = run(() => educationService.requestRefund(institutionId, Number(refundInvId), { amount: Number(refundAmount), reason: refundReason }), 'Refund requested.');
   const approvePayRefund = run(() => educationService.reviewRefund(institutionId, Number(reviewRefId), { decision: 'APPROVE' }), 'Refund approved.');
@@ -102,14 +122,26 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
       </View>
 
       <View style={s.card}>
-        <Text style={s.sectionTitle}>Payments, Refunds & Expenses</Text>
+        <Text style={s.sectionTitle}>Payments ({val(checkoutOptsQ.data, 'primaryGateway')} primary), Refunds &amp; Expenses</Text>
+        <View style={s.row}>
+          {(['UPI', 'GATEWAY'] as const).map((m) => (
+            <Pressable key={m} onPress={() => setPayMethod(m)} style={[s.chip, payMethod === m && s.chipActive]}>
+              <Text style={[s.chipText, payMethod === m && s.chipTextActive]}>{m}</Text>
+            </Pressable>
+          ))}
+          {payMethod === 'GATEWAY' && (['CASHFREE', 'RAZORPAY'] as const).map((g) => (
+            <Pressable key={g} onPress={() => setGatewayProvider(g)} style={[s.chip, gatewayProvider === g && s.chipActive]}>
+              <Text style={[s.chipText, gatewayProvider === g && s.chipTextActive]}>{g}</Text>
+            </Pressable>
+          ))}
+        </View>
         <View style={s.row}>
           <TextInput style={[s.input, { width: 75 }]} placeholder="Inv ID" keyboardType="numeric" value={payInvId} onChangeText={setPayInvId} />
           <TextInput style={[s.input, { width: 80 }]} placeholder="Amount" keyboardType="numeric" value={payAmount} onChangeText={setPayAmount} />
-          <TextInput style={[s.input, { flex: 1 }]} placeholder="UPI Ref" value={payRef} onChangeText={setPayRef} />
+          {payMethod === 'UPI' && <TextInput style={[s.input, { flex: 1 }]} placeholder="UPI Ref" value={payRef} onChangeText={setPayRef} />}
         </View>
         <View style={s.row}>
-          <Pressable style={s.btn} disabled={!payInvId || !payAmount || !payRef} onPress={() => recordPay.mutate()}><Text style={s.btnText}>Record UPI</Text></Pressable>
+          <Pressable style={s.btn} disabled={!payInvId || !payAmount || (payMethod === 'UPI' && !payRef)} onPress={() => recordPay.mutate()}><Text style={s.btnText}>{payMethod === 'GATEWAY' ? `Pay ${gatewayProvider}` : 'Record UPI'}</Text></Pressable>
           <TextInput style={[s.input, { flex: 1 }]} placeholder="Payment ID" keyboardType="numeric" value={verifyId} onChangeText={setVerifyId} />
           <Pressable style={s.btnOutline} disabled={!verifyId} onPress={() => verifyPay.mutate()}><Text style={s.btnOutlineText}>Verify</Text></Pressable>
         </View>

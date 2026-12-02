@@ -1443,7 +1443,8 @@ export type MediaModuleType =
   | 'PROFILE'
   | 'EVENT'
   | 'NOTICES'
-  | 'GENERAL';
+  | 'GENERAL'
+  | 'EDUCATION';
 
 export type MediaTypeKind = 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'AUDIO';
 
