@@ -37,6 +37,7 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
   const idCardQ = useQuery({ queryKey: ['education', institutionId, 'id-card', sid], queryFn: () => educationService.idCard(institutionId, sid), enabled: sid > 0, retry: false });
   const docsQ = useQuery({ queryKey: ['education', institutionId, 'docs', sid], queryFn: () => educationService.documents(institutionId, sid), enabled: sid > 0, retry: false });
   const histQ = useQuery({ queryKey: ['education', institutionId, 'att-hist', sid], queryFn: () => educationService.attendance(institutionId, sid), enabled: sid > 0, retry: false });
+  const attAuditQ = useQuery({ queryKey: ['education', institutionId, 'att-audit', sid], queryFn: () => educationService.attendanceAudit(institutionId, sid), enabled: sid > 0, retry: false });
   const acadQ = useQuery({ queryKey: ['education', institutionId, 'acad-hist', sid], queryFn: () => educationService.academicHistory(institutionId, sid), enabled: sid > 0, retry: false });
   const transferQ = useQuery({ queryKey: ['education', institutionId, 'transfer-hist', sid], queryFn: () => educationService.transferHistory(institutionId, sid), enabled: sid > 0, retry: false });
 
@@ -140,6 +141,9 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
           <TextInput style={[s.input, { width: 75 }]} placeholder="Grade" value={recordGrade} onChangeText={setRecordGrade} />
           <Pressable style={s.btnOutline} disabled={!recordTitle || !years[0]?.id} onPress={() => addRecord.mutate()}><Text style={s.btnOutlineText}>Add rec</Text></Pressable>
         </View>
+        {(attAuditQ.data ?? []).slice(0, 3).map((a) => (
+          <Text key={a.id} style={s.muted}>{val(a, 'attendance_date')}: {val(a, 'previous_status')} → {val(a, 'new_status')} ({val(a, 'reason')})</Text>
+        ))}
       </View>
 
       <View style={s.card}>

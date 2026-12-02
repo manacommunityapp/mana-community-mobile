@@ -130,6 +130,7 @@ export const educationService = {
     studentId: number,
     status: 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED',
     enrollmentId?: number,
+    correctionReason?: string,
   ): Promise<EducationRecord> {
     const payload: EducationRecord = {
       attendanceDate: new Date().toISOString().slice(0, 10),
@@ -137,11 +138,16 @@ export const educationService = {
       source: 'STAFF_APP',
     };
     if (enrollmentId !== undefined) payload.enrollmentId = enrollmentId;
+    if (correctionReason?.trim()) payload.correctionReason = correctionReason.trim();
     const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/students/${studentId}/attendance`, payload);
     return data;
   },
   async attendance(institutionId: number, studentId: number): Promise<EducationRecord[]> {
     const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/students/${studentId}/attendance`);
+    return Array.isArray(data) ? data : [];
+  },
+  async attendanceAudit(institutionId: number, studentId: number): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/students/${studentId}/attendance/audit`);
     return Array.isArray(data) ? data : [];
   },
   async addAcademicRecord(institutionId: number, studentId: number, payload: EducationRecord): Promise<EducationRecord> {
@@ -1282,5 +1288,34 @@ export const educationService = {
   async reviewModerationReport(institutionId: number, reportId: number, payload: EducationRecord): Promise<EducationRecord> {
     const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/moderation/reports/${reportId}/review`, payload);
     return data;
+  },
+
+  // V636 EDU-015: External EduSys Integration Proof of Concept
+  async edusysConnector(institutionId: number): Promise<EducationRecord> {
+    const { data } = await api.get<EducationRecord>(`/education/institutions/${institutionId}/edusys/connector`);
+    return data;
+  },
+  async saveEdusysConnector(institutionId: number, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.put<EducationRecord>(`/education/institutions/${institutionId}/edusys/connector`, payload);
+    return data;
+  },
+  async testEdusysConnection(institutionId: number): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/edusys/test-connection`, {});
+    return data;
+  },
+  async runEdusysSync(institutionId: number, payload?: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/edusys/sync`, payload ?? {});
+    return data;
+  },
+  async edusysSyncRuns(institutionId: number): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/edusys/runs`);
+    return Array.isArray(data) ? data : [];
+  },
+  async simulateEdusysWebhook(institutionId: number, payload?: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/edusys/webhooks/simulate`, payload ?? {});
+    return data;
+  },
+  edusysWebhookEndpoint(institutionId: number): string {
+    return `${api.defaults.baseURL ?? ''}/education/edusys/webhooks/${institutionId}`;
   },
 };
