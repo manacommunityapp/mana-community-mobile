@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
@@ -42,12 +42,17 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
   const [payrollMonth, setPayrollMonth] = useState('');
   const [runId, setRunId] = useState('');
   const [payoutRef, setPayoutRef] = useState('');
+  const [leaveReason, setLeaveReason] = useState('');
+  const [leaveStart, setLeaveStart] = useState('');
+  const [leaveEnd, setLeaveEnd] = useState('');
 
   const booksQ = useQuery({ queryKey: ['education', institutionId, 'books'], queryFn: () => educationService.books(institutionId), enabled: institutionId > 0, retry: false });
   const roomsQ = useQuery({ queryKey: ['education', institutionId, 'rooms', bid], queryFn: () => educationService.hostelRooms(institutionId, bid), enabled: bid > 0, retry: false });
   const routesQ = useQuery({ queryKey: ['education', institutionId, 'routes'], queryFn: () => educationService.routes(institutionId), enabled: institutionId > 0, retry: false });
   const canteenQ = useQuery({ queryKey: ['education', institutionId, 'canteen'], queryFn: () => educationService.canteenItems(institutionId), enabled: institutionId > 0, retry: false });
   const payrollQ = useQuery({ queryKey: ['education', institutionId, 'payroll'], queryFn: () => educationService.payrollRuns(institutionId), enabled: institutionId > 0, retry: false });
+  const hostelLeavesQ = useQuery({ queryKey: ['education', institutionId, 'hostel-leaves'], queryFn: () => educationService.hostelLeaves(institutionId), enabled: institutionId > 0, retry: false });
+  const payrollLinesQ = useQuery({ queryKey: ['education', institutionId, 'payroll-lines', runId], queryFn: () => educationService.payrollLines(institutionId, Number(runId)), enabled: institutionId > 0 && Number(runId) > 0, retry: false });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['education'] });
   const run = (fn: () => Promise<any>, ok: string) =>
@@ -76,6 +81,11 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
   const createPayroll = run(() => educationService.createPayrollRun(institutionId, payrollMonth), 'Payroll run created.');
   const approvePayroll = run(() => educationService.payrollAction(institutionId, Number(runId), 'APPROVE'), 'Payroll approved.');
   const payPayroll = run(() => educationService.payrollAction(institutionId, Number(runId), 'PAY', { paymentReference: payoutRef, paymentMethod: 'BANK_TRANSFER' }), 'Payroll paid.');
+  const reqLeave = run(() => educationService.createHostelLeave(institutionId, { studentId: sid, leaveType: 'OUTING', reason: leaveReason, startsAt: leaveStart, expectedReturnAt: leaveEnd }), 'Hostel leave requested.');
+  const leaveAction = (leaveId: number, action: 'review' | 'checkout' | 'checkin', decision?: string) =>
+    educationService.hostelLeaveAction(institutionId, leaveId, action, decision ? { decision } : undefined)
+      .then(async () => { Alert.alert('Done', `Leave ${action} completed.`); await refresh(); })
+      .catch((e: Error) => Alert.alert('Error', e.message));
 
   return (
     <View style={{ gap: 12 }}>
@@ -100,6 +110,23 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
           <TextInput style={[s.input, { flex: 1 }]} placeholder="Allocate Room ID" keyboardType="numeric" value={allocRoomId} onChangeText={setAllocRoomId} />
           <Pressable style={s.btnOutline} disabled={!sid || !allocRoomId} onPress={() => allocBed.mutate()}><Text style={s.btnOutlineText}>Allocate bed</Text></Pressable>
         </View>
+        <Text style={s.muted}>Hostel Out-Pass / Leaves ({(hostelLeavesQ.data ?? []).length})</Text>
+        <TextInput style={s.input} placeholder="Leave reason" value={leaveReason} onChangeText={setLeaveReason} />
+        <View style={s.row}>
+          <TextInput style={[s.input, { flex: 1 }]} placeholder="Starts (ISO offset)" value={leaveStart} onChangeText={setLeaveStart} />
+          <TextInput style={[s.input, { flex: 1 }]} placeholder="Return (ISO offset)" value={leaveEnd} onChangeText={setLeaveEnd} />
+          <Pressable style={s.btnOutline} disabled={!sid || !leaveReason || !leaveStart || !leaveEnd} onPress={() => reqLeave.mutate()}><Text style={s.btnOutlineText}>Request</Text></Pressable>
+        </View>
+        {(hostelLeavesQ.data ?? []).slice(0, 3).map((l) => (
+          <View key={l.id} style={s.itemRow}>
+            <Text style={s.itemText}>#{l.id} {val(l, 'given_name')} · {val(l, 'status')}</Text>
+            <View style={s.row}>
+              {val(l, 'status') === 'PENDING' && <Pressable style={s.btnOutline} onPress={() => leaveAction(Number(l.id), 'review', 'APPROVED')}><Text style={s.btnOutlineText}>Approve</Text></Pressable>}
+              {val(l, 'status') === 'APPROVED' && <Pressable style={s.btnOutline} onPress={() => leaveAction(Number(l.id), 'checkout')}><Text style={s.btnOutlineText}>Out</Text></Pressable>}
+              {val(l, 'status') === 'CHECKED_OUT' && <Pressable style={s.btnOutline} onPress={() => leaveAction(Number(l.id), 'checkin')}><Text style={s.btnOutlineText}>In</Text></Pressable>}
+            </View>
+          </View>
+        ))}
       </View>
 
       <View style={s.card}>
@@ -170,6 +197,12 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
           <Pressable style={s.btnOutline} disabled={!runId || !payoutRef} onPress={() => payPayroll.mutate()}><Text style={s.btnOutlineText}>Pay</Text></Pressable>
         </View>
         {(payrollQ.data ?? []).slice(0, 2).map((r) => <View key={r.id} style={s.itemRow}><Text style={s.itemText}>{val(r, 'period_month')}</Text><Text style={s.muted}>{val(r, 'status')} · ₹{val(r, 'total_amount')}</Text></View>)}
+        {(payrollLinesQ.data ?? []).slice(0, 3).map((ln) => (
+          <View key={ln.id} style={s.itemRow}>
+            <Text style={s.itemText}>{val(ln, 'full_name', 'email')} · ₹{val(ln, 'net_amount')}</Text>
+            <Pressable style={s.btnOutline} onPress={() => Linking.openURL(educationService.payslipPdfUrl(institutionId, Number(runId), Number(ln.id)))}><Text style={s.btnOutlineText}>Payslip PDF</Text></Pressable>
+          </View>
+        ))}
       </View>
     </View>
   );

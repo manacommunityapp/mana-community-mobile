@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
@@ -110,6 +110,7 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
         <Text style={s.muted}>{idCardQ.data ? `Active card ${val(idCardQ.data, 'card_number')}` : 'No active ID card'}</Text>
         <View style={s.row}>
           <Pressable style={s.btn} onPress={() => issueCard.mutate()}><Text style={s.btnText}>Issue card</Text></Pressable>
+          <Pressable style={s.btnOutline} disabled={!idCardQ.data} onPress={() => Linking.openURL(educationService.studentIdCardPdfUrl(institutionId, sid))}><Text style={s.btnOutlineText}>ID PDF</Text></Pressable>
           <Pressable style={s.btnOutline} onPress={() => revokeCard.mutate()}><Text style={s.btnOutlineText}>Revoke</Text></Pressable>
         </View>
         <View style={s.row}>

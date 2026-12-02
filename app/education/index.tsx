@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,17 +20,20 @@ import { EducationP3EnhancementsPanel } from '@/components/education/EducationP3
 import { EducationS3UploadPicker } from '@/components/education/EducationS3UploadPicker';
 import { EDUCATION_LOCALES, useEducationI18n } from '@/services/educationI18n';
 
-type Tab = 'overview' | 'students' | 'attendance' | 'academics' | 'fees' | 'campus' | 'family' | 'groups' | 'career' | 'ecosystem';
+type Tab = 'overview' | 'student-portal' | 'parent-portal' | 'teacher-portal' | 'students' | 'attendance' | 'academics' | 'fees' | 'campus' | 'family' | 'groups' | 'career' | 'ecosystem';
 const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: 'overview', label: 'Overview', icon: 'grid-outline' },
+  { id: 'overview', label: 'ERP Overview', icon: 'grid-outline' },
+  { id: 'student-portal', label: 'Student Portal', icon: 'school-outline' },
+  { id: 'parent-portal', label: 'Parent Portal', icon: 'heart-outline' },
+  { id: 'teacher-portal', label: 'Teacher Portal', icon: 'easel-outline' },
   { id: 'students', label: 'Students', icon: 'people-outline' },
   { id: 'attendance', label: 'Attendance', icon: 'checkmark-done-outline' },
-  { id: 'academics', label: 'Academics', icon: 'calendar-outline' },
+  { id: 'academics', label: 'LMS & Exams', icon: 'calendar-outline' },
   { id: 'fees', label: 'Fees', icon: 'card-outline' },
   { id: 'campus', label: 'Campus', icon: 'business-outline' },
   { id: 'family', label: 'Family', icon: 'notifications-outline' },
   { id: 'groups', label: 'Groups', icon: 'chatbubbles-outline' },
-  { id: 'career', label: 'Career', icon: 'briefcase-outline' },
+  { id: 'career', label: 'Careers', icon: 'briefcase-outline' },
   { id: 'ecosystem', label: 'Ecosystem', icon: 'trophy-outline' },
 ];
 const value = (row: EducationRecord, ...keys: string[]) => {
@@ -38,6 +42,7 @@ const value = (row: EducationRecord, ...keys: string[]) => {
 };
 
 export default function EducationHomeScreen() {
+  const router = useRouter();
   const qc = useQueryClient();
   const { locale, setLocale, t } = useEducationI18n();
   const [tab, setTab] = useState<Tab>('overview');
@@ -75,8 +80,15 @@ export default function EducationHomeScreen() {
   const [setupType, setSetupType] = useState('academic-years');
   const [setupValues, setSetupValues] = useState<Record<string, string>>({});
   const [teacherUserId, setTeacherUserId] = useState('');
+  const [teacherScheduleId, setTeacherScheduleId] = useState('');
   const [memberRole, setMemberRole] = useState('TEACHER');
   const [scheduleValues, setScheduleValues] = useState<Record<string, string>>({});
+  const teacherSchedule = useQuery({
+    queryKey: ['education', institutionId, 'teacher-timetable', teacherScheduleId],
+    queryFn: () => educationService.teacherTimetable(institutionId, Number(teacherScheduleId)),
+    enabled: institutionId > 0 && Number(teacherScheduleId) > 0 && tab === 'academics',
+    retry: false,
+  });
 
   const setupFields: Record<string, string[]> = {
     'academic-years': ['name', 'startsOn', 'endsOn'],
@@ -95,9 +107,10 @@ export default function EducationHomeScreen() {
 
   const summary = useQuery({ queryKey: ['education', institutionId, 'fees'], queryFn: () => educationService.financeSummary(institutionId), enabled: institutionId > 0 && tab === 'fees', retry: false });
   const dues = useQuery({ queryKey: ['education', institutionId, 'dues'], queryFn: () => educationService.dues(institutionId), enabled: institutionId > 0 && tab === 'fees', retry: false });
-  const parent = useQuery({ queryKey: ['education', 'parent-dashboard'], queryFn: () => educationService.dashboard('parents'), enabled: tab === 'family', retry: false });
-  const student = useQuery({ queryKey: ['education', 'student-dashboard'], queryFn: () => educationService.dashboard('students'), enabled: tab === 'family', retry: false });
-  const notifications = useQuery({ queryKey: ['education', 'notifications'], queryFn: educationService.notifications, enabled: tab === 'family' });
+  const parent = useQuery({ queryKey: ['education', 'parent-dashboard'], queryFn: () => educationService.dashboard('parents'), enabled: tab === 'family' || tab === 'parent-portal', retry: false });
+  const student = useQuery({ queryKey: ['education', 'student-dashboard'], queryFn: () => educationService.dashboard('students'), enabled: tab === 'family' || tab === 'student-portal', retry: false });
+  const notifications = useQuery({ queryKey: ['education', 'notifications'], queryFn: educationService.notifications, enabled: tab === 'family' || tab === 'parent-portal' || tab === 'student-portal' });
+  const teacherAllocations = useQuery({ queryKey: ['education', institutionId, 'teacher-allocations'], queryFn: () => educationService.list(institutionId, 'teacher-allocations'), enabled: institutionId > 0 && tab === 'teacher-portal', retry: false });
 
   const refresh = async () => qc.invalidateQueries({ queryKey: ['education'] });
   const createInstitution = useMutation({
@@ -242,8 +255,35 @@ export default function EducationHomeScreen() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <View style={styles.topline}>
-        <View><Text style={styles.eyebrow}>MANA EDUCATION</Text><Text style={styles.title}>{t('title')}</Text></View>
+        <View><Text style={styles.eyebrow}>MANA EDUCATION HUB</Text><Text style={styles.title}>{t('title')}</Text></View>
         <Pressable style={styles.logo} onPress={() => setShowInstitutionForm((v) => !v)}><Ionicons name="school" size={22} color={COLORS.primary} /></Pressable>
+      </View>
+
+      <View style={styles.hubCard}>
+        <Text style={styles.hubEyebrow}>UNIFIED EDUCATION ECOSYSTEM</Text>
+        <Text style={styles.hubHint}>Separate ERP &amp; Mana Academy data models powered by shared Identity, Payments, Notifications &amp; Documents.</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+          <Pressable style={[styles.tab, tab === 'overview' && styles.tabActive]} onPress={() => setTab('overview')}>
+            <Ionicons name="business-outline" size={14} color={tab === 'overview' ? '#fff' : COLORS.primary} />
+            <Text style={[styles.tabText, tab === 'overview' && styles.tabTextActive]}>Institution ERP</Text>
+          </Pressable>
+          <Pressable style={[styles.tab, tab === 'student-portal' && styles.tabActive]} onPress={() => setTab('student-portal')}>
+            <Ionicons name="school-outline" size={14} color={tab === 'student-portal' ? '#fff' : COLORS.primary} />
+            <Text style={[styles.tabText, tab === 'student-portal' && styles.tabTextActive]}>Student Portal</Text>
+          </Pressable>
+          <Pressable style={[styles.tab, tab === 'parent-portal' && styles.tabActive]} onPress={() => setTab('parent-portal')}>
+            <Ionicons name="heart-outline" size={14} color={tab === 'parent-portal' ? '#fff' : COLORS.primary} />
+            <Text style={[styles.tabText, tab === 'parent-portal' && styles.tabTextActive]}>Parent Portal</Text>
+          </Pressable>
+          <Pressable style={[styles.tab, tab === 'teacher-portal' && styles.tabActive]} onPress={() => setTab('teacher-portal')}>
+            <Ionicons name="easel-outline" size={14} color={tab === 'teacher-portal' ? '#fff' : COLORS.primary} />
+            <Text style={[styles.tabText, tab === 'teacher-portal' && styles.tabTextActive]}>Teacher Portal</Text>
+          </Pressable>
+          <Pressable style={styles.academyPill} onPress={() => router.push('/academy')}>
+            <Ionicons name="sparkles-outline" size={14} color="#B45309" />
+            <Text style={styles.academyPillText}>Mana Academy</Text>
+          </Pressable>
+        </ScrollView>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
         {EDUCATION_LOCALES.map((l) => (
@@ -308,7 +348,7 @@ export default function EducationHomeScreen() {
         ))}
       </ScrollView>
 
-      {!institution && tab !== 'family' && tab !== 'ecosystem' && tab !== 'career' ? (
+      {!institution && tab !== 'family' && tab !== 'student-portal' && tab !== 'parent-portal' && tab !== 'ecosystem' && tab !== 'career' ? (
         <View style={styles.empty}><Ionicons name="school-outline" size={32} color={COLORS.textMuted} /><Text style={styles.sectionTitle}>Your institution setup will appear here</Text></View>
       ) : null}
 
@@ -476,6 +516,15 @@ export default function EducationHomeScreen() {
             <Pressable style={styles.primaryButton} disabled={saveTimetable.isPending || Object.values(scheduleValues).filter(Boolean).length < 10} onPress={() => saveTimetable.mutate()}><Text style={styles.primaryText}>Add timetable entry</Text></Pressable>
           </View>
           {(sections.data ?? []).map((section) => <SectionSchedule key={section.id} institutionId={institutionId} section={section} onDeactivate={(entryId) => deactivateEntry.mutate(entryId)} />)}
+          <View style={styles.form}>
+            <Text style={styles.rowTitle}>Teacher schedule &amp; workload</Text>
+            <TextInput style={styles.input} placeholder="Teacher user ID" keyboardType="numeric" value={teacherScheduleId} onChangeText={setTeacherScheduleId} />
+            {teacherSchedule.data && (
+              <Text style={styles.muted}>
+                {value(teacherSchedule.data, 'totalPeriods')} periods · {value(teacherSchedule.data, 'weeklyHours')} hrs/week
+              </Text>
+            )}
+          </View>
           <EducationAcademicsPanel institutionId={institutionId} communityId={Number(institution?.community_id ?? 0)} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} students={students.data ?? []} curricula={curricula.data ?? []} />
           <EducationExtendedPanel institutionId={institutionId} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
           <EducationEnhancementsPanel institutionId={institutionId} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
@@ -508,6 +557,42 @@ export default function EducationHomeScreen() {
           <EducationExtendedPanel institutionId={institutionId} mode="campus" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
           <EducationP1ParityPanel institutionId={institutionId} mode="campus" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
         </>
+      )}
+
+      {tab === 'student-portal' && (
+        <View style={styles.block}>
+          <Text style={styles.sectionTitle}>Student Portal</Text>
+          {student.data?.students?.length ? student.data.students.map((child: EducationRecord) => (
+            <View key={child.student_id} style={styles.rowCard}><View style={styles.avatar}><Ionicons name="school-outline" size={17} color={COLORS.primary} /></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{value(child, 'given_name')} {value(child, 'family_name')}</Text><Text style={styles.muted}>{value(child, 'institution_name')} · {value(child, 'section_name')}</Text></View></View>
+          )) : <Empty text="No linked student profile found for your account yet." />}
+          {institution && institutionId > 0 && <EducationStudentPanel institutionId={institutionId} communityId={Number(institution?.community_id ?? 0)} students={students.data ?? []} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} />}
+        </View>
+      )}
+
+      {tab === 'parent-portal' && (
+        <View style={styles.block}>
+          <Text style={styles.sectionTitle}>Parent Portal</Text>
+          {parent.data?.children?.length ? parent.data.children.map((child: EducationRecord) => (
+            <View key={child.student_id} style={styles.rowCard}><View style={styles.avatar}><Ionicons name="person-outline" size={17} color={COLORS.primary} /></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{value(child, 'given_name')} {value(child, 'family_name')}</Text><Text style={styles.muted}>{value(child, 'institution_name')} · {value(child, 'section_name')}</Text><Text style={styles.hint}>Open tasks {value(child, 'open_learning_tasks')} · Fees due {money(child.outstanding_fees)}</Text></View></View>
+          )) : <Empty text="No linked children returned for this guardian account." />}
+          <Text style={styles.sectionTitle}>Notifications ({parent.data?.unreadCount ?? 0} unread)</Text>
+          {(notifications.data ?? []).map((n) => (
+            <Pressable key={n.id} style={styles.rowCard} onPress={() => (n.read_at ? undefined : markRead.mutate(Number(n.id)))}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{value(n, 'title')}</Text><Text style={styles.muted}>{value(n, 'body')}</Text></View>{!n.read_at && <View style={styles.unreadDot} />}</Pressable>
+          ))}
+          {institutionId > 0 && <EducationEnhancementsPanel institutionId={institutionId} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
+        </View>
+      )}
+
+      {institution && tab === 'teacher-portal' && (
+        <View style={styles.block}>
+          <Text style={styles.sectionTitle}>Teacher Portal — Classes &amp; Assessments</Text>
+          {(teacherAllocations.data ?? []).length === 0 ? (
+            <Empty text="No teacher allocations configured for this institution yet." />
+          ) : (teacherAllocations.data ?? []).map((alloc, i) => (
+            <View key={alloc.id ?? i} style={styles.rowCard}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>Teacher #{value(alloc, 'teacher_user_id', 'teacherUserId')}</Text><Text style={styles.muted}>Section #{value(alloc, 'section_id', 'sectionId')} · Course #{value(alloc, 'course_id', 'courseId')}</Text></View></View>
+          ))}
+          <EducationAcademicsPanel institutionId={institutionId} communityId={Number(institution?.community_id ?? 0)} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} students={students.data ?? []} curricula={curricula.data ?? []} />
+        </View>
       )}
 
       {tab === 'family' && (
@@ -623,4 +708,9 @@ const styles = StyleSheet.create({
   footer: { textAlign: 'center', fontFamily: FONTS.regular, fontSize: 10, color: COLORS.textMuted, marginTop: 6 },
   errorTitle: { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.text },
   unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.primary },
+  hubCard: { padding: 14, borderRadius: RADIUS.lg, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, gap: 8 },
+  hubEyebrow: { fontFamily: FONTS.bold, fontSize: 10, color: COLORS.primary, letterSpacing: 1.2 },
+  hubHint: { fontFamily: FONTS.regular, fontSize: 11, color: COLORS.textMuted, lineHeight: 16 },
+  academyPill: { height: 40, paddingHorizontal: 13, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FCD34D' },
+  academyPillText: { fontFamily: FONTS.bold, fontSize: 11, color: '#92400E' },
 });

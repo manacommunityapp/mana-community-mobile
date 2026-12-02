@@ -102,6 +102,9 @@ export const educationService = {
     const { data } = await api.get<EducationRecord>(`/education/institutions/${institutionId}/students/${studentId}/id-cards`);
     return data;
   },
+  studentIdCardPdfUrl(institutionId: number, studentId: number): string {
+    return `${api.defaults.baseURL ?? ''}/education/institutions/${institutionId}/students/${studentId}/id-cards/pdf`;
+  },
   async revokeIdCard(institutionId: number, studentId: number): Promise<EducationRecord> {
     const { data } = await api.delete<EducationRecord>(`/education/institutions/${institutionId}/students/${studentId}/id-cards`);
     return data;
@@ -182,6 +185,10 @@ export const educationService = {
   async timetable(institutionId: number, sectionId: number, academicYearId?: number): Promise<EducationRecord[]> {
     const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/sections/${sectionId}/timetable`, academicYearId ? { params: { academicYearId } } : undefined);
     return Array.isArray(data) ? data : [];
+  },
+  async teacherTimetable(institutionId: number, teacherUserId: number, academicYearId?: number): Promise<EducationRecord> {
+    const { data } = await api.get<EducationRecord>(`/education/institutions/${institutionId}/teachers/${teacherUserId}/timetable`, academicYearId ? { params: { academicYearId } } : undefined);
+    return data ?? {};
   },
   async deactivateTimetable(institutionId: number, entryId: number): Promise<EducationRecord> {
     const { data } = await api.delete<EducationRecord>(`/education/institutions/${institutionId}/timetable-entries/${entryId}`);
@@ -415,6 +422,18 @@ export const educationService = {
     const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/campus/hostel/allocations`);
     return Array.isArray(data) ? data : [];
   },
+  async createHostelLeave(institutionId: number, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/campus/hostel/leaves`, payload);
+    return data;
+  },
+  async hostelLeaves(institutionId: number, params?: { studentId?: number; status?: string }): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/campus/hostel/leaves`, params ? { params } : undefined);
+    return Array.isArray(data) ? data : [];
+  },
+  async hostelLeaveAction(institutionId: number, leaveId: number, action: 'review' | 'checkout' | 'checkin', payload?: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/campus/hostel/leaves/${leaveId}/${action}`, payload ?? {});
+    return data;
+  },
   async createRoute(institutionId: number, payload: EducationRecord): Promise<EducationRecord> {
     const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/campus/transport/routes`, payload);
     return data;
@@ -514,6 +533,9 @@ export const educationService = {
   async payrollLines(institutionId: number, runId: number): Promise<EducationRecord[]> {
     const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/campus/payroll-runs/${runId}/lines`);
     return Array.isArray(data) ? data : [];
+  },
+  payslipPdfUrl(institutionId: number, runId: number, lineId: number): string {
+    return `${api.defaults.baseURL ?? ''}/education/institutions/${institutionId}/campus/payroll-runs/${runId}/lines/${lineId}/pdf`;
   },
 
   // Dashboards, Notifications & Parent Groups
