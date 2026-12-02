@@ -3,9 +3,11 @@ import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
+import { EducationS3UploadPicker } from './EducationS3UploadPicker';
 
 interface Props {
   institutionId: number;
+  communityId?: number;
   branches: EducationRecord[];
   sections: EducationRecord[];
   years: EducationRecord[];
@@ -14,7 +16,7 @@ interface Props {
   curricula: EducationRecord[];
 }
 
-export function EducationAcademicsPanel({ institutionId, branches, sections, years, courses, students, curricula }: Props) {
+export function EducationAcademicsPanel({ institutionId, communityId = 0, branches, sections, years, courses, students, curricula }: Props) {
   const qc = useQueryClient();
   const sec = Number(sections[0]?.id ?? 0);
   const crs = Number(courses[0]?.id ?? 0);
@@ -45,6 +47,7 @@ export function EducationAcademicsPanel({ institutionId, branches, sections, yea
   const [lpDate, setLpDate] = useState('');
   const [sylTitle, setSylTitle] = useState('');
   const [matTitle, setMatTitle] = useState('');
+  const [matMediaId, setMatMediaId] = useState('');
   const [quizTitle, setQuizTitle] = useState('');
   const [selectedQuizId, setSelectedQuizId] = useState(0);
   const [quizQId, setQuizQId] = useState('');
@@ -85,7 +88,7 @@ export function EducationAcademicsPanel({ institutionId, branches, sections, yea
   const addQ = run(() => educationService.createQuestion(institutionId, { courseId: crs, questionType: 'MULTIPLE_CHOICE', prompt: qPrompt, answerKey: qAnsKey, difficulty: 'MEDIUM', marks: 1 }), 'Question added.');
   const addLp = run(() => educationService.createLessonPlan(institutionId, { branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs, lessonDate: lpDate, title: lpTitle }), 'Lesson plan added.');
   const addSyl = run(() => educationService.addSyllabusUnit(institutionId, cur, { sequenceNumber: 1, title: sylTitle }), 'Syllabus unit added.');
-  const addMat = run(() => educationService.createLearningMaterial(institutionId, { branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs, materialType: 'NOTE', title: matTitle }), 'Study material added.');
+  const addMat = run(() => educationService.createLearningMaterial(institutionId, { branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs, materialType: 'NOTE', title: matTitle, ...(matMediaId ? { mediaId: matMediaId } : {}) }), 'Study material added.');
   const addQuiz = run(() => educationService.createQuiz(institutionId, { branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs, title: quizTitle, passingPercent: 50 }), 'Quiz created.');
   const attachQuizQ = run(() => educationService.addQuizQuestion(institutionId, qid, { questionId: Number(quizQId), sequenceNumber: (quizQsQ.data?.length ?? 0) + 1, marks: 1 }), 'Question attached to quiz.');
   const submitQuiz = run(() => educationService.submitQuizAttempt(institutionId, qid, stu, quizAns), 'Quiz auto-graded.');
@@ -168,6 +171,12 @@ export function EducationAcademicsPanel({ institutionId, branches, sections, yea
           <TextInput style={[s.input, { flex: 1 }]} placeholder="Study material title" value={matTitle} onChangeText={setMatTitle} />
           <Pressable style={s.btnOutline} disabled={!sec || !crs || !matTitle} onPress={() => addMat.mutate()}><Text style={s.btnOutlineText}>Add material</Text></Pressable>
         </View>
+        <EducationS3UploadPicker
+          communityId={communityId}
+          moduleId={String(institutionId)}
+          label={matMediaId ? 'S3 material attached' : 'Attach study material (S3)'}
+          onUploaded={(mediaId, fileName) => { setMatMediaId(mediaId); if (!matTitle) setMatTitle(fileName); }}
+        />
         {cur > 0 && (
           <View style={s.row}>
             <TextInput style={[s.input, { flex: 1 }]} placeholder="Syllabus unit title" value={sylTitle} onChangeText={setSylTitle} />

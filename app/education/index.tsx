@@ -15,6 +15,7 @@ import { EducationExtendedPanel } from '@/components/education/EducationExtended
 import { EducationEnhancementsPanel } from '@/components/education/EducationEnhancementsPanel';
 import { EducationP1ParityPanel } from '@/components/education/EducationP1ParityPanel';
 import { EducationP2ConsolidationPanel } from '@/components/education/EducationP2ConsolidationPanel';
+import { EducationP3EnhancementsPanel } from '@/components/education/EducationP3EnhancementsPanel';
 import { EducationS3UploadPicker } from '@/components/education/EducationS3UploadPicker';
 import { EDUCATION_LOCALES, useEducationI18n } from '@/services/educationI18n';
 
@@ -362,6 +363,7 @@ export default function EducationHomeScreen() {
             ))}
           </View>
           <EducationP2ConsolidationPanel institutionId={institutionId} communityId={Number(institution?.community_id ?? 0)} institutionCode={value(institution, 'code')} mode="overview" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />
+          <EducationP3EnhancementsPanel institutionId={institutionId} mode="overview" students={students.data ?? []} sections={sections.data ?? []} />
         </View>
       )}
 
@@ -474,10 +476,11 @@ export default function EducationHomeScreen() {
             <Pressable style={styles.primaryButton} disabled={saveTimetable.isPending || Object.values(scheduleValues).filter(Boolean).length < 10} onPress={() => saveTimetable.mutate()}><Text style={styles.primaryText}>Add timetable entry</Text></Pressable>
           </View>
           {(sections.data ?? []).map((section) => <SectionSchedule key={section.id} institutionId={institutionId} section={section} onDeactivate={(entryId) => deactivateEntry.mutate(entryId)} />)}
-          <EducationAcademicsPanel institutionId={institutionId} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} students={students.data ?? []} curricula={curricula.data ?? []} />
+          <EducationAcademicsPanel institutionId={institutionId} communityId={Number(institution?.community_id ?? 0)} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} students={students.data ?? []} curricula={curricula.data ?? []} />
           <EducationExtendedPanel institutionId={institutionId} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
           <EducationEnhancementsPanel institutionId={institutionId} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
           <EducationP1ParityPanel institutionId={institutionId} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
+          <EducationP3EnhancementsPanel institutionId={institutionId} mode="academics" students={students.data ?? []} sections={sections.data ?? []} />
         </View>
       )}
 
@@ -520,7 +523,7 @@ export default function EducationHomeScreen() {
           {(notifications.data ?? []).map((n) => (
             <Pressable key={n.id} style={styles.rowCard} onPress={() => (n.read_at ? undefined : markRead.mutate(Number(n.id)))}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{value(n, 'title')}</Text><Text style={styles.muted}>{value(n, 'body')}</Text></View>{!n.read_at && <View style={styles.unreadDot} />}</Pressable>
           ))}
-          <EducationEcosystemPanel institutionId={institutionId} mode="family" students={students.data ?? []} />
+          <EducationEcosystemPanel institutionId={institutionId} communityId={Number(institution?.community_id ?? 0)} mode="family" students={students.data ?? []} />
           <EducationExtendedPanel institutionId={institutionId} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
           <EducationEnhancementsPanel institutionId={institutionId} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
           {institutionId > 0 && <EducationP2ConsolidationPanel institutionId={institutionId} communityId={Number(institution?.community_id ?? 0)} institutionCode={value(institution ?? {}, 'code')} mode="family" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
@@ -529,10 +532,11 @@ export default function EducationHomeScreen() {
 
       {(tab === 'groups' || tab === 'career' || tab === 'ecosystem') && (
         <>
-          <EducationEcosystemPanel institutionId={institutionId} mode={tab} students={students.data ?? []} />
+          <EducationEcosystemPanel institutionId={institutionId} communityId={Number(institution?.community_id ?? 0)} mode={tab} students={students.data ?? []} />
           {tab === 'ecosystem' && <EducationExtendedPanel institutionId={institutionId} mode="ecosystem" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
           {tab === 'ecosystem' && <EducationEnhancementsPanel institutionId={institutionId} mode="ecosystem" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
           {tab === 'ecosystem' && institutionId > 0 && <EducationP2ConsolidationPanel institutionId={institutionId} communityId={Number(institution?.community_id ?? 0)} institutionCode={value(institution ?? {}, 'code')} mode="ecosystem" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
+          {tab === 'ecosystem' && institutionId > 0 && <EducationP3EnhancementsPanel institutionId={institutionId} mode="ecosystem" students={students.data ?? []} sections={sections.data ?? []} />}
         </>
       )}
 

@@ -3,14 +3,16 @@ import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
+import { EducationS3UploadPicker } from './EducationS3UploadPicker';
 
 interface Props {
   institutionId: number;
+  communityId?: number;
   mode: 'family' | 'groups' | 'career' | 'ecosystem';
   students: EducationRecord[];
 }
 
-export function EducationEcosystemPanel({ institutionId, mode, students }: Props) {
+export function EducationEcosystemPanel({ institutionId, communityId = 0, mode, students }: Props) {
   const qc = useQueryClient();
   const sid = Number(students[0]?.id ?? 0);
 
@@ -30,6 +32,7 @@ export function EducationEcosystemPanel({ institutionId, mode, students }: Props
   const [jobType, setJobType] = useState<'FULL_TIME' | 'INTERNSHIP'>('FULL_TIME');
   const [jobDeadline, setJobDeadline] = useState('');
   const [applyJobId, setApplyJobId] = useState('');
+  const [resumeMediaId, setResumeMediaId] = useState('');
   const [leagueDivision, setLeagueDivision] = useState<'SCHOOL' | 'COLLEGE' | 'OPEN'>('SCHOOL');
   const [leagueName, setLeagueName] = useState('');
   const [teamName, setTeamName] = useState('');
@@ -71,7 +74,7 @@ export function EducationEcosystemPanel({ institutionId, mode, students }: Props
   const connectAlum = run(() => educationService.connectAlumni(Number(connectId), 'Connect'), 'Request sent.');
   const addEmp = run(() => educationService.createEmployer(institutionId, { name: empName }), 'Employer added.');
   const addJob = run(() => educationService.createJob(institutionId, { employerId: Number(jobEmpId), title: jobTitle, description: jobTitle, employmentType: jobType, applicationDeadline: jobDeadline }), 'Role created.');
-  const applyJob = run(() => educationService.applyJob(institutionId, Number(applyJobId), sid, {}), 'Application sent.');
+  const applyJob = run(() => educationService.applyJob(institutionId, Number(applyJobId), sid, resumeMediaId ? { resumeMediaId } : {}), 'Application sent.');
   const createLeague = run(() => educationService.createSportsLeague({ name: leagueName, sport: 'CRICKET', division: leagueDivision }), 'League created.');
   const joinLeague = run(() => educationService.inviteSportsInstitution(lid, institutionId, { teamName }), 'Joined league.');
   const createListing = run(() => educationService.createMarketplaceListing(institutionId, { category: 'BOOK', title: listingTitle, price: Number(listingPrice) }), 'Listing published.');
@@ -155,6 +158,12 @@ export function EducationEcosystemPanel({ institutionId, mode, students }: Props
             <TextInput style={[s.input, { width: 105 }]} placeholder="YYYY-MM-DD" value={jobDeadline} onChangeText={setJobDeadline} />
           </View>
           <Pressable style={s.btn} disabled={!jobEmpId || !jobTitle || !jobDeadline} onPress={() => addJob.mutate()}><Text style={s.btnText}>Create {jobType.toLowerCase()}</Text></Pressable>
+          <EducationS3UploadPicker
+            communityId={communityId}
+            moduleId={String(institutionId)}
+            label={resumeMediaId ? 'Resume attached (S3)' : 'Attach resume (S3)'}
+            onUploaded={(mediaId) => setResumeMediaId(mediaId)}
+          />
           <View style={s.row}>
             <TextInput style={[s.input, { flex: 1 }]} placeholder="Job ID to apply" keyboardType="numeric" value={applyJobId} onChangeText={setApplyJobId} />
             <Pressable style={s.btnOutline} disabled={!sid || !applyJobId} onPress={() => applyJob.mutate()}><Text style={s.btnOutlineText}>Apply</Text></Pressable>

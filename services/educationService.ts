@@ -1216,4 +1216,49 @@ export const educationService = {
     const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/events/${eventId}/gallery`);
     return Array.isArray(data) ? data : [];
   },
+
+  // V632 Post-P2 Enhancements
+  async autoAssignSeating(institutionId: number, examId: number, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/examinations/${examId}/seating/auto-assign`, payload);
+    return data;
+  },
+  async seatingAllocations(institutionId: number, examId: number): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/examinations/${examId}/seating`);
+    return Array.isArray(data) ? data : [];
+  },
+  seatingChartPdfUrl(institutionId: number, examId: number): string {
+    return `${api.defaults.baseURL ?? ''}/education/institutions/${institutionId}/examinations/${examId}/seating/pdf`;
+  },
+  async evaluateOmrBatch(institutionId: number, examId: number, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/examinations/${examId}/omr-evaluate`, payload);
+    return data;
+  },
+  async explainReportCard(institutionId: number, studentId: number, reportId: number, payload?: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/students/${studentId}/report-cards/${reportId}/explain`, payload ?? {});
+    return data;
+  },
+  async reportsTrends(institutionId: number, days = 30): Promise<EducationRecord> {
+    const { data } = await api.get<EducationRecord>(`/education/institutions/${institutionId}/reports/trends`, { params: { days } });
+    return data;
+  },
+  async linkTransportToSchoolBus(institutionId: number, routeId: number, schoolbusRouteId: number): Promise<EducationRecord> {
+    const { data } = await api.patch<EducationRecord>(`/education/institutions/${institutionId}/campus/transport/routes/${routeId}/schoolbus-link`, { schoolbusRouteId });
+    return data;
+  },
+  async linkListingToCommerce(institutionId: number, listingId: number, commerceProductId: number): Promise<EducationRecord> {
+    const { data } = await api.patch<EducationRecord>(`/education/institutions/${institutionId}/marketplace/listings/${listingId}/commerce-link`, { commerceProductId });
+    return data;
+  },
+  async createModerationReport(payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>('/education/moderation/reports', payload);
+    return data;
+  },
+  async moderationReports(institutionId: number, status?: string): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/moderation/reports`, status ? { params: { status } } : undefined);
+    return Array.isArray(data) ? data : [];
+  },
+  async reviewModerationReport(institutionId: number, reportId: number, payload: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/moderation/reports/${reportId}/review`, payload);
+    return data;
+  },
 };
