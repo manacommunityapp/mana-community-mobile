@@ -1,15 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import NetInfo from '@react-native-community/netinfo';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { COLORS, FONTS, RADIUS } from '@/constants/config';
 import { educationService, type EducationRecord } from '@/services/educationService';
+import { enqueueAttendance, flushAttendanceQueue, listQueuedAttendance, type OfflineAttendanceItem } from '@/services/educationOfflineQueue';
 import { EducationStudentPanel } from '@/components/education/EducationStudentPanel';
 import { EducationAcademicsPanel } from '@/components/education/EducationAcademicsPanel';
 import { EducationFinancePanel } from '@/components/education/EducationFinancePanel';
 import { EducationCampusPanel } from '@/components/education/EducationCampusPanel';
 import { EducationEcosystemPanel } from '@/components/education/EducationEcosystemPanel';
 import { EducationExtendedPanel } from '@/components/education/EducationExtendedPanel';
+import { EducationEnhancementsPanel } from '@/components/education/EducationEnhancementsPanel';
 
 type Tab = 'overview' | 'students' | 'attendance' | 'academics' | 'fees' | 'campus' | 'family' | 'groups' | 'career' | 'ecosystem';
 const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -165,11 +168,52 @@ export default function EducationHomeScreen() {
     onSuccess: async () => { setShowStudentForm(false); setStudentForm({ givenName: '', familyName: '', admissionNumber: '', branchId: '', sectionId: '', academicYearId: '' }); await refresh(); },
     onError: (e: Error) => Alert.alert('Could not save student', e.message),
   });
+  const [isOnline, setIsOnline] = useState(true);
+  const [offlineQueue, setOfflineQueue] = useState<OfflineAttendanceItem[]>([]);
+
+  useEffect(() => {
+    if (!institutionId) return;
+    listQueuedAttendance(institutionId).then(setOfflineQueue).catch(() => {});
+    const unsub = NetInfo.addEventListener((state) => {
+      const online = Boolean(state.isConnected ?? true);
+      setIsOnline(online);
+      if (online && institutionId > 0) {
+        flushAttendanceQueue(institutionId).then(() => listQueuedAttendance(institutionId).then(setOfflineQueue)).catch(() => {});
+      }
+    });
+    return () => unsub();
+  }, [institutionId]);
+
   const markAttendance = useMutation({
-    mutationFn: ({ id, enrollmentId, status }: { id: number; enrollmentId: number; status: 'PRESENT' | 'ABSENT' }) =>
-      educationService.markAttendance(institutionId, id, status, enrollmentId),
-    onSuccess: refresh,
+    mutationFn: async ({ id, enrollmentId, status }: { id: number; enrollmentId: number; status: 'PRESENT' | 'ABSENT' }) => {
+      const attendanceDate = new Date().toISOString().slice(0, 10);
+      if (!isOnline) {
+        const queued = await enqueueAttendance({ institutionId, studentId: id, enrollmentId, attendanceDate, status });
+        setOfflineQueue(queued);
+        return { offlineQueued: true };
+      }
+      try {
+        return await educationService.markAttendance(institutionId, id, status, enrollmentId);
+      } catch {
+        const queued = await enqueueAttendance({ institutionId, studentId: id, enrollmentId, attendanceDate, status });
+        setOfflineQueue(queued);
+        return { offlineQueued: true };
+      }
+    },
+    onSuccess: (res: any) => {
+      if (res?.offlineQueued) Alert.alert('Saved Offline', 'Attendance queued locally and will auto-sync when online.');
+      refresh();
+    },
     onError: (e: Error) => Alert.alert('Could not mark attendance', e.message),
+  });
+  const syncOfflineQueue = useMutation({
+    mutationFn: async () => {
+      const res = await flushAttendanceQueue(institutionId);
+      setOfflineQueue(await listQueuedAttendance(institutionId));
+      return res;
+    },
+    onSuccess: (res) => { Alert.alert('Synced', `${res.syncedCount} offline attendance record(s) synced (${res.remaining} pending).`); refresh(); },
+    onError: (e: Error) => Alert.alert('Sync failed', e.message),
   });
   const markRead = useMutation({ mutationFn: educationService.markNotificationRead, onSuccess: refresh });
 
@@ -313,13 +357,23 @@ export default function EducationHomeScreen() {
           )) : <Empty text="No student profiles yet." />}
           <EducationStudentPanel institutionId={institutionId} students={students.data ?? []} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} />
           <EducationExtendedPanel institutionId={institutionId} mode="students" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
+          <EducationEnhancementsPanel institutionId={institutionId} mode="students" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
         </View>
       )}
 
       {institution && tab === 'attendance' && (
         <View style={styles.block}>
           <Text style={styles.sectionTitle}>Class attendance</Text>
-          <Text style={styles.muted}>Mark attendance for {today}.</Text>
+          <Text style={styles.muted}>Mark attendance for {today}. {!isOnline ? '(Offline mode active)' : ''}</Text>
+          {(offlineQueue.length > 0 || !isOnline) && (
+            <View style={styles.form}>
+              <Text style={styles.rowTitle}>Offline Sync Queue ({offlineQueue.length} pending)</Text>
+              <Text style={styles.muted}>{isOnline ? 'Connection restored.' : 'No connection: attendance saves locally.'}</Text>
+              <Pressable style={styles.secondaryButton} disabled={!offlineQueue.length || syncOfflineQueue.isPending} onPress={() => syncOfflineQueue.mutate()}>
+                <Text style={styles.secondaryText}>{syncOfflineQueue.isPending ? 'Syncing…' : 'Sync Queued Attendance'}</Text>
+              </Pressable>
+            </View>
+          )}
           {(students.data ?? []).map((s) => {
             const enrollment = (enrollments.data ?? []).find((e) => String(e.student_id ?? e.studentId) === String(s.id) && String(e.status).toUpperCase() === 'ACTIVE');
             return (
@@ -335,6 +389,7 @@ export default function EducationHomeScreen() {
             );
           })}
           <EducationExtendedPanel institutionId={institutionId} mode="attendance" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
+          <EducationEnhancementsPanel institutionId={institutionId} mode="attendance" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
         </View>
       )}
 
@@ -386,6 +441,7 @@ export default function EducationHomeScreen() {
           {(sections.data ?? []).map((section) => <SectionSchedule key={section.id} institutionId={institutionId} section={section} onDeactivate={(entryId) => deactivateEntry.mutate(entryId)} />)}
           <EducationAcademicsPanel institutionId={institutionId} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} students={students.data ?? []} curricula={curricula.data ?? []} />
           <EducationExtendedPanel institutionId={institutionId} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
+          <EducationEnhancementsPanel institutionId={institutionId} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
         </View>
       )}
 
@@ -403,6 +459,7 @@ export default function EducationHomeScreen() {
           ))}
           <EducationFinancePanel institutionId={institutionId} years={years.data ?? []} students={students.data ?? []} />
           <EducationExtendedPanel institutionId={institutionId} mode="fees" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
+          <EducationEnhancementsPanel institutionId={institutionId} mode="fees" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
         </View>
       )}
 
@@ -428,6 +485,7 @@ export default function EducationHomeScreen() {
           ))}
           <EducationEcosystemPanel institutionId={institutionId} mode="family" students={students.data ?? []} />
           <EducationExtendedPanel institutionId={institutionId} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
+          <EducationEnhancementsPanel institutionId={institutionId} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
         </View>
       )}
 
@@ -435,6 +493,7 @@ export default function EducationHomeScreen() {
         <>
           <EducationEcosystemPanel institutionId={institutionId} mode={tab} students={students.data ?? []} />
           {tab === 'ecosystem' && <EducationExtendedPanel institutionId={institutionId} mode="ecosystem" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
+          {tab === 'ecosystem' && <EducationEnhancementsPanel institutionId={institutionId} mode="ecosystem" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
         </>
       )}
 
