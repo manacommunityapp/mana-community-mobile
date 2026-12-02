@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export function EducationEnhancementsPanel({ institutionId, mode, branches, students, courses, years, sections }: Props) {
+  const router = useRouter();
   const qc = useQueryClient();
   const bid = Number(branches[0]?.id ?? 0);
   const sid = Number(students[0]?.id ?? 0);
@@ -35,11 +37,15 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
   const [mentorTopic, setMentorTopic] = useState('');
   const [endowTitle, setEndowTitle] = useState('');
   const [pledgeCampId, setPledgeCampId] = useState('');
+  const [sportBridgeName, setSportBridgeName] = useState('');
+  const [eventBridgeTitle, setEventBridgeTitle] = useState('');
 
   const delegatesQ = useQuery({ queryKey: ['education', institutionId, 'delegates', sid], queryFn: () => educationService.pickupDelegates(institutionId, sid), enabled: (mode === 'students' || mode === 'family') && sid > 0, retry: false });
   const subsQ = useQuery({ queryKey: ['education', institutionId, 'substitutions'], queryFn: () => educationService.substitutions(institutionId), enabled: mode === 'attendance' && institutionId > 0, retry: false });
   const plansQ = useQuery({ queryKey: ['education', institutionId, 'rec-plans'], queryFn: () => educationService.recurringPlans(institutionId), enabled: mode === 'fees' && institutionId > 0, retry: false });
   const endowQ = useQuery({ queryKey: ['education', 'public-endowments'], queryFn: () => educationService.publicEndowments(), enabled: mode === 'ecosystem', retry: false });
+  const bridgedSportsQ = useQuery({ queryKey: ['education', institutionId, 'bridged-sports'], queryFn: () => educationService.bridgedSportsTournaments(institutionId), enabled: mode === 'ecosystem' && institutionId > 0, retry: false });
+  const bridgedEventsQ = useQuery({ queryKey: ['education', institutionId, 'bridged-events'], queryFn: () => educationService.bridgedCommunityEvents(institutionId), enabled: mode === 'ecosystem' && institutionId > 0, retry: false });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['education'] });
   const run = (fn: () => Promise<any>, ok: string) =>
@@ -59,6 +65,8 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
   const bookMentor = run(() => educationService.requestMentorship(institutionId, Number(mentorId), { topic: mentorTopic, scheduledAt: '2026-12-10T10:00:00Z' }), 'Mentorship session requested.');
   const addEndow = run(() => educationService.createEndowment(institutionId, { title: endowTitle, description: endowTitle, goalAmount: 500000 }), 'Endowment campaign created.');
   const pledgeEndow = run(() => educationService.pledgeEndowment(Number(pledgeCampId), { amount: 2500 }), 'Pledge recorded.');
+  const bridgeSport = run(() => educationService.linkOrCreateSportsTournament(institutionId, { name: sportBridgeName, division: 'INTER_SCHOOL', eventDateStart: new Date().toISOString().slice(0, 10) }), 'Tournament created in Mana Sports.');
+  const bridgeEvent = run(() => educationService.linkOrCreateCommunityEvent(institutionId, { title: eventBridgeTitle, eventCategory: 'ANNUAL_DAY', startDate: new Date().toISOString().slice(0, 10) }), 'Event created in Mana Events.');
 
   if (mode === 'students' || mode === 'family') {
     return (
@@ -127,20 +135,48 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
     );
   }
   return (
-    <View style={s.card}>
-      <Text style={s.sectionTitle}>Mentorship & Alumni Endowments ({(endowQ.data ?? []).length})</Text>
-      <View style={s.row}>
-        <TextInput style={[s.input, { width: 90 }]} placeholder="Alumni ID" keyboardType="numeric" value={mentorId} onChangeText={setMentorId} />
-        <TextInput style={[s.input, { flex: 1 }]} placeholder="Mentorship topic" value={mentorTopic} onChangeText={setMentorTopic} />
-        <Pressable style={s.btn} disabled={!mentorId || !mentorTopic} onPress={() => bookMentor.mutate()}><Text style={s.btnText}>Book</Text></Pressable>
+    <View style={{ gap: 10 }}>
+      <View style={s.card}>
+        <Text style={s.sectionTitle}>Mana Sports & Events Bridge ({(bridgedSportsQ.data ?? []).length} sports · {(bridgedEventsQ.data ?? []).length} events)</Text>
+        <Text style={s.muted}>Uses Mana&apos;s existing Sports tournaments &amp; Events/Ticketing modules.</Text>
+        <View style={s.row}>
+          <TextInput style={[s.input, { flex: 1 }]} placeholder="New Inter-School Sports Tournament" value={sportBridgeName} onChangeText={setSportBridgeName} />
+          <Pressable style={s.btn} disabled={!institutionId || !sportBridgeName} onPress={() => bridgeSport.mutate()}><Text style={s.btnText}>Create</Text></Pressable>
+          <Pressable style={s.btnOutline} onPress={() => router.push('/sports/tournaments' as any)}><Text style={s.btnOutlineText}>Sports →</Text></Pressable>
+        </View>
+        {(bridgedSportsQ.data ?? []).slice(0, 2).map((t) => (
+          <Pressable key={t.id} style={s.itemRow} onPress={() => router.push(`/sports/tournament/${t.sports_tournament_id}` as any)}>
+            <Text style={s.itemText}>{val(t, 'tournament_name')} · {val(t, 'division')}</Text>
+            <Text style={s.btnOutlineText}>Open →</Text>
+          </Pressable>
+        ))}
+        <View style={s.row}>
+          <TextInput style={[s.input, { flex: 1 }]} placeholder="New Annual Day / Cultural Fest" value={eventBridgeTitle} onChangeText={setEventBridgeTitle} />
+          <Pressable style={s.btn} disabled={!institutionId || !eventBridgeTitle} onPress={() => bridgeEvent.mutate()}><Text style={s.btnText}>Create</Text></Pressable>
+          <Pressable style={s.btnOutline} onPress={() => router.push('/tabs/events' as any)}><Text style={s.btnOutlineText}>Events →</Text></Pressable>
+        </View>
+        {(bridgedEventsQ.data ?? []).slice(0, 2).map((ev) => (
+          <Pressable key={ev.id} style={s.itemRow} onPress={() => router.push('/tabs/events' as any)}>
+            <Text style={s.itemText}>{val(ev, 'title')} · {val(ev, 'event_category')} ({val(ev, 'registrations_count')} reg)</Text>
+            <Text style={s.btnOutlineText}>Tickets →</Text>
+          </Pressable>
+        ))}
       </View>
-      <View style={s.row}>
-        <TextInput style={[s.input, { flex: 1 }]} placeholder="Endowment fund title" value={endowTitle} onChangeText={setEndowTitle} />
-        <Pressable style={s.btnOutline} disabled={!endowTitle} onPress={() => addEndow.mutate()}><Text style={s.btnOutlineText}>Launch</Text></Pressable>
-      </View>
-      <View style={s.row}>
-        <TextInput style={[s.input, { flex: 1 }]} placeholder="Campaign ID to pledge INR 2,500" keyboardType="numeric" value={pledgeCampId} onChangeText={setPledgeCampId} />
-        <Pressable style={s.btn} disabled={!pledgeCampId} onPress={() => pledgeEndow.mutate()}><Text style={s.btnText}>Pledge</Text></Pressable>
+      <View style={s.card}>
+        <Text style={s.sectionTitle}>Mentorship &amp; Alumni Endowments ({(endowQ.data ?? []).length})</Text>
+        <View style={s.row}>
+          <TextInput style={[s.input, { width: 90 }]} placeholder="Alumni ID" keyboardType="numeric" value={mentorId} onChangeText={setMentorId} />
+          <TextInput style={[s.input, { flex: 1 }]} placeholder="Mentorship topic" value={mentorTopic} onChangeText={setMentorTopic} />
+          <Pressable style={s.btn} disabled={!mentorId || !mentorTopic} onPress={() => bookMentor.mutate()}><Text style={s.btnText}>Book</Text></Pressable>
+        </View>
+        <View style={s.row}>
+          <TextInput style={[s.input, { flex: 1 }]} placeholder="Endowment fund title" value={endowTitle} onChangeText={setEndowTitle} />
+          <Pressable style={s.btnOutline} disabled={!endowTitle} onPress={() => addEndow.mutate()}><Text style={s.btnOutlineText}>Launch</Text></Pressable>
+        </View>
+        <View style={s.row}>
+          <TextInput style={[s.input, { flex: 1 }]} placeholder="Campaign ID to pledge INR 2,500" keyboardType="numeric" value={pledgeCampId} onChangeText={setPledgeCampId} />
+          <Pressable style={s.btn} disabled={!pledgeCampId} onPress={() => pledgeEndow.mutate()}><Text style={s.btnText}>Pledge</Text></Pressable>
+        </View>
       </View>
     </View>
   );
