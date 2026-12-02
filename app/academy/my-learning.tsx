@@ -30,8 +30,20 @@ export default function MyLearningScreen() {
 
   const [activeTab, setActiveTab] = useState<TabType>('ENROLLED');
   const [activePassModal, setActivePassModal] = useState<UserEnrollment | null>(null);
+  const [signedQrPass, setSignedQrPass] = useState<{ token: string; expiresAt: string } | null>(null);
   const [selectedCertModal, setSelectedCertModal] = useState<DigitalCertificate | null>(null);
   const [expandedEnrollmentId, setExpandedEnrollmentId] = useState<string | null>(null);
+
+  const openPassModal = async (enr: UserEnrollment) => {
+    setActivePassModal(enr);
+    setSignedQrPass(null);
+    try {
+      const res = await academyService.getEnrollmentQrToken(enr.id);
+      setSignedQrPass({ token: res.token, expiresAt: res.expiresAt });
+    } catch {
+      if (enr.qrCheckInToken) setSignedQrPass({ token: enr.qrCheckInToken, expiresAt: '' });
+    }
+  };
 
   // ── Queries ──────────────────────────────────────────────────────────
   const {
@@ -259,7 +271,7 @@ export default function MyLearningScreen() {
                           <View style={{ flexDirection: 'row', gap: 6 }}>
                             <TouchableOpacity
                               style={styles.showPassBtn}
-                              onPress={() => setActivePassModal(enr)}
+                              onPress={() => openPassModal(enr)}
                               activeOpacity={0.8}
                             >
                               <Ionicons name="qr-code-outline" size={15} color="#fff" />
@@ -484,12 +496,17 @@ export default function MyLearningScreen() {
 
                 <View style={styles.simulatedQrBox}>
                   <QrCodeDisplay
-                    value={activePassModal.qrCheckInToken}
+                    value={signedQrPass?.token || activePassModal.qrCheckInToken}
                     size={136}
                     color="#1E1B4B"
                     backgroundColor="#FFFFFF"
                   />
-                  <Text style={styles.qrTokenText}>{activePassModal.qrCheckInToken}</Text>
+                  <Text style={styles.qrTokenText}>{signedQrPass?.token || activePassModal.qrCheckInToken}</Text>
+                  {signedQrPass?.expiresAt ? (
+                    <Text style={{ fontSize: 11, color: '#059669', marginTop: 4 }}>
+                      Expires: {new Date(signedQrPass.expiresAt).toLocaleTimeString()}
+                    </Text>
+                  ) : null}
                 </View>
 
                 <Text style={styles.qrInstructions}>

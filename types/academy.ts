@@ -182,7 +182,7 @@ export interface InstructorApplication {
   experienceYears: number;
   proposedSubject: string;
   qualifications: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  status: 'APPLIED' | 'PENDING' | 'APPROVED' | 'REJECTED';
   appliedDate: string;
 }
 

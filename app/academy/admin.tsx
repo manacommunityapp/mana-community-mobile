@@ -101,7 +101,7 @@ export default function AcademyAdminScreen() {
   });
 
   const totalPending = pendingPrograms.filter((p) => p.status === 'PENDING_APPROVAL').length +
-    pendingInstructors.filter((i) => i.status === 'PENDING').length;
+    pendingInstructors.filter((i) => i.status === 'APPLIED' || i.status === 'PENDING').length;
 
   return (
     <View style={styles.container}>

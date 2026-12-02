@@ -5,22 +5,26 @@ import type {
   ProgramApprovalItem, AcademyAdminStats,
 } from '@/types/academy';
 
+function unwrapArray<T>(data: unknown): T[] {
+  if (Array.isArray(data)) return data as T[];
+  if (data && typeof data === 'object' && Array.isArray((data as { content?: unknown[] }).content)) {
+    return (data as { content: T[] }).content;
+  }
+  return [];
+}
+
 export const academyService = {
   // ── Catalog & Programs ─────────────────────────────────────────────
   async getCategories(): Promise<AcademyCategory[]> {
     const res = await api.get<AcademyCategory[]>('/academy/categories');
-    return Array.isArray(res.data) ? res.data : [];
+    return unwrapArray<AcademyCategory>(res.data);
   },
 
   async getPrograms(category?: string, query?: string): Promise<AcademyProgram[]> {
-    try {
-      const res = await api.get<AcademyProgram[]>('/academy/programs', {
-        params: { category: category === 'ALL' ? undefined : category, q: query },
-      });
-      return Array.isArray(res.data) ? res.data : [];
-    } catch {
-      return [];
-    }
+    const res = await api.get<AcademyProgram[]>('/academy/programs', {
+      params: { category: category === 'ALL' ? undefined : category, q: query },
+    });
+    return unwrapArray<AcademyProgram>(res.data);
   },
 
   async getProgramById(id: string): Promise<AcademyProgram> {
@@ -33,27 +37,29 @@ export const academyService = {
     return res.data;
   },
 
+  async cancelEnrollment(programId: string): Promise<void> {
+    await api.delete(`/academy/programs/${programId}/enroll`);
+  },
+
   // ── My Learning, Attendance & Certificates ──────────────────────────
   async getMyEnrollments(): Promise<UserEnrollment[]> {
-    try {
-      const res = await api.get<UserEnrollment[]>('/academy/my-enrollments');
-      return Array.isArray(res.data) ? res.data : [];
-    } catch {
-      return [];
-    }
+    const res = await api.get<UserEnrollment[]>('/academy/my-enrollments');
+    return unwrapArray<UserEnrollment>(res.data);
   },
 
   async getCertificates(): Promise<DigitalCertificate[]> {
-    try {
-      const res = await api.get<DigitalCertificate[]>('/academy/certificates');
-      return Array.isArray(res.data) ? res.data : [];
-    } catch {
-      return [];
-    }
+    const res = await api.get<DigitalCertificate[]>('/academy/certificates');
+    return unwrapArray<DigitalCertificate>(res.data);
   },
 
   async getCertificateById(certId: string): Promise<DigitalCertificate> {
     const res = await api.get<DigitalCertificate>(`/academy/certificates/${certId}`);
+    return res.data;
+  },
+
+  async getEnrollmentQrToken(enrollmentId: string, sessionId?: string): Promise<{ token: string; expiresAt: string; ttlSeconds: number }> {
+    const qs = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : '';
+    const res = await api.get<{ token: string; expiresAt: string; ttlSeconds: number }>(`/academy/enrollments/${enrollmentId}/qr-token${qs}`);
     return res.data;
   },
 
@@ -62,14 +68,15 @@ export const academyService = {
     return res.data;
   },
 
+  async submitProgramReview(programId: string, overallRating: number, reviewComment?: string): Promise<unknown> {
+    const res = await api.post(`/academy/programs/${programId}/reviews`, { overallRating, reviewComment });
+    return res.data;
+  },
+
   // ── Instructors Directory & Profile ────────────────────────────────
   async getInstructors(): Promise<AcademyInstructor[]> {
-    try {
-      const res = await api.get<AcademyInstructor[]>('/academy/instructors');
-      return Array.isArray(res.data) ? res.data : [];
-    } catch {
-      return [];
-    }
+    const res = await api.get<AcademyInstructor[]>('/academy/instructors');
+    return unwrapArray<AcademyInstructor>(res.data);
   },
 
   // ── Instructor Hub (/academy/teaching) ──────────────────────────────
@@ -82,6 +89,12 @@ export const academyService = {
     return res.data;
   },
 
+  async getProgramRoster(programId: string, sessionId?: string): Promise<ClassAttendee[]> {
+    const qs = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : '';
+    const res = await api.get<ClassAttendee[]>(`/academy/programs/${programId}/roster${qs}`);
+    return unwrapArray<ClassAttendee>(res.data);
+  },
+
   async hostWorkshop(req: HostWorkshopRequest): Promise<AcademyProgram> {
     try {
       const res = await api.post<AcademyProgram>('/academy/teaching/workshops', req);
@@ -91,9 +104,14 @@ export const academyService = {
     }
   },
 
-  async toggleAttendeeAttendance(attendeeId: string): Promise<ClassAttendee> {
-    const res = await api.post<ClassAttendee>(`/academy/teaching/attendees/${attendeeId}/toggle-attendance`);
+  async toggleAttendeeAttendance(attendeeId: string, sessionId?: string): Promise<ClassAttendee> {
+    const res = await api.post<ClassAttendee>(`/academy/teaching/attendees/${attendeeId}/toggle-attendance`, sessionId ? { sessionId } : {});
     return res.data;
+  },
+
+  async issueProgramCertificates(programId: string): Promise<DigitalCertificate[]> {
+    const res = await api.post<DigitalCertificate[]>(`/academy/programs/${programId}/certificates/issue`);
+    return unwrapArray<DigitalCertificate>(res.data);
   },
 
   async applyAsInstructor(data: Omit<InstructorApplication, 'id' | 'status' | 'appliedDate'>): Promise<InstructorApplication> {
@@ -109,7 +127,7 @@ export const academyService = {
 
   async getPendingInstructorApplications(): Promise<InstructorApplication[]> {
     const res = await api.get<InstructorApplication[]>('/academy/admin/instructors/pending');
-    return res.data;
+    return unwrapArray<InstructorApplication>(res.data);
   },
 
   async approveInstructorApplication(id: string, approved: boolean): Promise<void> {
@@ -118,11 +136,10 @@ export const academyService = {
 
   async getPendingProgramApprovals(): Promise<ProgramApprovalItem[]> {
     const res = await api.get<ProgramApprovalItem[]>('/academy/admin/programs/pending');
-    return res.data;
+    return unwrapArray<ProgramApprovalItem>(res.data);
   },
 
   async approveProgramSubmission(id: string, approved: boolean): Promise<void> {
     await api.post(`/academy/admin/programs/${id}/${approved ? 'approve' : 'reject'}`);
   },
 };
-
