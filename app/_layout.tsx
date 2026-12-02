@@ -200,6 +200,7 @@ function RootLayout() {
             <Stack.Screen name="governance" />
             <Stack.Screen name="offers" />
             <Stack.Screen name="academy" />
+            <Stack.Screen name="education" />
             <Stack.Screen name="cpos" />
             <Stack.Screen name="cpn" />
             <Stack.Screen name="guard" />
