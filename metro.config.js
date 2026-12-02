@@ -20,8 +20,8 @@ config.resolver.blockList = [
   nestedWorktreesBlockList,
 ];
 
-// Metro defaults to 10 workers on this machine. Keep concurrent cache reads
-// and transforms bounded to avoid Windows' per-process open-file limit.
-config.maxWorkers = Math.min(config.maxWorkers ?? 2, 2);
+// Metro defaults to 10 workers on this machine. Four workers improve cold
+// bundle time while keeping concurrent file access well below that default.
+config.maxWorkers = Math.min(config.maxWorkers ?? 4, 4);
 
 module.exports = config;
