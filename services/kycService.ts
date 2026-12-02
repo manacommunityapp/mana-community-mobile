@@ -1,5 +1,5 @@
-import * as Crypto from 'expo-crypto';
 import api from './apiClient';
+import { getExpoCrypto } from '@/utils/expoCrypto';
 
 export type KycDocumentType = 'AADHAAR' | 'PAN' | 'PASSPORT' | 'DRIVING_LICENSE' | 'VOTER_ID';
 export type KycStatus = 'NOT_SUBMITTED' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
@@ -24,6 +24,7 @@ export function normalizeGovtIdNumber(raw: string): string {
  */
 export async function hashGovtIdNumber(raw: string): Promise<string> {
   const normalized = normalizeGovtIdNumber(raw);
+  const Crypto = getExpoCrypto();
   const digest = await Crypto.digestStringAsync(
     Crypto.CryptoDigestAlgorithm.SHA256,
     normalized,

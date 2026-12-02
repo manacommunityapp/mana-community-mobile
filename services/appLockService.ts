@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
-import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
+import { getExpoCrypto } from '@/utils/expoCrypto';
 
 const APP_LOCK_ENABLED_KEY = 'mana_app_lock_enabled';
 const APP_LOCK_PIN_KEY = 'mana_app_lock_pin';
@@ -54,6 +54,7 @@ function toHex(bytes: Uint8Array): string {
 }
 
 async function derivePinDigest(saltHex: string, pin: string): Promise<string> {
+  const Crypto = getExpoCrypto();
   const digest = await Crypto.digestStringAsync(
     Crypto.CryptoDigestAlgorithm.SHA256,
     `${saltHex}${pin}`,
@@ -111,6 +112,7 @@ export const appLockService = {
   async setPin(pin: string): Promise<boolean> {
     try {
       if (!pin || pin.length < 4) return false;
+      const Crypto = getExpoCrypto();
       const saltBytes = await Crypto.getRandomBytesAsync(SALT_BYTES);
       const saltHex = toHex(saltBytes);
       const digest = await derivePinDigest(saltHex, pin);
