@@ -29,6 +29,7 @@ import { pollService } from '@/services/pollService';
 import { adminService } from '@/services/adminService';
 import { sportsService } from '@/services/sportsService';
 import { noticeService } from '@/services/noticeService';
+import { chatService } from '@/services/chatService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CreatePostModal } from '@/components/feed/CreatePostModal';
 import { EmergencySosModal } from '@/components/feed/EmergencySosModal';
@@ -471,7 +472,13 @@ const GateBlocks = React.memo(function GateBlocks({ unit }: { unit?: string }) {
         </ScrollView>
       </View>
 
-      {/* Gate activity row */}
+      {/* Unified visitor and gate activity updates */}
+      <View style={styles.subSectionHeader}>
+        <Text style={[styles.subSectionLabel, { color: palette.eyebrow }]}>VISITOR UPDATES</Text>
+        <TouchableOpacity onPress={() => router.push('/visitors' as any)} accessibilityRole="button" accessibilityLabel="View all visitor updates">
+          <Text style={[styles.subSectionLink, { color: palette.link }]}>View all</Text>
+        </TouchableOpacity>
+      </View>
       <Pressable
         style={[
           styles.gateActivityRow,
@@ -1744,7 +1751,7 @@ export default function HomeScreen() {
   const qc = useQueryClient();
   const { user, isAuthenticated, isLoading: authLoading, hasRole, hasModule, hasPermission, isAdmin, isSuperAdmin, isAnyAdmin } = useAuth();
   const { communityName: tenantCommunityName } = useTenantContext();
-  const { palette, isDark, toggleTheme } = useAppTheme();
+  const { palette } = useAppTheme();
 
   // Fresh profile from backend (resolves flatNo, block, tower, fullName, community)
   const { data: dbProfile } = useQuery({
@@ -1830,6 +1837,17 @@ export default function HomeScreen() {
     queryFn: () => notificationService.getUnreadCount().catch(() => 0),
     refetchInterval: 60_000,
   });
+
+  const { data: conversations = [] } = useQuery({
+    queryKey: ['conversations'],
+    queryFn: chatService.getConversations,
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+  });
+  const unreadMessagesCount = conversations.reduce(
+    (total, conversation) => total + (conversation.unreadCount ?? conversation.unread ?? 0),
+    0,
+  );
 
   const { data: openTickets = [] } = useQuery({
     queryKey: ['helpdesk', 'tickets-open'],
@@ -2158,7 +2176,7 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: palette.dockBg }]} edges={['top']}>
 
-      {/* ── Top Header (Flush top dock, structured bottom curve matching Footer) ── */}
+      {/* ── Community selector and resident actions ── */}
       <View
         style={[
           styles.topBar,
@@ -2169,14 +2187,6 @@ export default function HomeScreen() {
         ]}
       >
         <Pressable
-          onPress={() => router.push('/tabs/profile' as any)}
-          style={[styles.avatarRing, { borderColor: palette.primary, backgroundColor: palette.surface }]}
-        >
-          <LinearGradient colors={palette.primaryGradient} style={styles.headerAvatar} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-            <Text style={styles.headerAvatarText}>{residentInitials}</Text>
-          </LinearGradient>
-        </Pressable>
-        <Pressable
           style={styles.headerMeta}
           onPress={() => {
             if (!hasCommunity) {
@@ -2186,8 +2196,13 @@ export default function HomeScreen() {
             }
           }}
           hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={`Switch community or home. ${communityDisplay}, ${unitDisplay}`}
         >
-          <Text style={[styles.headerCommunity, { color: palette.textMuted }]} numberOfLines={1}>{communityDisplay}</Text>
+          <View style={styles.headerCommunityRow}>
+            <Ionicons name="location-outline" size={13} color={palette.link} />
+            <Text style={[styles.headerCommunity, { color: palette.textMuted }]} numberOfLines={1}>{communityDisplay}</Text>
+          </View>
           <View style={styles.headerFlatRow}>
             <Text style={[styles.headerFlat, { color: !hasCommunity ? palette.link : palette.text }]} numberOfLines={1}>{unitDisplay}</Text>
             <Ionicons
@@ -2202,20 +2217,18 @@ export default function HomeScreen() {
           <Pressable
             style={[styles.circleActionBtn, { backgroundColor: palette.surfaceSubtle, borderColor: palette.borderLight }]}
             onPress={() => router.push('/search' as any)}
+            hitSlop={4}
+            accessibilityRole="button"
             accessibilityLabel="Search community"
           >
             <Ionicons name="search-outline" size={18} color={palette.textSecondary} />
           </Pressable>
           <Pressable
             style={[styles.circleActionBtn, { backgroundColor: palette.surfaceSubtle, borderColor: palette.borderLight }]}
-            onPress={toggleTheme}
-            accessibilityLabel={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-          >
-            <Ionicons name={isDark ? 'sunny-outline' : 'moon-outline'} size={18} color={palette.link} />
-          </Pressable>
-          <Pressable
-            style={[styles.circleActionBtn, { backgroundColor: palette.surfaceSubtle, borderColor: palette.borderLight }]}
             onPress={() => router.push('/notifications' as any)}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel={unreadNotifsCount > 0 ? `Notifications, ${unreadNotifsCount} unread` : 'Notifications'}
           >
             <Ionicons name="notifications-outline" size={19} color={palette.textSecondary} />
             {unreadNotifsCount > 0 && (
@@ -2224,22 +2237,49 @@ export default function HomeScreen() {
               </View>
             )}
           </Pressable>
+          <Pressable
+            style={[styles.circleActionBtn, { backgroundColor: palette.surfaceSubtle, borderColor: palette.borderLight }]}
+            onPress={() => router.push('/tabs/chat' as any)}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel={unreadMessagesCount > 0 ? `Messages, ${unreadMessagesCount} unread` : 'Messages'}
+          >
+            <Ionicons name="chatbubble-ellipses-outline" size={18} color={palette.textSecondary} />
+            {unreadMessagesCount > 0 && (
+              <View style={[styles.notifBadge, { borderColor: palette.surface }]}>
+                <Text style={styles.notifBadgeText}>{unreadMessagesCount > 9 ? '9+' : unreadMessagesCount}</Text>
+              </View>
+            )}
+          </Pressable>
           {canUseSos && (
             <Pressable
+              style={styles.sosActionWrap}
               onPress={() => setShowSosModal(true)}
+              hitSlop={4}
+              accessibilityRole="button"
               accessibilityLabel="Emergency SOS and Safety Modules"
             >
               <LinearGradient
                 colors={palette.dangerGradient}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
-                style={styles.sosBtn}
+                style={styles.sosIconBtn}
               >
-                <View style={styles.sosDot} />
-                <Text style={styles.sosBtnText}>SOS</Text>
+                <Ionicons name="alert-circle-outline" size={20} color="#FFFFFF" />
               </LinearGradient>
             </Pressable>
           )}
+          <Pressable
+            onPress={() => router.push('/tabs/profile' as any)}
+            style={[styles.avatarRing, { borderColor: palette.primaryBorder, backgroundColor: palette.surface }]}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel={`Profile, ${residentName}`}
+          >
+            <LinearGradient colors={palette.primaryGradient} style={styles.headerAvatar} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+              <Text style={styles.headerAvatarText}>{residentInitials}</Text>
+            </LinearGradient>
+          </Pressable>
         </View>
       </View>
 
@@ -2308,6 +2348,9 @@ export default function HomeScreen() {
           </View>
         )}
 
+        {/* Quick actions lead the home screen, followed by live visitor and gate updates. */}
+        <QuickActionsGrid onOpenSos={() => setShowSosModal(true)} />
+
         {/* GateBlocks (Resident/Admin only) */}
         {hasCommunity && (isResident || isAdmin) && hasModule('VISITORS') && (
           <GateBlocks unit={hasUnit ? unitDisplay : undefined} />
@@ -2337,9 +2380,6 @@ export default function HomeScreen() {
           noticesCount={noticesCount}
           onOpenPass={() => setShowPassModal(true)}
         />}
-
-        {/* Quick Actions Grid */}
-        <QuickActionsGrid onOpenSos={() => setShowSosModal(true)} />
 
         {/* Payments Due */}
         {(isResident || isAnyAdmin) && hasModule('FINANCE_MGMT') && overdueInvoices.length > 0 && (
@@ -2606,27 +2646,27 @@ const styles = StyleSheet.create({
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingTop: 8,
-    paddingBottom: 12,
+    paddingBottom: 10,
     borderBottomWidth: 1,
-    gap: 10,
+    gap: 8,
     ...SHADOWS.sm,
   } as any,
-  avatarRing:        { width: 41, height: 41, borderRadius: 14, padding: 2, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  headerAvatar:      { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  avatarRing:        { width: 38, height: 38, borderRadius: 19, padding: 2, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  headerAvatar:      { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   headerAvatarText:  { color: '#fff', fontSize: 13, fontFamily: FONTS.displayBold },
-  headerMeta:        { flex: 1 },
-  headerCommunity:   { fontSize: 11.5, color: '#434655', fontFamily: FONTS.medium },
+  headerMeta:        { flex: 1, minWidth: 0 },
+  headerCommunityRow:{ flexDirection: 'row', alignItems: 'center', gap: 3 },
+  headerCommunity:   { flexShrink: 1, fontSize: 11.5, color: '#434655', fontFamily: FONTS.medium },
   headerFlatRow:     { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 1 },
   headerFlat:        { fontSize: 15, fontWeight: '800', color: '#131B2E', fontFamily: FONTS.displayBold },
-  headerRight:       { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  circleActionBtn:   { width: 34, height: 34, borderRadius: 11, backgroundColor: '#F2F3FF', alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  headerRight:       { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  circleActionBtn:   { width: 34, height: 34, borderRadius: 17, backgroundColor: '#F2F3FF', alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   notifBadge:        { position: 'absolute', top: -2, right: -2, backgroundColor: '#DC2626', borderRadius: 10, minWidth: 16, height: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, borderWidth: 1.5, borderColor: '#fff' },
   notifBadgeText:    { color: '#fff', fontSize: 8.5, fontFamily: FONTS.bold },
-  sosBtn:            { flexDirection: 'row', alignItems: 'center', gap: 4, height: 34, paddingHorizontal: 10, borderRadius: 11, ...SHADOWS.sm } as any,
-  sosDot:            { width: 6, height: 6, borderRadius: 3, backgroundColor: '#FCA5A5' },
-  sosBtnText:        { color: '#fff', fontSize: 12.5, fontFamily: FONTS.displayBold, letterSpacing: 0.3 },
+  sosActionWrap:     { borderRadius: 18, overflow: 'hidden' },
+  sosIconBtn:        { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
 
   // ── GateBlocks ───────────────────────────────────────────────────────────
   gateSection:       { gap: 8, marginBottom: 8 },
@@ -2728,19 +2768,19 @@ const styles = StyleSheet.create({
   qaSection:         { marginBottom: 8 },
   qaSectionHeader:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   catTabsScroll:     { gap: 6, paddingBottom: 6 },
-  catTabBase:        { height: 28, borderRadius: 14, overflow: 'hidden' },
-  catTabActive:      { height: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 14 },
-  catTabInactive:    { height: 28, borderWidth: 1, borderColor: '#E5EFEC', borderRadius: 14 },
+  catTabBase:        { height: 36, borderRadius: 18, overflow: 'hidden' },
+  catTabActive:      { height: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 18 },
+  catTabInactive:    { height: 36, borderWidth: 1, borderColor: '#E5EFEC', borderRadius: 18 },
   catTabInner:       { height: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 11 },
-  catTabTextActive:  { color: '#fff', fontSize: 11, fontFamily: FONTS.bold },
-  catTabTextInactive:{ color: '#475569', fontSize: 11, fontFamily: FONTS.bold },
+  catTabTextActive:  { color: '#fff', fontSize: 12, fontFamily: FONTS.bold },
+  catTabTextInactive:{ color: '#475569', fontSize: 12, fontFamily: FONTS.bold },
   qaGrid:            { backgroundColor: '#FFFFFF', borderRadius: 22, padding: 11, borderWidth: 1, borderColor: '#E5EFEC', ...SHADOWS.sm } as any,
   qaGridInner:       { flexDirection: 'row', flexWrap: 'wrap' },
   qaItem:            { width: '25%', alignItems: 'center', paddingVertical: 7, gap: 5 },
   qaIconBox:         { width: 52, height: 52, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   qaBadge:           { position: 'absolute', top: -5, right: -6, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 8 },
   qaBadgeText:       { color: '#fff', fontSize: 7, fontFamily: FONTS.bold },
-  qaLabel:           { fontSize: 10.5, color: '#475569', textAlign: 'center', fontFamily: FONTS.bold, lineHeight: 13, maxWidth: 72 },
+  qaLabel:           { fontSize: 11.5, color: '#475569', textAlign: 'center', fontFamily: FONTS.bold, lineHeight: 15, maxWidth: 72 },
   qaEmptyText:       { paddingVertical: 14, textAlign: 'center', fontSize: 12, fontFamily: FONTS.medium },
   qaShowMore:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E5EFEC' },
   qaShowMoreText:    { color: '#134E41', fontSize: 12, fontFamily: FONTS.bold },

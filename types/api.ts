@@ -1448,6 +1448,7 @@ export type MediaModuleType =
   | 'NOTICES'
   | 'HELPDESK'
   | 'GENERAL'
+  | 'COMPLAINT'
   | 'EDUCATION';
 
 export type MediaTypeKind = 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'AUDIO';
