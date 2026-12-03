@@ -125,4 +125,26 @@ describe('maintenanceDuesService explicit API error handling', () => {
       }),
     ).rejects.toThrow('Invalid signature');
   });
+
+  it('removes dead client-local settlement helpers and propagates wallet confirmation failures', async () => {
+    expect((maintenanceDuesService as unknown as Record<string, unknown>).settleLocalBill).toBeUndefined();
+
+    const postSpy = jest.spyOn(api, 'post')
+      .mockResolvedValueOnce({ data: { success: true, newBalance: 1500, receiptNumber: 'RCPT-42' } } as any)
+      .mockResolvedValueOnce({ data: { success: false } } as any);
+
+    await expect(maintenanceDuesService.payWithWallet('bill-99', 500)).resolves.toEqual({
+      success: true,
+      newBalance: 1500,
+      receiptNumber: 'RCPT-42',
+    });
+    expect(postSpy).toHaveBeenCalledWith('/finance/maintenance/pay-wallet', {
+      billId: 'bill-99',
+      amount: 500,
+    });
+
+    await expect(maintenanceDuesService.payWithWallet('bill-99', 500)).rejects.toThrow(
+      /not confirmed by the server/
+    );
+  });
 });

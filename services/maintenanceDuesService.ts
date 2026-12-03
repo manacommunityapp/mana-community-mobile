@@ -72,9 +72,6 @@ function buildMaintenanceApiError(err: unknown, fallbackMessage: string): Error 
   return new Error(fallbackMessage);
 }
 
-let LOCAL_PENDING_BILLS: MaintenanceBillDto[] = [];
-let LOCAL_HISTORY_BILLS: MaintenanceBillDto[] = [];
-
 export const maintenanceDuesService = {
   /**
    * GET /finance/maintenance/bills/pending
@@ -131,33 +128,11 @@ export const maintenanceDuesService = {
     if (!res.data?.success) {
       throw new Error(res.data?.message || 'Payment could not be verified by the server.');
     }
-    if (res.data.receiptNumber) {
-      this.settleLocalBill(payload.billId, payload.method, res.data.receiptNumber);
-    }
     return res.data;
   },
 
   /**
-   * Helper to settle bill in memory
-   */
-  settleLocalBill(billId: string, method: string, receiptNumber: string) {
-    const pendingIdx = LOCAL_PENDING_BILLS.findIndex(b => b.id === billId);
-    if (pendingIdx !== -1) {
-      const [settled] = LOCAL_PENDING_BILLS.splice(pendingIdx, 1);
-      LOCAL_HISTORY_BILLS.unshift({
-        ...settled,
-        status: 'PAID',
-        paidAmount: settled.totalAmount,
-        dueAmount: 0,
-        paymentMethod: method,
-        paidAt: new Date().toISOString(),
-        billNumber: receiptNumber,
-      });
-    }
-  },
-
-  /**
-   * GET /finance/wallet/balance with hybrid fallback
+   * GET /finance/wallet/balance
    */
   async getWalletBalance(): Promise<WalletBalanceResponse> {
     // The wallet balance is server-authoritative; there is no local mirror to fall back on.
@@ -179,9 +154,6 @@ export const maintenanceDuesService = {
     });
     if (!res.data?.success) {
       throw new Error('Wallet payment was not confirmed by the server.');
-    }
-    if (res.data.receiptNumber) {
-      this.settleLocalBill(billId, 'WALLET', res.data.receiptNumber);
     }
     return res.data;
   },
