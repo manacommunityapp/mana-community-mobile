@@ -768,6 +768,8 @@ export interface StandingDto {
 export interface RegisterTeamRequest {
   teamName:      string;
   tournamentId:  number;
+  eventId?:      number;
+  categoryId?:   number;
   memberUserIds: number[];
   logoEmoji:     string;
 }
@@ -887,6 +889,7 @@ export interface DashboardEventCardDto {
   teamSport: boolean;
   myRegistrationId: number | null;
   myRegistrationStatus: string | null;
+  categoryId?: number | null;
 }
 
 export interface DashboardTournamentCardDto {
@@ -1443,6 +1446,7 @@ export type MediaModuleType =
   | 'PROFILE'
   | 'EVENT'
   | 'NOTICES'
+  | 'HELPDESK'
   | 'GENERAL'
   | 'EDUCATION';
 
@@ -1511,6 +1515,7 @@ export interface AiChatResponse {
   conversationId: number;
   reply: string;
   timestamp: string;
+  isOfflineFallback?: boolean;
 }
 
 // ── Privacy & GDPR ─────────────────────────────────────────────

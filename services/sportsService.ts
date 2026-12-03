@@ -166,6 +166,7 @@ function tournamentToDashboardCard(t: any): import('@/types/api').DashboardTourn
     teamSport: (ev.minPlayers && ev.minPlayers > 1) || (Array.isArray(ev.format) && ev.format.includes('TEAM')) || false,
     myRegistrationId: ev.myRegistrationId ?? null,
     myRegistrationStatus: ev.myRegistrationStatus ?? null,
+    categoryId: ev.categories?.[0]?.id ?? ev.categoryId ?? null,
   }));
 
   return {
@@ -548,8 +549,15 @@ export const sportsService = {
 
   async registerTeam(data: RegisterTeamRequest): Promise<TeamDto> {
     try {
+      const targetEventId = data.eventId ?? data.tournamentId;
+      let categoryId = data.categoryId;
+      if (!categoryId && targetEventId) {
+        const details = await api.get<any>(`/sports/events/${targetEventId}/registration-details`).catch(() => null);
+        categoryId = details?.data?.categories?.[0]?.id ?? details?.data?.event?.categories?.[0]?.id;
+      }
       const res = await api.post<any[]>('/sports/register-team', {
-        eventId: data.tournamentId,
+        eventId: targetEventId,
+        ...(categoryId ? { categoryId } : {}),
         teamName: data.teamName,
         memberUserIds: data.memberUserIds,
       });
@@ -1239,7 +1247,16 @@ export const sportsService = {
     eventId: number,
     data: import('@/types/api').SportsEventRegistrationRequest
   ): Promise<import('@/types/api').SportsRegistrationResponseDto> {
-    const res = await api.post<import('@/types/api').SportsRegistrationResponseDto>(`/sports/events/${eventId}/register`, data);
+    let categoryId = data.categoryId;
+    if (!categoryId) {
+      const details = await api.get<any>(`/sports/events/${eventId}/registration-details`).catch(() => null);
+      categoryId = details?.data?.categories?.[0]?.id ?? details?.data?.event?.categories?.[0]?.id;
+    }
+    const res = await api.post<import('@/types/api').SportsRegistrationResponseDto>('/sports/register', {
+      ...data,
+      eventId: data.eventId || eventId,
+      ...(categoryId ? { categoryId } : {}),
+    });
     return res.data;
   },
 
