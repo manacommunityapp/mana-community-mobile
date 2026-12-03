@@ -1,9 +1,7 @@
 import React, { useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Dimensions } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import { CalendarEventDto } from '@/services/calendarService';
 
-const { width: SCREEN_W } = Dimensions.get('window');
-const CELL_W = Math.floor((SCREEN_W - 32) / 7);
 const CELL_H = 56;
 const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -29,6 +27,8 @@ interface Props {
 }
 
 export function MonthGrid({ year, month, events, onDayPress, selectedDate }: Props) {
+  const { width: screenWidth } = useWindowDimensions();
+  const cellWidth = Math.floor((screenWidth - 32) / 7);
   const today = useMemo(() => new Date(), []);
 
   const cells = useMemo(() => {
@@ -72,7 +72,7 @@ export function MonthGrid({ year, month, events, onDayPress, selectedDate }: Pro
       {/* Day-of-week header */}
       <View style={styles.headerRow}>
         {DOW.map((d, i) => (
-          <View key={i} style={[styles.headerCell, { width: CELL_W }]}>
+          <View key={i} style={[styles.headerCell, { width: cellWidth }]}>
             <Text style={[styles.headerText, i === 0 && styles.sunday, i === 6 && styles.saturday]}>{d}</Text>
           </View>
         ))}
@@ -90,7 +90,7 @@ export function MonthGrid({ year, month, events, onDayPress, selectedDate }: Pro
                 key={ci}
                 style={[
                   styles.cell,
-                  { width: CELL_W, height: CELL_H },
+                  { width: cellWidth, height: CELL_H },
                   isSelected && styles.cellSelected,
                 ]}
                 onPress={() => onDayPress(date)}

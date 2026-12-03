@@ -141,6 +141,7 @@ function FloatingPillTabBar({
               accessibilityRole="button"
               accessibilityState={{ selected: isFocused }}
               accessibilityLabel={options.tabBarAccessibilityLabel ?? meta.label}
+              hitSlop={4}
               onPress={onPress}
               onLongPress={onLongPress}
               style={styles.tabItem}
