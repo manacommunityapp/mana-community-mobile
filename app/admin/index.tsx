@@ -25,6 +25,13 @@ export default function AdminDashboard() {
   const { user } = useAuth();
   const { isAdmin, isLoading: guardLoading } = useAdminGuard();
 
+  const { data: stats, isLoading, refetch, isRefetching } = useQuery({
+    queryKey: ['admin-stats'],
+    queryFn:  adminService.getStats,
+    enabled:  !guardLoading && isAdmin,
+    refetchInterval: 60_000,
+  });
+
   if (guardLoading || !isAdmin) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background, alignItems: 'center', justifyContent: 'center' }}>
@@ -32,12 +39,6 @@ export default function AdminDashboard() {
       </SafeAreaView>
     );
   }
-
-  const { data: stats, isLoading, refetch, isRefetching } = useQuery({
-    queryKey: ['admin-stats'],
-    queryFn:  adminService.getStats,
-    refetchInterval: 60_000,
-  });
 
   const quickActions: QuickAction[] = [
     {

@@ -3,6 +3,7 @@ import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
+import { useEducationMutation } from './useEducationMutation';
 import { EducationS3UploadPicker } from './EducationS3UploadPicker';
 
 interface Props {
@@ -32,14 +33,6 @@ export function EducationP2ConsolidationPanel({
   const [ticketPrice, setTicketPrice] = useState('200');
   const [galleryCaption, setGalleryCaption] = useState('');
   const [galleryMediaId, setGalleryMediaId] = useState('');
-
-  const refresh = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const run = <T = void,>(fn: (arg: T) => Promise<any>, ok: string) =>
-    useMutation({
-      mutationFn: fn,
-      onSuccess: async () => { Alert.alert('Done', ok); await refresh(); },
-      onError: (e: Error) => Alert.alert('Error', e.message),
-    });
 
   const modulesQ = useQuery({
     queryKey: ['education', institutionId, 'modules'],
@@ -74,14 +67,14 @@ export function EducationP2ConsolidationPanel({
     retry: false,
   });
 
-  const toggleMod = run<{ code: string; on: boolean }>(
+  const toggleMod = useEducationMutation<{ code: string; on: boolean }>(
     ({ code, on }) => {
       const existing = (modulesQ.data?.moduleOverrides ?? {}) as Record<string, boolean>;
       return educationService.updateModuleOverrides(institutionId, { ...existing, [code]: !on });
     },
     'SaaS module override updated.',
   );
-  const postDiary = run(
+  const postDiary = useEducationMutation(
     () => educationService.createDiaryEntry(institutionId, {
       branchId: Number(branches[0]?.id),
       sectionId: Number(sections[0]?.id),
@@ -92,15 +85,15 @@ export function EducationP2ConsolidationPanel({
     }),
     'Digital diary entry published.',
   );
-  const ackDiary = run<number>(
+  const ackDiary = useEducationMutation<number>(
     (entryId) => educationService.acknowledgeDiaryEntry(institutionId, entryId, { studentId: Number(students[0]?.id), note: 'Acknowledged on mobile' }),
     'Diary acknowledged.',
   );
-  const addTicket = run(
+  const addTicket = useEducationMutation(
     () => educationService.addEventTicketCategory(institutionId, activeEventId, { name: ticketName, price: Number(ticketPrice || 0), capacity: 100 }),
     'Ticket tier added to Mana Ticketing.',
   );
-  const addGallery = run(
+  const addGallery = useEducationMutation(
     () => educationService.addEventGalleryItem(institutionId, activeEventId, { mediaId: galleryMediaId, albumName: 'Campus Highlights', caption: galleryCaption, featured: true }),
     'Photo added to Mana Event Gallery.',
   );

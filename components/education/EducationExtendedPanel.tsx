@@ -3,6 +3,7 @@ import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
+import { useEducationMutation } from './useEducationMutation';
 
 interface Props {
   institutionId: number;
@@ -47,25 +48,21 @@ export function EducationExtendedPanel({ institutionId, mode, branches, students
   const ticketsQ = useQuery({ queryKey: ['education', institutionId, 'tickets'], queryFn: () => educationService.tickets(institutionId), enabled: mode === 'family' && institutionId > 0, retry: false });
   const tutorsQ = useQuery({ queryKey: ['education', 'tutors'], queryFn: () => educationService.tutors(), enabled: mode === 'ecosystem', retry: false });
 
-  const refresh = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const run = (fn: () => Promise<any>, ok: string) =>
-    useMutation({ mutationFn: fn, onSuccess: async () => { Alert.alert('Done', ok); await refresh(); }, onError: (e: Error) => Alert.alert('Error', e.message) });
-
-  const addEnq = run(() => educationService.createEnquiry(institutionId, { branchId: bid, ...(yr ? { academicYearId: yr } : {}), applicantName: enqName, phone: enqPhone }), 'Enquiry logged.');
-  const addMerit = run(() => educationService.createMeritList(institutionId, { branchId: bid, academicYearId: yr, title: meritTitle, cutoffScore: 60, published: true }), 'Merit list created.');
-  const saveMed = run(() => educationService.upsertMedical(institutionId, sid, { bloodGroup }), 'Medical record saved.');
-  const savePre = run(() => educationService.logPreschool(institutionId, sid, { mealStatus: 'ATE_ALL', napMinutes: 45, activities: preActivities }), 'Pre-school log saved.');
+  const addEnq = useEducationMutation(() => educationService.createEnquiry(institutionId, { branchId: bid, ...(yr ? { academicYearId: yr } : {}), applicantName: enqName, phone: enqPhone }), 'Enquiry logged.');
+  const addMerit = useEducationMutation(() => educationService.createMeritList(institutionId, { branchId: bid, academicYearId: yr, title: meritTitle, cutoffScore: 60, published: true }), 'Merit list created.');
+  const saveMed = useEducationMutation(() => educationService.upsertMedical(institutionId, sid, { bloodGroup }), 'Medical record saved.');
+  const savePre = useEducationMutation(() => educationService.logPreschool(institutionId, sid, { mealStatus: 'ATE_ALL', napMinutes: 45, activities: preActivities }), 'Pre-school log saved.');
   const genOtp = useMutation({ mutationFn: () => educationService.issuePickupOtp(institutionId, sid), onSuccess: (r) => Alert.alert('Pickup OTP', `Code: ${r.otp ?? ''}`), onError: (e: Error) => Alert.alert('Error', e.message) });
-  const checkOtp = run(() => educationService.verifyPickupOtp(institutionId, sid, pickupOtp), 'Pickup verified.');
-  const addLeave = run(() => educationService.createLeave(institutionId, { startsOn: leaveStart, endsOn: leaveEnd, reason: leaveReason }), 'Leave requested.');
-  const markStaff = run(() => educationService.recordStaffAttendance(institutionId, { userId: Number(staffUserId), status: 'PRESENT' }), 'Staff marked present.');
-  const addCo = run(() => educationService.createCourseOutcome(institutionId, crs, { code: 'CO1', description: coDesc }), 'CO added.');
-  const issueHt = run(() => educationService.issueHallTicket(institutionId, Number(examId), { studentId: sid, hallNumber: 'A1', seatNumber: seatNum || '01' }), 'Hall ticket issued.');
-  const genFines = run(() => educationService.generateCampusDues(institutionId, 10), 'Library overdue fines billed.');
-  const addStop = run(() => educationService.addTransportStop(institutionId, Number(stopRouteId), { stopOrder: 1, stopName, monthlyFee: 500 }), 'Transport stop added.');
-  const addTicket = run(() => educationService.createTicket(institutionId, { subject: ticketSubj, description: ticketSubj }), 'Support ticket created.');
-  const addTutor = run(() => educationService.createTutor(institutionId, { displayName: tutorName, subjects: tutorSubjects, hourlyRate: 500 }), 'Tutor listed.');
-  const addReview = run(() => educationService.reviewMarketplaceListing(Number(revListingId), { rating: 5, reviewText: revNote }), 'Review saved.');
+  const checkOtp = useEducationMutation(() => educationService.verifyPickupOtp(institutionId, sid, pickupOtp), 'Pickup verified.');
+  const addLeave = useEducationMutation(() => educationService.createLeave(institutionId, { startsOn: leaveStart, endsOn: leaveEnd, reason: leaveReason }), 'Leave requested.');
+  const markStaff = useEducationMutation(() => educationService.recordStaffAttendance(institutionId, { userId: Number(staffUserId), status: 'PRESENT' }), 'Staff marked present.');
+  const addCo = useEducationMutation(() => educationService.createCourseOutcome(institutionId, crs, { code: 'CO1', description: coDesc }), 'CO added.');
+  const issueHt = useEducationMutation(() => educationService.issueHallTicket(institutionId, Number(examId), { studentId: sid, hallNumber: 'A1', seatNumber: seatNum || '01' }), 'Hall ticket issued.');
+  const genFines = useEducationMutation(() => educationService.generateCampusDues(institutionId, 10), 'Library overdue fines billed.');
+  const addStop = useEducationMutation(() => educationService.addTransportStop(institutionId, Number(stopRouteId), { stopOrder: 1, stopName, monthlyFee: 500 }), 'Transport stop added.');
+  const addTicket = useEducationMutation(() => educationService.createTicket(institutionId, { subject: ticketSubj, description: ticketSubj }), 'Support ticket created.');
+  const addTutor = useEducationMutation(() => educationService.createTutor(institutionId, { displayName: tutorName, subjects: tutorSubjects, hourlyRate: 500 }), 'Tutor listed.');
+  const addReview = useEducationMutation(() => educationService.reviewMarketplaceListing(Number(revListingId), { rating: 5, reviewText: revNote }), 'Review saved.');
 
   if (mode === 'students') {
     return (

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
 import { EducationS3UploadPicker } from './EducationS3UploadPicker';
+import { useEducationMutation } from './useEducationMutation';
 
 interface Props {
   institutionId: number;
@@ -67,31 +68,29 @@ export function EducationAcademicsPanel({ institutionId, communityId = 0, branch
   const quizAttQ = useQuery({ queryKey: ['education', institutionId, 'quiz-att', qid], queryFn: () => educationService.quizAttempts(institutionId, qid), enabled: qid > 0, retry: false });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const run = (fn: () => Promise<any>, ok: string) =>
-    useMutation({ mutationFn: fn, onSuccess: async () => { Alert.alert('Done', ok); await refresh(); }, onError: (e: Error) => Alert.alert('Error', e.message) });
 
-  const addTask = run(() => {
+  const addTask = useEducationMutation(() => {
     const p = { branchId: Number(branches[0]?.id), academicYearId: Number(years[0]?.id), courseId: crs, title: taskTitle, instructions: taskInstructions };
     return taskKind === 'HOMEWORK' ? educationService.createHomework(institutionId, sec, p) : educationService.createAssignment(institutionId, sec, p);
   }, 'Task published.');
-  const submitTask = run(() => educationService.submitLearningTask(institutionId, Number(subTaskId), stu, { answerText: subAnswer }), 'Submission recorded.');
-  const gradeSub = run(() => educationService.gradeSubmission(institutionId, Number(gradeSubId), { score: Number(gradeScore) }), 'Submission graded.');
-  const addExam = run(() => educationService.createExamination(institutionId, { branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs, title: examTitle, examDate, maximumScore: 100, passingScore: 35 }), 'Exam scheduled.');
-  const completeExam = run(() => educationService.examinationStatus(institutionId, Number(examId), 'COMPLETED'), 'Exam marked COMPLETED.');
-  const saveMark = run(() => educationService.recordExamMark(institutionId, Number(examId), stu, { score: Number(markScore) }), 'Mark saved.');
-  const addScale = run(() => educationService.createGradingScale(institutionId, { name: 'DEFAULT', grade: scaleGrade, minimumPercent: Number(scaleMin), maximumPercent: 100 }), 'Grading scale added.');
-  const genRc = run(() => educationService.generateReportCard(institutionId, stu, { academicYearId: Number(years[0]?.id), term: 'TERM_1' }), 'Report card generated.');
+  const submitTask = useEducationMutation(() => educationService.submitLearningTask(institutionId, Number(subTaskId), stu, { answerText: subAnswer }), 'Submission recorded.');
+  const gradeSub = useEducationMutation(() => educationService.gradeSubmission(institutionId, Number(gradeSubId), { score: Number(gradeScore) }), 'Submission graded.');
+  const addExam = useEducationMutation(() => educationService.createExamination(institutionId, { branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs, title: examTitle, examDate, maximumScore: 100, passingScore: 35 }), 'Exam scheduled.');
+  const completeExam = useEducationMutation(() => educationService.examinationStatus(institutionId, Number(examId), 'COMPLETED'), 'Exam marked COMPLETED.');
+  const saveMark = useEducationMutation(() => educationService.recordExamMark(institutionId, Number(examId), stu, { score: Number(markScore) }), 'Mark saved.');
+  const addScale = useEducationMutation(() => educationService.createGradingScale(institutionId, { name: 'DEFAULT', grade: scaleGrade, minimumPercent: Number(scaleMin), maximumPercent: 100 }), 'Grading scale added.');
+  const genRc = useEducationMutation(() => educationService.generateReportCard(institutionId, stu, { academicYearId: Number(years[0]?.id), term: 'TERM_1' }), 'Report card generated.');
   const pubRc = useMutation({ mutationFn: (reportId: number) => educationService.publishReportCard(institutionId, reportId), onSuccess: async () => { Alert.alert('Done', 'Report card published.'); await refresh(); }, onError: (e: Error) => Alert.alert('Error', e.message) });
-  const issueCert = run(() => educationService.issueCertificate(institutionId, stu, { certificateType: 'BONAFIDE', title: certTitle }), 'Certificate issued.');
+  const issueCert = useEducationMutation(() => educationService.issueCertificate(institutionId, stu, { certificateType: 'BONAFIDE', title: certTitle }), 'Certificate issued.');
   const verifyCert = useMutation({ mutationFn: () => educationService.verifyCertificate(certToken), onSuccess: (r) => Alert.alert('Verified', `${val(r, 'title')} · ${val(r, 'given_name')}`), onError: (e: Error) => Alert.alert('Invalid', e.message) });
-  const addVc = run(() => educationService.createVirtualClass(institutionId, { branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs, teacherUserId: Number(vcTeacher), title: vcTitle, joinUrl: vcUrl, startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 3600000).toISOString() }), 'Online class scheduled.');
-  const addQ = run(() => educationService.createQuestion(institutionId, { courseId: crs, questionType: 'MULTIPLE_CHOICE', prompt: qPrompt, answerKey: qAnsKey, difficulty: 'MEDIUM', marks: 1 }), 'Question added.');
-  const addLp = run(() => educationService.createLessonPlan(institutionId, { branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs, lessonDate: lpDate, title: lpTitle }), 'Lesson plan added.');
-  const addSyl = run(() => educationService.addSyllabusUnit(institutionId, cur, { sequenceNumber: 1, title: sylTitle }), 'Syllabus unit added.');
-  const addMat = run(() => educationService.createLearningMaterial(institutionId, { branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs, materialType: 'NOTE', title: matTitle, ...(matMediaId ? { mediaId: matMediaId } : {}) }), 'Study material added.');
-  const addQuiz = run(() => educationService.createQuiz(institutionId, { branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs, title: quizTitle, passingPercent: 50 }), 'Quiz created.');
-  const attachQuizQ = run(() => educationService.addQuizQuestion(institutionId, qid, { questionId: Number(quizQId), sequenceNumber: (quizQsQ.data?.length ?? 0) + 1, marks: 1 }), 'Question attached to quiz.');
-  const submitQuiz = run(() => educationService.submitQuizAttempt(institutionId, qid, stu, quizAns), 'Quiz auto-graded.');
+  const addVc = useEducationMutation(() => educationService.createVirtualClass(institutionId, { branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs, teacherUserId: Number(vcTeacher), title: vcTitle, joinUrl: vcUrl, startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 3600000).toISOString() }), 'Online class scheduled.');
+  const addQ = useEducationMutation(() => educationService.createQuestion(institutionId, { courseId: crs, questionType: 'MULTIPLE_CHOICE', prompt: qPrompt, answerKey: qAnsKey, difficulty: 'MEDIUM', marks: 1 }), 'Question added.');
+  const addLp = useEducationMutation(() => educationService.createLessonPlan(institutionId, { branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs, lessonDate: lpDate, title: lpTitle }), 'Lesson plan added.');
+  const addSyl = useEducationMutation(() => educationService.addSyllabusUnit(institutionId, cur, { sequenceNumber: 1, title: sylTitle }), 'Syllabus unit added.');
+  const addMat = useEducationMutation(() => educationService.createLearningMaterial(institutionId, { branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs, materialType: 'NOTE', title: matTitle, ...(matMediaId ? { mediaId: matMediaId } : {}) }), 'Study material added.');
+  const addQuiz = useEducationMutation(() => educationService.createQuiz(institutionId, { branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs, title: quizTitle, passingPercent: 50 }), 'Quiz created.');
+  const attachQuizQ = useEducationMutation(() => educationService.addQuizQuestion(institutionId, qid, { questionId: Number(quizQId), sequenceNumber: (quizQsQ.data?.length ?? 0) + 1, marks: 1 }), 'Question attached to quiz.');
+  const submitQuiz = useEducationMutation(() => educationService.submitQuizAttempt(institutionId, qid, stu, quizAns), 'Quiz auto-graded.');
 
   return (
     <View style={{ gap: 12 }}>

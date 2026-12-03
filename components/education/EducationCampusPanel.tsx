@@ -3,6 +3,7 @@ import { Alert, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
+import { useEducationMutation } from './useEducationMutation';
 
 interface Props {
   institutionId: number;
@@ -55,33 +56,31 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
   const payrollLinesQ = useQuery({ queryKey: ['education', institutionId, 'payroll-lines', runId], queryFn: () => educationService.payrollLines(institutionId, Number(runId)), enabled: institutionId > 0 && Number(runId) > 0, retry: false });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const run = (fn: () => Promise<any>, ok: string) =>
-    useMutation({ mutationFn: fn, onSuccess: async () => { Alert.alert('Done', ok); await refresh(); }, onError: (e: Error) => Alert.alert('Error', e.message) });
 
-  const addBook = run(() => educationService.addBook(institutionId, { title: bookTitle, copies: 1 }), 'Library book added.');
-  const loanBook = run(() => educationService.issueBook(institutionId, Number(loanBookId), { studentId: sid, dueOn: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10) }), 'Book loaned.');
-  const returnBook = run(() => educationService.returnBook(institutionId, Number(returnLoanId)), 'Book returned.');
-  const addRoom = run(() => educationService.createRoom(institutionId, { branchId: bid, building, roomNumber, capacity: 2 }), 'Hostel room added.');
-  const allocBed = run(() => educationService.allocateBed(institutionId, Number(allocRoomId), sid), 'Bed allocated.');
-  const addRoute = run(() => educationService.createRoute(institutionId, { branchId: bid, code: routeCode, name: routeName }), 'Transport route created.');
-  const assignRoute = run(() => educationService.assignTransport(institutionId, Number(assignRouteId), sid, {}), 'Route assigned.');
-  const pingGps = run(() => educationService.updateVehicleLocation(institutionId, Number(vehId), { latitude: Number(lat), longitude: Number(lng), recordedAt: new Date().toISOString() }), 'GPS updated.');
-  const addVisitor = run(() => educationService.issueVisitor(institutionId, { visitorName, purpose: visitorPurpose, ...(sid ? { studentId: sid } : {}) }), 'Visitor pass created.');
-  const checkIn = run(() => educationService.checkInVisitor(institutionId, Number(visitorId)), 'Visitor checked in.');
-  const addInv = run(() => educationService.createInventoryItem(institutionId, { branchId: bid, sku: invSku, name: invName, reorderLevel: 5 }), 'Inventory item added.');
-  const addCanteen = run(() => educationService.createCanteenItem(institutionId, { name: canteenName, price: Number(canteenPrice) }), 'Canteen item added.');
-  const orderCanteen = run(() => educationService.placeCanteenOrder(institutionId, sid, [{ itemId: Number(canteenItemId), quantity: 1 }]), 'Canteen order placed.');
+  const addBook = useEducationMutation(() => educationService.addBook(institutionId, { title: bookTitle, copies: 1 }), 'Library book added.');
+  const loanBook = useEducationMutation(() => educationService.issueBook(institutionId, Number(loanBookId), { studentId: sid, dueOn: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10) }), 'Book loaned.');
+  const returnBook = useEducationMutation(() => educationService.returnBook(institutionId, Number(returnLoanId)), 'Book returned.');
+  const addRoom = useEducationMutation(() => educationService.createRoom(institutionId, { branchId: bid, building, roomNumber, capacity: 2 }), 'Hostel room added.');
+  const allocBed = useEducationMutation(() => educationService.allocateBed(institutionId, Number(allocRoomId), sid), 'Bed allocated.');
+  const addRoute = useEducationMutation(() => educationService.createRoute(institutionId, { branchId: bid, code: routeCode, name: routeName }), 'Transport route created.');
+  const assignRoute = useEducationMutation(() => educationService.assignTransport(institutionId, Number(assignRouteId), sid, {}), 'Route assigned.');
+  const pingGps = useEducationMutation(() => educationService.updateVehicleLocation(institutionId, Number(vehId), { latitude: Number(lat), longitude: Number(lng), recordedAt: new Date().toISOString() }), 'GPS updated.');
+  const addVisitor = useEducationMutation(() => educationService.issueVisitor(institutionId, { visitorName, purpose: visitorPurpose, ...(sid ? { studentId: sid } : {}) }), 'Visitor pass created.');
+  const checkIn = useEducationMutation(() => educationService.checkInVisitor(institutionId, Number(visitorId)), 'Visitor checked in.');
+  const addInv = useEducationMutation(() => educationService.createInventoryItem(institutionId, { branchId: bid, sku: invSku, name: invName, reorderLevel: 5 }), 'Inventory item added.');
+  const addCanteen = useEducationMutation(() => educationService.createCanteenItem(institutionId, { name: canteenName, price: Number(canteenPrice) }), 'Canteen item added.');
+  const orderCanteen = useEducationMutation(() => educationService.placeCanteenOrder(institutionId, sid, [{ itemId: Number(canteenItemId), quantity: 1 }]), 'Canteen order placed.');
   const regDevice = useMutation({
     mutationFn: () => educationService.registerDevice(institutionId, { branchId: bid, deviceCode, integrationType: 'RFID' }),
     onSuccess: async (r) => { Alert.alert('Device Registered', `Secret: ${r.deviceSecret ?? ''}`); await refresh(); },
     onError: (e: Error) => Alert.alert('Error', e.message),
   });
-  const bindCred = run(() => educationService.registerDeviceCredential(institutionId, sid, { method: 'RFID', credential: credToken }), 'Credential bound.');
-  const setComp = run(() => educationService.setStaffCompensation(institutionId, Number(staffId), { monthlySalary: Number(salary), effectiveFrom: new Date().toISOString().slice(0, 10) }), 'Salary set.');
-  const createPayroll = run(() => educationService.createPayrollRun(institutionId, payrollMonth), 'Payroll run created.');
-  const approvePayroll = run(() => educationService.payrollAction(institutionId, Number(runId), 'APPROVE'), 'Payroll approved.');
-  const payPayroll = run(() => educationService.payrollAction(institutionId, Number(runId), 'PAY', { paymentReference: payoutRef, paymentMethod: 'BANK_TRANSFER' }), 'Payroll paid.');
-  const reqLeave = run(() => educationService.createHostelLeave(institutionId, { studentId: sid, leaveType: 'OUTING', reason: leaveReason, startsAt: leaveStart, expectedReturnAt: leaveEnd }), 'Hostel leave requested.');
+  const bindCred = useEducationMutation(() => educationService.registerDeviceCredential(institutionId, sid, { method: 'RFID', credential: credToken }), 'Credential bound.');
+  const setComp = useEducationMutation(() => educationService.setStaffCompensation(institutionId, Number(staffId), { monthlySalary: Number(salary), effectiveFrom: new Date().toISOString().slice(0, 10) }), 'Salary set.');
+  const createPayroll = useEducationMutation(() => educationService.createPayrollRun(institutionId, payrollMonth), 'Payroll run created.');
+  const approvePayroll = useEducationMutation(() => educationService.payrollAction(institutionId, Number(runId), 'APPROVE'), 'Payroll approved.');
+  const payPayroll = useEducationMutation(() => educationService.payrollAction(institutionId, Number(runId), 'PAY', { paymentReference: payoutRef, paymentMethod: 'BANK_TRANSFER' }), 'Payroll paid.');
+  const reqLeave = useEducationMutation(() => educationService.createHostelLeave(institutionId, { studentId: sid, leaveType: 'OUTING', reason: leaveReason, startsAt: leaveStart, expectedReturnAt: leaveEnd }), 'Hostel leave requested.');
   const leaveAction = (leaveId: number, action: 'review' | 'checkout' | 'checkin', decision?: string) =>
     educationService.hostelLeaveAction(institutionId, leaveId, action, decision ? { decision } : undefined)
       .then(async () => { Alert.alert('Done', `Leave ${action} completed.`); await refresh(); })

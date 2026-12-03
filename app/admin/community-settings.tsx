@@ -83,17 +83,10 @@ export default function CommunitySettingsScreen() {
   const qc     = useQueryClient();
   const { isAdmin, isLoading: guardLoading } = useAdminGuard();
 
-  if (guardLoading || !isAdmin) {
-    return (
-      <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
-      </SafeAreaView>
-    );
-  }
-
   const { data: settings, isLoading } = useQuery({
     queryKey: ['admin-community-settings'],
     queryFn:  adminService.getCommunitySettings,
+    enabled:  !guardLoading && isAdmin,
   });
 
   // Local form state — initialised from server data
@@ -161,6 +154,14 @@ export default function CommunitySettingsScreen() {
     },
     onError: () => Alert.alert('Error', 'Failed to regenerate code.'),
   });
+
+  if (guardLoading || !isAdmin) {
+    return (
+      <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+      </SafeAreaView>
+    );
+  }
 
   const handleShareCode = async () => {
     try {

@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
+import { useEducationMutation } from './useEducationMutation';
 
 interface Props {
   institutionId: number;
@@ -48,25 +49,23 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
   const bridgedEventsQ = useQuery({ queryKey: ['education', institutionId, 'bridged-events'], queryFn: () => educationService.bridgedCommunityEvents(institutionId), enabled: mode === 'ecosystem' && institutionId > 0, retry: false });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const run = (fn: () => Promise<any>, ok: string) =>
-    useMutation({ mutationFn: fn, onSuccess: async () => { Alert.alert('Done', ok); await refresh(); }, onError: (e: Error) => Alert.alert('Error', e.message) });
 
-  const toggleOtpStrict = run(() => educationService.upsertSafetyControls(institutionId, sid, { requirePickupOtp: true, directoryVisible: false, photoReleaseConsent: false }), 'Strict minor-safety defaults applied.');
-  const addDel = run(() => educationService.addPickupDelegate(institutionId, sid, { delegateName, phone: delegatePhone, relationship: 'GUARDIAN' }), 'Pickup delegate saved.');
-  const assignSub = run(() => educationService.assignSubstitution(institutionId, { timetableEntryId: Number(subEntryId), substituteTeacherUserId: Number(subTeacherId), substitutionDate: new Date().toISOString().slice(0, 10) }), 'Substitute teacher assigned.');
+  const toggleOtpStrict = useEducationMutation(() => educationService.upsertSafetyControls(institutionId, sid, { requirePickupOtp: true, directoryVisible: false, photoReleaseConsent: false }), 'Strict minor-safety defaults applied.');
+  const addDel = useEducationMutation(() => educationService.addPickupDelegate(institutionId, sid, { delegateName, phone: delegatePhone, relationship: 'GUARDIAN' }), 'Pickup delegate saved.');
+  const assignSub = useEducationMutation(() => educationService.assignSubstitution(institutionId, { timetableEntryId: Number(subEntryId), substituteTeacherUserId: Number(subTeacherId), substitutionDate: new Date().toISOString().slice(0, 10) }), 'Substitute teacher assigned.');
   const genMcqs = useMutation({ mutationFn: () => educationService.draftMcqs(institutionId, crs, { topic: draftTopic, count: 3, autoSave: true }), onSuccess: async (r) => { Alert.alert('MCQs Saved', `Mode: ${r.generationMode}`); await refresh(); }, onError: (e: Error) => Alert.alert('Error', e.message) });
   const genLp = useMutation({ mutationFn: () => educationService.draftLessonPlan(institutionId, crs, { topic: draftTopic, branchId: bid, sectionId: sec, academicYearId: yr, lessonDate: new Date().toISOString().slice(0, 10), autoSave: true }), onSuccess: async (r) => { Alert.alert('Lesson Plan Saved', `Mode: ${r.generationMode}`); await refresh(); }, onError: (e: Error) => Alert.alert('Error', e.message) });
-  const fetchReceiptPdf = run(() => educationService.invoiceReceiptPdf(institutionId, Number(pdfId)), 'PDF receipt fetched successfully.');
-  const fetchReportPdf = run(() => educationService.reportCardPdf(institutionId, sid, Number(pdfId)), 'Report Card PDF fetched successfully.');
-  const addRecPlan = run(() => educationService.createRecurringPlan(institutionId, { chargeType: 'TRANSPORT', name: recName, amount: Number(recAmount || 0) }), 'Recurring billing plan created.');
-  const genRec = run(() => educationService.generateRecurringBilling(institutionId, { billingPeriod: new Date().toISOString().slice(0, 7) }), 'Monthly recurring invoices generated.');
-  const addDun = run(() => educationService.createDunningRule(institutionId, { name: dunningRuleName, graceDays: 7, lateFeeFlat: 100, lateFeePercent: 2 }), 'Dunning rule saved.');
-  const runDun = run(() => educationService.runDunning(institutionId), 'Overdue dunning notifications sent.');
-  const bookMentor = run(() => educationService.requestMentorship(institutionId, Number(mentorId), { topic: mentorTopic, scheduledAt: '2026-12-10T10:00:00Z' }), 'Mentorship session requested.');
-  const addEndow = run(() => educationService.createEndowment(institutionId, { title: endowTitle, description: endowTitle, goalAmount: 500000 }), 'Endowment campaign created.');
-  const pledgeEndow = run(() => educationService.pledgeEndowment(Number(pledgeCampId), { amount: 2500 }), 'Pledge recorded.');
-  const bridgeSport = run(() => educationService.linkOrCreateSportsTournament(institutionId, { name: sportBridgeName, division: 'INTER_SCHOOL', eventDateStart: new Date().toISOString().slice(0, 10) }), 'Tournament created in Mana Sports.');
-  const bridgeEvent = run(() => educationService.linkOrCreateCommunityEvent(institutionId, { title: eventBridgeTitle, eventCategory: 'ANNUAL_DAY', startDate: new Date().toISOString().slice(0, 10) }), 'Event created in Mana Events.');
+  const fetchReceiptPdf = useEducationMutation(() => educationService.invoiceReceiptPdf(institutionId, Number(pdfId)), 'PDF receipt fetched successfully.');
+  const fetchReportPdf = useEducationMutation(() => educationService.reportCardPdf(institutionId, sid, Number(pdfId)), 'Report Card PDF fetched successfully.');
+  const addRecPlan = useEducationMutation(() => educationService.createRecurringPlan(institutionId, { chargeType: 'TRANSPORT', name: recName, amount: Number(recAmount || 0) }), 'Recurring billing plan created.');
+  const genRec = useEducationMutation(() => educationService.generateRecurringBilling(institutionId, { billingPeriod: new Date().toISOString().slice(0, 7) }), 'Monthly recurring invoices generated.');
+  const addDun = useEducationMutation(() => educationService.createDunningRule(institutionId, { name: dunningRuleName, graceDays: 7, lateFeeFlat: 100, lateFeePercent: 2 }), 'Dunning rule saved.');
+  const runDun = useEducationMutation(() => educationService.runDunning(institutionId), 'Overdue dunning notifications sent.');
+  const bookMentor = useEducationMutation(() => educationService.requestMentorship(institutionId, Number(mentorId), { topic: mentorTopic, scheduledAt: '2026-12-10T10:00:00Z' }), 'Mentorship session requested.');
+  const addEndow = useEducationMutation(() => educationService.createEndowment(institutionId, { title: endowTitle, description: endowTitle, goalAmount: 500000 }), 'Endowment campaign created.');
+  const pledgeEndow = useEducationMutation(() => educationService.pledgeEndowment(Number(pledgeCampId), { amount: 2500 }), 'Pledge recorded.');
+  const bridgeSport = useEducationMutation(() => educationService.linkOrCreateSportsTournament(institutionId, { name: sportBridgeName, division: 'INTER_SCHOOL', eventDateStart: new Date().toISOString().slice(0, 10) }), 'Tournament created in Mana Sports.');
+  const bridgeEvent = useEducationMutation(() => educationService.linkOrCreateCommunityEvent(institutionId, { title: eventBridgeTitle, eventCategory: 'ANNUAL_DAY', startDate: new Date().toISOString().slice(0, 10) }), 'Event created in Mana Events.');
 
   if (mode === 'students' || mode === 'family') {
     return (

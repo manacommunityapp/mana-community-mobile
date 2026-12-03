@@ -3,6 +3,7 @@ import { Alert, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
+import { useEducationMutation } from './useEducationMutation';
 
 interface Props {
   institutionId: number;
@@ -53,10 +54,6 @@ export function EducationP3EnhancementsPanel({ institutionId, mode, students = [
     retry: false,
   });
 
-  const refresh = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const run = <T = void,>(fn: (arg: T) => Promise<any>, ok: string) =>
-    useMutation({ mutationFn: fn, onSuccess: async () => { Alert.alert('Done', ok); await refresh(); }, onError: (e: Error) => Alert.alert('Error', e.message) });
-
   const parsePairs = (csv: string) => {
     const out: Record<string, string> = {};
     for (const part of csv.split(',')) {
@@ -66,16 +63,16 @@ export function EducationP3EnhancementsPanel({ institutionId, mode, students = [
     return out;
   };
 
-  const assignSeats = run(() => educationService.autoAssignSeating(institutionId, activeExamId, { roomsCsv, seatsPerRoom: 30 }), 'Seating allocated.');
-  const evalOmr = run(() => educationService.evaluateOmrBatch(institutionId, activeExamId, { answerKey: parsePairs(omrKey), sheets: [{ studentId: stu, responses: parsePairs(omrResp) }] }), 'OMR graded.');
+  const assignSeats = useEducationMutation(() => educationService.autoAssignSeating(institutionId, activeExamId, { roomsCsv, seatsPerRoom: 30 }), 'Seating allocated.');
+  const evalOmr = useEducationMutation(() => educationService.evaluateOmrBatch(institutionId, activeExamId, { answerKey: parsePairs(omrKey), sheets: [{ studentId: stu, responses: parsePairs(omrResp) }] }), 'OMR graded.');
   const explainRc = useMutation({
     mutationFn: () => educationService.explainReportCard(institutionId, stu, Number(reportId), {}),
     onSuccess: (r) => setNarrative(String(r.narrative ?? '')),
     onError: (e: Error) => Alert.alert('Error', e.message),
   });
-  const fileReport = run(() => educationService.createModerationReport({ targetType: 'NETWORK_POST', targetId: Number(modTargetId), reason: modReason }), 'Reported.');
-  const resolveReport = run<number>((id) => educationService.reviewModerationReport(institutionId, id, { status: 'RESOLVED', hideTarget: true }), 'Report resolved.');
-  const linkCommerce = run(() => educationService.linkListingToCommerce(institutionId, Number(listingId), Number(commerceProductId)), 'Commerce product linked.');
+  const fileReport = useEducationMutation(() => educationService.createModerationReport({ targetType: 'NETWORK_POST', targetId: Number(modTargetId), reason: modReason }), 'Reported.');
+  const resolveReport = useEducationMutation<number>((id) => educationService.reviewModerationReport(institutionId, id, { status: 'RESOLVED', hideTarget: true }), 'Report resolved.');
+  const linkCommerce = useEducationMutation(() => educationService.linkListingToCommerce(institutionId, Number(listingId), Number(commerceProductId)), 'Commerce product linked.');
 
   if (mode === 'overview') {
     const cohorts = (trendsQ.data?.cohortExams as EducationRecord[] | undefined) ?? [];

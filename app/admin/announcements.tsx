@@ -219,17 +219,10 @@ export default function AnnouncementsScreen() {
   const { isAdmin, isLoading: guardLoading } = useAdminGuard();
   const [showCreate, setShowCreate] = useState(false);
 
-  if (guardLoading || !isAdmin) {
-    return (
-      <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
-      </SafeAreaView>
-    );
-  }
-
   const { data, isLoading, refetch, isRefetching } = useQuery({
     queryKey: ['admin-announcements'],
     queryFn:  () => adminService.getAnnouncements(),
+    enabled:  !guardLoading && isAdmin,
   });
 
   const announcements = data?.content ?? [];
@@ -248,6 +241,14 @@ export default function AnnouncementsScreen() {
       { text: 'Delete', style: 'destructive', onPress: () => deleteMutation.mutate(a.id) },
     ]);
   }, [deleteMutation]);
+
+  if (guardLoading || !isAdmin) {
+    return (
+      <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={s.container} edges={['top']}>
