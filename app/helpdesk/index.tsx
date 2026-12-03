@@ -10,6 +10,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { COLORS, SPACING, RADIUS, SHADOWS } from '@/constants/config';
 import { useAuth } from '@/hooks/useAuth';
 import { smartHelpdeskService, HelpdeskTicketDto } from '@/services/smartHelpdeskService';
+import { mediaService } from '@/services/mediaService';
 
 type TicketCategory = 'PLUMBING' | 'ELECTRICAL' | 'CARPENTRY' | 'SECURITY' | 'LIFT' | 'OTHER';
 type TicketPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
@@ -53,16 +54,15 @@ const STATUS_META: Record<HelpdeskTicketDto['status'], { label: string; color: s
   CLOSED:      { label: 'Closed',      color: '#64748B', bg: '#F1F5F9' },
 };
 
-const SLA_HOURS: Record<TicketCategory, number> = {
-  PLUMBING: 8, ELECTRICAL: 4, CARPENTRY: 48, SECURITY: 2, LIFT: 4, OTHER: 24,
-};
-
 export default function SmartHelpdeskScreen() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
 
   const [refreshing, setRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState<FilterStatus>('ALL');
+  const [searchText, setSearchText] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<TicketCategory | 'ALL'>('ALL');
+  const [priorityFilter, setPriorityFilter] = useState<TicketPriority | 'ALL'>('ALL');
   const [selectedTicket, setSelectedTicket] = useState<HelpdeskTicketDto | null>(null);
 
   // Create wizard state
@@ -76,6 +76,9 @@ export default function SmartHelpdeskScreen() {
   const [priority, setPriority] = useState<TicketPriority>('MEDIUM');
   const [autoDetected, setAutoDetected] = useState(false);
   const [photos, setPhotos] = useState<string[]>([]);
+  const [preferredTimeSlot, setPreferredTimeSlot] = useState('');
+  const [newComment, setNewComment] = useState('');
+  const [commentPhotos, setCommentPhotos] = useState<string[]>([]);
 
   // Rating & Feedback state
   const [ratingStars, setRatingStars] = useState(5);
@@ -94,19 +97,41 @@ export default function SmartHelpdeskScreen() {
     staleTime: 30_000,
   });
 
+  const { data: ticketComments = [], isLoading: commentsLoading } = useQuery({
+    queryKey: ['helpdesk', 'comments', selectedTicket?.id],
+    queryFn: () => smartHelpdeskService.getComments(selectedTicket!.id),
+    enabled: !!selectedTicket?.id,
+  });
+
   // ── 2. Create Ticket Mutation ─────────────────────────────────────────────
   const createMutation = useMutation({
-    mutationFn: (payload: { category: string; subCategory?: string; title: string; description: string; priority: string; locationArea?: string; mediaUrls?: string[] }) =>
+    mutationFn: (payload: { category: string; subCategory?: string; title: string; description: string; priority: string; locationArea?: string; mediaUrls?: string[]; preferredTimeSlot?: string }) =>
       smartHelpdeskService.createTicket(payload),
     onSuccess: (newTicket) => {
       queryClient.invalidateQueries({ queryKey: ['helpdesk'] });
       setIsCreateModal(false);
       resetCreateForm();
-      Alert.alert('✅ Ticket Filed', `Your request #${newTicket.ticketNumber || 'TKT'} has been logged. Our team will respond within ${SLA_HOURS[newTicket.category] || 24}h.`);
+      Alert.alert('Ticket Filed', `Your request #${newTicket.ticketNumber || 'TKT'} has been logged. Track its status and community SLA in Helpdesk.`);
     },
     onError: (err: any) => {
       Alert.alert('Error', err?.message || 'Failed to file ticket. Please try again.');
     },
+  });
+
+  const commentMutation = useMutation({
+    mutationFn: async () => {
+      if (!selectedTicket) throw new Error('Select a ticket first.');
+      const attachments = await uploadPhotos(commentPhotos);
+      const message = [newComment.trim(), ...attachments].filter(Boolean).join('\n');
+      return smartHelpdeskService.addComment(selectedTicket.id, message);
+    },
+    onSuccess: () => {
+      setNewComment('');
+      setCommentPhotos([]);
+      queryClient.invalidateQueries({ queryKey: ['helpdesk', 'comments', selectedTicket?.id] });
+      queryClient.invalidateQueries({ queryKey: ['helpdesk', 'tickets'] });
+    },
+    onError: (error: any) => Alert.alert('Could not add update', error?.message || 'Please try again.'),
   });
 
   const resetCreateForm = () => {
@@ -118,6 +143,7 @@ export default function SmartHelpdeskScreen() {
     setPriority('MEDIUM');
     setAutoDetected(false);
     setPhotos([]);
+    setPreferredTimeSlot('');
     setCreateStep(1);
   };
 
@@ -149,20 +175,34 @@ export default function SmartHelpdeskScreen() {
     if (!description) handleDescriptionChange('');
   };
 
-  const handleSubmitTicket = () => {
+  const uploadPhotos = async (uris: string[]) => {
+    const communityId = Number(user?.communityId);
+    if (uris.length && (!Number.isFinite(communityId) || communityId <= 0)) throw new Error('Select a community before attaching photos.');
+    return Promise.all(uris.map(async (uri, index) => {
+      const name = uri.split('/').pop()?.split('?')[0] || `helpdesk-${Date.now()}-${index}.jpg`;
+      const uploaded = await mediaService.uploadMedia(
+        { uri, name, type: /\.png$/i.test(name) ? 'image/png' : 'image/jpeg' },
+        { module: 'COMPLAINT', moduleId: 'helpdesk', communityId, mediaType: 'IMAGE', altText: 'Helpdesk issue photo' },
+      );
+      return uploaded.url;
+    }));
+  };
+
+  const handleSubmitTicket = async () => {
     if (!title.trim() || !description.trim()) {
       Alert.alert('Required Fields', 'Please enter a title and description.');
       return;
     }
-    createMutation.mutate({
-      title: title.trim(),
-      description: description.trim(),
-      category,
-      subCategory: subCategory || undefined,
-      priority,
-      locationArea,
-      mediaUrls: photos.length > 0 ? photos : undefined,
-    });
+    try {
+      const mediaUrls = await uploadPhotos(photos);
+      createMutation.mutate({
+        title: title.trim(), description: description.trim(), category,
+        subCategory: subCategory || undefined, priority, locationArea,
+        mediaUrls: mediaUrls.length ? mediaUrls : undefined, preferredTimeSlot: preferredTimeSlot.trim() || undefined,
+      });
+    } catch (error: any) {
+      Alert.alert('Could not upload photos', error?.message || 'Please retry your attachments.');
+    }
   };
 
   // ── Helpers ───────────────────────────────────────────────────────────────
@@ -208,20 +248,25 @@ export default function SmartHelpdeskScreen() {
     }
   }, [photos]);
 
-  const getClosureOtp = (ticketId: string): string => {
-    let hash = 0;
-    for (let i = 0; i < ticketId.length; i++) {
-      hash = ((hash << 5) - hash) + ticketId.charCodeAt(i);
-      hash |= 0;
-    }
-    return String(Math.abs(hash) % 9000 + 1000);
+  const pickCommentPhoto = async () => {
+    if (commentPhotos.length >= 3) return Alert.alert('Limit Reached', 'You can attach up to 3 photos per update.');
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (permission.status !== 'granted') return Alert.alert('Permission Required', 'Allow photo library access to attach a photo.');
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.7, allowsEditing: true, aspect: [4, 3] });
+    if (!result.canceled && result.assets[0]) setCommentPhotos((previous) => [...previous, result.assets[0].uri]);
   };
 
   // ── Filtered Tickets ──────────────────────────────────────────────────────
   const filteredTickets = useMemo(() => {
-    if (statusFilter === 'ALL') return tickets;
-    return tickets.filter((t) => t.status === statusFilter);
-  }, [tickets, statusFilter]);
+    const query = searchText.trim().toLowerCase();
+    return tickets.filter((ticket) =>
+      (statusFilter === 'ALL' || ticket.status === statusFilter)
+      && (categoryFilter === 'ALL' || ticket.category === categoryFilter)
+      && (priorityFilter === 'ALL' || ticket.priority === priorityFilter)
+      && (!query || [ticket.ticketNumber, ticket.title, ticket.description, ticket.locationArea, ticket.category, ticket.priority]
+        .some((value) => String(value || '').toLowerCase().includes(query))),
+    );
+  }, [tickets, statusFilter, categoryFilter, priorityFilter, searchText]);
 
   const activeCount = useMemo(() => tickets.filter((t) => t.status === 'OPEN' || t.status === 'IN_PROGRESS').length, [tickets]);
   const resolvedCount = useMemo(() => tickets.filter((t) => t.status === 'RESOLVED' || t.status === 'CLOSED').length, [tickets]);
@@ -299,6 +344,27 @@ export default function SmartHelpdeskScreen() {
             </TouchableOpacity>
           );
         })}
+      </ScrollView>
+
+      <TextInput
+        value={searchText}
+        onChangeText={setSearchText}
+        placeholder="Search ticket number, issue, or location"
+        placeholderTextColor={COLORS.textMuted}
+        style={[styles.input, { marginBottom: 8 }]}
+        accessibilityLabel="Search helpdesk tickets"
+      />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterBar}>
+        {(['ALL', ...Object.keys(CATEGORY_META)] as Array<TicketCategory | 'ALL'>).map((item) => (
+          <TouchableOpacity key={`category-${item}`} style={[styles.filterChip, categoryFilter === item && styles.filterChipActive]} onPress={() => setCategoryFilter(item)}>
+            <Text style={[styles.filterChipText, categoryFilter === item && styles.filterChipTextActive]}>{item === 'ALL' ? 'All categories' : CATEGORY_META[item].label}</Text>
+          </TouchableOpacity>
+        ))}
+        {(['ALL', 'URGENT', 'HIGH', 'MEDIUM', 'LOW'] as Array<TicketPriority | 'ALL'>).map((item) => (
+          <TouchableOpacity key={`priority-${item}`} style={[styles.filterChip, priorityFilter === item && styles.filterChipActive]} onPress={() => setPriorityFilter(item)}>
+            <Text style={[styles.filterChipText, priorityFilter === item && styles.filterChipTextActive]}>{item === 'ALL' ? 'All priorities' : PRIORITY_META[item].label}</Text>
+          </TouchableOpacity>
+        ))}
       </ScrollView>
 
       {/* ── Ticket List ── */}
@@ -505,6 +571,7 @@ export default function SmartHelpdeskScreen() {
                   placeholderTextColor={COLORS.textMuted}
                   value={title}
                   onChangeText={handleTitleChange}
+                  maxLength={200}
                 />
 
                 <Text style={styles.fieldLabel}>Detailed Description *</Text>
@@ -515,6 +582,7 @@ export default function SmartHelpdeskScreen() {
                   value={description}
                   onChangeText={handleDescriptionChange}
                   multiline
+                  maxLength={3000}
                 />
 
                 {autoDetected && (
@@ -545,6 +613,16 @@ export default function SmartHelpdeskScreen() {
                     );
                   })}
                 </View>
+
+                <Text style={styles.fieldLabel}>Preferred service time (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. Weekdays, 10 AM–1 PM"
+                  placeholderTextColor={COLORS.textMuted}
+                  value={preferredTimeSlot}
+                  onChangeText={setPreferredTimeSlot}
+                  maxLength={120}
+                />
 
                 {/* Photo Attachment */}
                 <Text style={styles.fieldLabel}>Attach Photos (optional, max 3)</Text>
@@ -596,8 +674,14 @@ export default function SmartHelpdeskScreen() {
                     </View>
                     <View style={styles.confirmMetaRow}>
                       <Ionicons name="time-outline" size={13} color={COLORS.textMuted} />
-                      <Text style={styles.confirmMetaText}>SLA: Within {SLA_HOURS[category]}h of assignment</Text>
+                      <Text style={styles.confirmMetaText}>Resolution target follows your community SLA policy</Text>
                     </View>
+                    {preferredTimeSlot.trim() ? (
+                      <View style={styles.confirmMetaRow}>
+                        <Ionicons name="calendar-outline" size={13} color={COLORS.textMuted} />
+                        <Text style={styles.confirmMetaText}>Preferred: {preferredTimeSlot.trim()}</Text>
+                      </View>
+                    ) : null}
                     <View style={[styles.badge, { backgroundColor: PRIORITY_META[priority].bg, alignSelf: 'flex-start' }]}>
                       <Text style={[styles.badgeText, { color: PRIORITY_META[priority].color }]}>{PRIORITY_META[priority].label}</Text>
                     </View>
@@ -620,10 +704,7 @@ export default function SmartHelpdeskScreen() {
                   )}
                 </View>
 
-                <View style={styles.otpNoticeBox}>
-                  <Ionicons name="key-outline" size={16} color="#7C3AED" />
-                  <Text style={styles.otpNoticeText}>After the technician completes work, you'll receive a <Text style={{ fontWeight: '800' }}>4-digit Closure OTP</Text> in your ticket. Share it to officially close the request.</Text>
-                </View>
+                <Text style={styles.wizardSubtitle}>The app will show a closure code only after the server issues one.</Text>
               </ScrollView>
             )}
 
@@ -730,30 +811,32 @@ export default function SmartHelpdeskScreen() {
                       <View style={{ flex: 1 }}>
                         <Text style={styles.techBannerSub}>Assigned Technician</Text>
                         <Text style={styles.techBannerName}>{selectedTicket.assignedTo}</Text>
-                        <Text style={styles.techBannerPhone}>{selectedTicket.assignedPhone || '+91 98801 44332'}</Text>
+                        {selectedTicket.assignedPhone ? <Text style={styles.techBannerPhone}>{selectedTicket.assignedPhone}</Text> : null}
                       </View>
-                      <TouchableOpacity style={styles.techCallBtn} onPress={() => Linking.openURL(`tel:${selectedTicket.assignedPhone || '+919880144332'}`)}>
-                        <Ionicons name="call" size={14} color="#FFFFFF" />
-                        <Text style={styles.techCallBtnText}>Call</Text>
-                      </TouchableOpacity>
+                      {selectedTicket.assignedPhone ? (
+                        <TouchableOpacity style={styles.techCallBtn} onPress={() => Linking.openURL(`tel:${selectedTicket.assignedPhone}`)}>
+                          <Ionicons name="call" size={14} color="#FFFFFF" />
+                          <Text style={styles.techCallBtnText}>Call</Text>
+                        </TouchableOpacity>
+                      ) : null}
                     </View>
                   )}
 
-                  {/* OTP Closure Card — shown when IN_PROGRESS */}
-                  {selectedTicket.status === 'IN_PROGRESS' && (
+                  {/* Only show a closure code when the backend actually issued one. */}
+                  {selectedTicket.closureOtp && (selectedTicket.status === 'OPEN' || selectedTicket.status === 'IN_PROGRESS') && (
                     <View style={styles.otpCard}>
                       <View style={styles.otpCardHeader}>
                         <Ionicons name="key" size={16} color="#7C3AED" />
-                        <Text style={styles.otpCardTitle}>Closure OTP</Text>
+                        <Text style={styles.otpCardTitle}>Technician handoff code</Text>
                       </View>
                       <View style={styles.otpDigits}>
-                        {getClosureOtp(selectedTicket.id).split('').map((d, i) => (
+                        {selectedTicket.closureOtp.split('').map((d, i) => (
                           <View key={i} style={styles.otpDigitBox}>
                             <Text style={styles.otpDigitText}>{d}</Text>
                           </View>
                         ))}
                       </View>
-                      <Text style={styles.otpHint}>Share this code with the technician once work is completed. They'll enter it in the Saarthi app to close the ticket.</Text>
+                      <Text style={styles.otpHint}>Share this code with your assigned technician when they complete the work. They must enter it with resolution proof.</Text>
                     </View>
                   )}
 
@@ -770,6 +853,12 @@ export default function SmartHelpdeskScreen() {
                   </View>
 
                   <View style={styles.detailMetaGrid}>
+                    {selectedTicket.scheduledAt ? (
+                      <View style={styles.detailMetaRow}>
+                        <Text style={styles.detailMetaKey}>Confirmed visit:</Text>
+                        <Text style={styles.detailMetaVal}>{new Date(selectedTicket.scheduledAt).toLocaleString()}</Text>
+                      </View>
+                    ) : null}
                     <View style={styles.detailMetaRow}>
                       <Text style={styles.detailMetaKey}>Category:</Text>
                       <Text style={styles.detailMetaVal}>{CATEGORY_META[selectedTicket.category]?.label || selectedTicket.category}</Text>
@@ -805,7 +894,45 @@ export default function SmartHelpdeskScreen() {
                     </View>
                   )}
 
-                  {/* Rating section (RESOLVED / CLOSED) */}
+                  <View style={styles.timelineBox}>
+                    <Text style={styles.detailBoxLabel}>Updates</Text>
+                    {commentsLoading ? <ActivityIndicator size="small" color={COLORS.primary} /> : ticketComments.map((comment: any) => {
+                      const urls = comment.message.match(/https?:\/\/[^\s]+/g) || [];
+                      const message = comment.message.replace(/https?:\/\/[^\s]+/g, '').trim();
+                      return (
+                        <View key={comment.id} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
+                          <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 12 }}>{comment.authorName}</Text>
+                          {message ? <Text style={{ color: COLORS.textSecondary, marginTop: 3 }}>{message}</Text> : null}
+                          {urls.map((url: string, index: number) => <Image key={`${comment.id}-${index}`} source={{ uri: url }} style={[styles.photoThumb, { marginTop: 6, borderRadius: RADIUS.sm }]} resizeMode="cover" />)}
+                          <Text style={styles.timelineTime}>{formatDate(comment.createdAt)}</Text>
+                        </View>
+                      );
+                    })}
+                    <TextInput
+                      style={[styles.input, { minHeight: 72, textAlignVertical: 'top', marginTop: 10 }]}
+                      placeholder="Add a comment or update"
+                      placeholderTextColor={COLORS.textMuted}
+                      value={newComment}
+                      onChangeText={setNewComment}
+                      multiline
+                      maxLength={1000}
+                    />
+                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }}>
+                      <TouchableOpacity style={styles.filterChip} onPress={pickCommentPhoto}>
+                        <Text style={styles.filterChipText}>Attach photo ({commentPhotos.length}/3)</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.submitRatingBtn, { flex: 1 }, commentMutation.isPending && { opacity: 0.6 }]}
+                        disabled={commentMutation.isPending || (!newComment.trim() && commentPhotos.length === 0)}
+                        onPress={() => commentMutation.mutate()}
+                      >
+                        {commentMutation.isPending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.submitRatingBtnText}>Post update</Text>}
+                      </TouchableOpacity>
+                    </View>
+                    {commentPhotos.map((uri, index) => <Image key={index} source={{ uri }} style={[styles.photoThumb, { marginTop: 6 }]} />)}
+                  </View>
+
+                  {/* Feedback can only be submitted while a ticket is awaiting resident approval. */}
                   {(selectedTicket.status === 'RESOLVED' || selectedTicket.status === 'CLOSED') && (
                     <View style={styles.ratingSection}>
                       <Text style={styles.ratingSectionTitle}>Service Feedback</Text>
@@ -820,7 +947,7 @@ export default function SmartHelpdeskScreen() {
                             <Text style={styles.ratingCommentText}>"{selectedTicket.residentComment}"</Text>
                           ) : null}
                         </View>
-                      ) : (
+                      ) : selectedTicket.status === 'RESOLVED' ? (
                         <View style={{ gap: 8 }}>
                           <Text style={styles.ratingPromptText}>How was the technician's response?</Text>
                           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -845,16 +972,18 @@ export default function SmartHelpdeskScreen() {
                               setSubmittingRating(true);
                               try {
                                 await smartHelpdeskService.submitFeedback(selectedTicket.id, ratingStars, ratingComment);
-                                setSelectedTicket({ ...selectedTicket, residentRating: ratingStars, residentComment: ratingComment });
+                                setSelectedTicket({ ...selectedTicket, status: 'CLOSED', residentRating: ratingStars, residentComment: ratingComment });
                                 queryClient.invalidateQueries({ queryKey: ['helpdesk'] });
                                 Alert.alert('Thank You', 'Your rating has been recorded!');
+                              } catch (error: any) {
+                                Alert.alert('Could not submit feedback', error?.response?.data?.message || error?.message || 'Please try again.');
                               } finally { setSubmittingRating(false); }
                             }}
                           >
                             <Text style={styles.submitRatingBtnText}>Submit Review</Text>
                           </TouchableOpacity>
                         </View>
-                      )}
+                      ) : <Text style={styles.ratingCommentText}>No feedback was recorded before this ticket was closed.</Text>}
                     </View>
                   )}
 
