@@ -3,6 +3,7 @@ import { Alert, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
+import { useEducationMutation } from './useEducationMutation';
 import { EducationS3UploadPicker } from './EducationS3UploadPicker';
 
 interface Props {
@@ -42,35 +43,33 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
   const transferQ = useQuery({ queryKey: ['education', institutionId, 'transfer-hist', sid], queryFn: () => educationService.transferHistory(institutionId, sid), enabled: sid > 0, retry: false });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const run = (fn: () => Promise<any>, ok: string) =>
-    useMutation({ mutationFn: fn, onSuccess: async () => { Alert.alert('Done', ok); await refresh(); }, onError: (e: Error) => Alert.alert('Error', e.message) });
 
-  const updateProfile = run(() => educationService.updateStudentProfile(institutionId, sid, { ...(phone ? { phone } : {}), ...(emergencyName ? { emergencyContactName: emergencyName } : {}) }), 'Student profile updated.');
-  const addGuardian = run(() => educationService.addGuardian(institutionId, sid, { guardianUserId: Number(guardianId), relationship }), 'Guardian linked.');
-  const acceptConsent = run(() => educationService.guardianConsent(institutionId, sid, Number(guardianId), 'ACCEPT'), 'Guardian consent accepted.');
+  const updateProfile = useEducationMutation(() => educationService.updateStudentProfile(institutionId, sid, { ...(phone ? { phone } : {}), ...(emergencyName ? { emergencyContactName: emergencyName } : {}) }), 'Student profile updated.');
+  const addGuardian = useEducationMutation(() => educationService.addGuardian(institutionId, sid, { guardianUserId: Number(guardianId), relationship }), 'Guardian linked.');
+  const acceptConsent = useEducationMutation(() => educationService.guardianConsent(institutionId, sid, Number(guardianId), 'ACCEPT'), 'Guardian consent accepted.');
   const issueCard = useMutation({
     mutationFn: () => educationService.issueIdCard(institutionId, sid, {}),
     onSuccess: async (res) => { Alert.alert('ID Card Issued', `Token: ${res.verificationToken ?? ''}`); await refresh(); },
     onError: (e: Error) => Alert.alert('Error', e.message),
   });
-  const revokeCard = run(() => educationService.revokeIdCard(institutionId, sid), 'ID card revoked.');
+  const revokeCard = useEducationMutation(() => educationService.revokeIdCard(institutionId, sid), 'ID card revoked.');
   const verifyCard = useMutation({
     mutationFn: () => educationService.verifyIdCard(verifyToken),
     onSuccess: (res) => Alert.alert('Verified', `${val(res, 'given_name')} (${val(res, 'institution_name')})`),
     onError: (e: Error) => Alert.alert('Invalid', e.message),
   });
-  const attachDoc = run(() => educationService.attachDocument(institutionId, sid, { mediaId: docMediaId, documentType: 'RECORD', displayName: docName, guardianVisible: true }), 'Document attached.');
-  const approveDoc = run(() => educationService.reviewDocument(institutionId, Number(reviewDocId), { status: 'APPROVED' }), 'Document approved.');
-  const addRecord = run(() => educationService.addAcademicRecord(institutionId, sid, {
+  const attachDoc = useEducationMutation(() => educationService.attachDocument(institutionId, sid, { mediaId: docMediaId, documentType: 'RECORD', displayName: docName, guardianVisible: true }), 'Document attached.');
+  const approveDoc = useEducationMutation(() => educationService.reviewDocument(institutionId, Number(reviewDocId), { status: 'APPROVED' }), 'Document approved.');
+  const addRecord = useEducationMutation(() => educationService.addAcademicRecord(institutionId, sid, {
     academicYearId: Number(years[0]?.id), ...(courses[0]?.id ? { courseId: Number(courses[0].id) } : {}), recordType: 'GRADE', title: recordTitle, grade: recordGrade || undefined,
   }), 'Academic record saved.');
-  const transfer = run(() => educationService.transfer(institutionId, sid, {
+  const transfer = useEducationMutation(() => educationService.transfer(institutionId, sid, {
     branchId: Number(transferForm.branchId || branches[0]?.id),
     sectionId: Number(transferForm.sectionId || sections[0]?.id),
     academicYearId: Number(transferForm.academicYearId || years[0]?.id),
     reason: transferForm.reason,
   }), 'Student transferred.');
-  const linkAcc = run(() => educationService.linkStudentAccount(institutionId, sid, Number(accountUserId)), 'Student account linked.');
+  const linkAcc = useEducationMutation(() => educationService.linkStudentAccount(institutionId, sid, Number(accountUserId)), 'Student account linked.');
 
   if (!students.length) return null;
 

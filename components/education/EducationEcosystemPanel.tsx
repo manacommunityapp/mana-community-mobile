@@ -3,6 +3,7 @@ import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
+import { useEducationMutation } from './useEducationMutation';
 import { EducationS3UploadPicker } from './EducationS3UploadPicker';
 
 interface Props {
@@ -57,31 +58,29 @@ export function EducationEcosystemPanel({ institutionId, communityId = 0, mode, 
   const npid = Number(netPostsQ.data?.[0]?.id ?? 0);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const run = (fn: () => Promise<any>, ok: string) =>
-    useMutation({ mutationFn: fn, onSuccess: async () => { Alert.alert('Done', ok); await refresh(); }, onError: (e: Error) => Alert.alert('Error', e.message) });
 
-  const sendMsg = run(() => educationService.sendParentMessage(institutionId, sid, { subject: msgSubject, body: msgBody }), 'Message sent.');
-  const sendReply = run(() => educationService.sendParentReply({ studentId: sid, staffUserId: Number(replyStaffId), subject: 'Parent reply', body: replyBody }), 'Reply sent.');
+  const sendMsg = useEducationMutation(() => educationService.sendParentMessage(institutionId, sid, { subject: msgSubject, body: msgBody }), 'Message sent.');
+  const sendReply = useEducationMutation(() => educationService.sendParentReply({ studentId: sid, staffUserId: Number(replyStaffId), subject: 'Parent reply', body: replyBody }), 'Reply sent.');
   const askBuddy = useMutation({
     mutationFn: () => educationService.askBuddy(institutionId, sid, buddyQ),
     onSuccess: (r) => setBuddyAns(String(r.answer ?? '')),
     onError: (e: Error) => Alert.alert('Mana Buddy', e.message),
   });
-  const createGroup = run(() => educationService.createParentGroup(institutionId, { name: groupName }), 'Group created.');
-  const joinGroup = run(() => educationService.joinParentGroup(gid), 'Joined group.');
-  const postGroup = run(() => educationService.postParentGroup(gid, postText), 'Posted.');
-  const addAlum = run(() => educationService.addAlumnus(institutionId, sid, { graduationYear: Number(gradYear), visibility: 'NETWORK' }), 'Alumnus added.');
-  const connectAlum = run(() => educationService.connectAlumni(Number(connectId), 'Connect'), 'Request sent.');
-  const addEmp = run(() => educationService.createEmployer(institutionId, { name: empName }), 'Employer added.');
-  const addJob = run(() => educationService.createJob(institutionId, { employerId: Number(jobEmpId), title: jobTitle, description: jobTitle, employmentType: jobType, applicationDeadline: jobDeadline }), 'Role created.');
-  const applyJob = run(() => educationService.applyJob(institutionId, Number(applyJobId), sid, resumeMediaId ? { resumeMediaId } : {}), 'Application sent.');
-  const createLeague = run(() => educationService.createSportsLeague({ name: leagueName, sport: 'CRICKET', division: leagueDivision }), 'League created.');
-  const joinLeague = run(() => educationService.inviteSportsInstitution(lid, institutionId, { teamName }), 'Joined league.');
-  const createListing = run(() => educationService.createMarketplaceListing(institutionId, { category: 'BOOK', title: listingTitle, price: Number(listingPrice) }), 'Listing published.');
+  const createGroup = useEducationMutation(() => educationService.createParentGroup(institutionId, { name: groupName }), 'Group created.');
+  const joinGroup = useEducationMutation(() => educationService.joinParentGroup(gid), 'Joined group.');
+  const postGroup = useEducationMutation(() => educationService.postParentGroup(gid, postText), 'Posted.');
+  const addAlum = useEducationMutation(() => educationService.addAlumnus(institutionId, sid, { graduationYear: Number(gradYear), visibility: 'NETWORK' }), 'Alumnus added.');
+  const connectAlum = useEducationMutation(() => educationService.connectAlumni(Number(connectId), 'Connect'), 'Request sent.');
+  const addEmp = useEducationMutation(() => educationService.createEmployer(institutionId, { name: empName }), 'Employer added.');
+  const addJob = useEducationMutation(() => educationService.createJob(institutionId, { employerId: Number(jobEmpId), title: jobTitle, description: jobTitle, employmentType: jobType, applicationDeadline: jobDeadline }), 'Role created.');
+  const applyJob = useEducationMutation(() => educationService.applyJob(institutionId, Number(applyJobId), sid, resumeMediaId ? { resumeMediaId } : {}), 'Application sent.');
+  const createLeague = useEducationMutation(() => educationService.createSportsLeague({ name: leagueName, sport: 'CRICKET', division: leagueDivision }), 'League created.');
+  const joinLeague = useEducationMutation(() => educationService.inviteSportsInstitution(lid, institutionId, { teamName }), 'Joined league.');
+  const createListing = useEducationMutation(() => educationService.createMarketplaceListing(institutionId, { category: 'BOOK', title: listingTitle, price: Number(listingPrice) }), 'Listing published.');
   const orderListing = useMutation({ mutationFn: (listingId: number) => educationService.orderMarketplaceListing(listingId, 1), onSuccess: async (r) => { setOrderId(String(r.id ?? '')); Alert.alert('Ordered', `Order #${r.id}`); await refresh(); }, onError: (e: Error) => Alert.alert('Error', e.message) });
-  const completeOrder = run(() => educationService.updateMarketplaceOrder(Number(orderId), 'COMPLETED', 'UPI-REF'), 'Order completed.');
-  const addNetPost = run(() => educationService.createNetworkPost(institutionId, { postType: 'ANNOUNCEMENT', title: netTitle, body: netBody, visibility: 'NETWORK' }), 'Network post published.');
-  const addNetComment = run(() => educationService.addNetworkComment(npid, netComment), 'Reply posted.');
+  const completeOrder = useEducationMutation(() => educationService.updateMarketplaceOrder(Number(orderId), 'COMPLETED', 'UPI-REF'), 'Order completed.');
+  const addNetPost = useEducationMutation(() => educationService.createNetworkPost(institutionId, { postType: 'ANNOUNCEMENT', title: netTitle, body: netBody, visibility: 'NETWORK' }), 'Network post published.');
+  const addNetComment = useEducationMutation(() => educationService.addNetworkComment(npid, netComment), 'Reply posted.');
 
   if (mode === 'family') {
     return (

@@ -114,20 +114,13 @@ export default function ModerationScreen() {
   const { isAdmin, isLoading: guardLoading } = useAdminGuard();
   const [tab, setTab] = useState<FilterTab>('PENDING');
 
-  if (guardLoading || !isAdmin) {
-    return (
-      <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
-      </SafeAreaView>
-    );
-  }
-
   const {
     data, isLoading, fetchNextPage, hasNextPage,
     isFetchingNextPage, refetch, isRefetching,
   } = useInfiniteQuery({
     queryKey: ['admin-reports', tab],
     queryFn:  ({ pageParam = 0 }) => adminService.getReports(tab, pageParam),
+    enabled: !guardLoading && isAdmin,
     initialPageParam: 0,
     getNextPageParam: (last) =>
       last.page + 1 < last.totalPages ? last.page + 1 : undefined,
@@ -175,6 +168,14 @@ export default function ModerationScreen() {
     ),
     [handleRemove, handleResolve, handleDismiss],
   );
+
+  if (guardLoading || !isAdmin) {
+    return (
+      <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={s.container} edges={['top']}>

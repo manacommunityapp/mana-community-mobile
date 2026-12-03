@@ -4,6 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
+import { useEducationMutation } from './useEducationMutation';
 
 interface Props {
   institutionId: number;
@@ -45,12 +46,6 @@ export function EducationP1ParityPanel({
   const firstStudent = Number(students[0]?.id ?? 0);
   const firstCourse = Number(courses[0]?.id ?? 0);
   const refresh = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const run = <T = void,>(fn: (arg: T) => Promise<any>, ok: (r: any) => string) =>
-    useMutation({
-      mutationFn: fn,
-      onSuccess: async (r) => { Alert.alert('Done', ok(r)); await refresh(); },
-      onError: (e: Error) => Alert.alert('Error', e.message),
-    });
 
   const enquiriesQ = useQuery({ queryKey: ['education', institutionId, 'enquiries'], queryFn: () => educationService.enquiries(institutionId), enabled: institutionId > 0 && mode === 'students', retry: false });
   const promosQ = useQuery({ queryKey: ['education', institutionId, 'promotions'], queryFn: () => educationService.promotions(institutionId), enabled: institutionId > 0 && mode === 'students', retry: false });
@@ -58,7 +53,7 @@ export function EducationP1ParityPanel({
   const qrQ = useQuery({ queryKey: ['education', institutionId, 'bus-qr', firstStudent], queryFn: () => educationService.studentTransportQr(institutionId, firstStudent), enabled: institutionId > 0 && mode === 'campus' && firstStudent > 0, retry: false });
   const logsQ = useQuery({ queryKey: ['education', institutionId, 'boarding-logs'], queryFn: () => educationService.boardingLogs(institutionId), enabled: institutionId > 0 && mode === 'campus', retry: false });
 
-  const promote = run(
+  const promote = useEducationMutation(
     () => educationService.promoteStudents(institutionId, {
       fromAcademicYearId: Number(fromYearId),
       fromSectionId: Number(fromSectionId),
@@ -67,9 +62,9 @@ export function EducationP1ParityPanel({
     }),
     (r) => `Promoted: ${r.promotedCount ?? 0}, Graduated: ${r.graduatedCount ?? 0}`,
   );
-  const convertEnq = run((id: number) => educationService.convertEnquiryToStudent(institutionId, id, {}), (r) => `Student ${val(r.student, 'student_code')} created.`);
-  const assignInvig = run(() => educationService.assignInvigilator(institutionId, Number(examId), { teacherUserId: Number(invigUserId), room: invigRoom, dutyRole: 'INVIGILATOR' }), () => 'Invigilator assigned.');
-  const logBoard = run(
+  const convertEnq = useEducationMutation((id: number) => educationService.convertEnquiryToStudent(institutionId, id, {}), (r) => `Student ${val(r.student, 'student_code')} created.`);
+  const assignInvig = useEducationMutation(() => educationService.assignInvigilator(institutionId, Number(examId), { teacherUserId: Number(invigUserId), room: invigRoom, dutyRole: 'INVIGILATOR' }), () => 'Invigilator assigned.');
+  const logBoard = useEducationMutation(
     () => educationService.recordBoardingEvent(institutionId, Number(vehicleId), {
       ...(qrPayload ? { qrPayload } : { studentId: firstStudent }),
       eventType: boardEvent,

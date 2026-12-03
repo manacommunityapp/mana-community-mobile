@@ -3,6 +3,7 @@ import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '@/services/educationService';
 import { edStyles as s, val } from './educationStyles';
+import { useEducationMutation } from './useEducationMutation';
 
 interface Props {
   institutionId: number;
@@ -48,19 +49,17 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
   const checkoutOptsQ = useQuery({ queryKey: ['education', institutionId, 'checkout-options'], queryFn: () => educationService.checkoutOptions(institutionId), enabled: institutionId > 0, retry: false });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const run = (fn: () => Promise<any>, ok: string) =>
-    useMutation({ mutationFn: fn, onSuccess: async () => { Alert.alert('Done', ok); await refresh(); }, onError: (e: Error) => Alert.alert('Error', e.message) });
 
   const createStruct = useMutation({
     mutationFn: () => educationService.createFeeStructure(institutionId, { academicYearId: Number(years[0]?.id), name: structName }),
     onSuccess: async (r) => { setStructId(String(r.id ?? '')); Alert.alert('Created', `Structure #${r.id}`); await refresh(); },
     onError: (e: Error) => Alert.alert('Error', e.message),
   });
-  const addLine = run(() => educationService.addFeeLine(institutionId, Number(structId), { feeCode: 'TUITION', description: 'Tuition', amount: Number(lineAmount) }), 'Fee line added.');
-  const setPlan = run(() => educationService.setInstallments(institutionId, Number(structId), [{ name: 'Annual', dueDate, percentage: 100 }]), 'Installments saved.');
-  const activate = run(() => educationService.activateFeeStructure(institutionId, Number(structId)), 'Fee structure activated.');
-  const reqAward = run(() => educationService.requestFeeAward(institutionId, stu, { academicYearId: Number(years[0]?.id), awardType: 'SCHOLARSHIP', description: awardDesc, amount: Number(awardAmt) }), 'Fee award requested.');
-  const issueInv = run(() => educationService.issueInvoice(institutionId, stu, { structureId: Number(structId) }), 'Invoice issued.');
+  const addLine = useEducationMutation(() => educationService.addFeeLine(institutionId, Number(structId), { feeCode: 'TUITION', description: 'Tuition', amount: Number(lineAmount) }), 'Fee line added.');
+  const setPlan = useEducationMutation(() => educationService.setInstallments(institutionId, Number(structId), [{ name: 'Annual', dueDate, percentage: 100 }]), 'Installments saved.');
+  const activate = useEducationMutation(() => educationService.activateFeeStructure(institutionId, Number(structId)), 'Fee structure activated.');
+  const reqAward = useEducationMutation(() => educationService.requestFeeAward(institutionId, stu, { academicYearId: Number(years[0]?.id), awardType: 'SCHOLARSHIP', description: awardDesc, amount: Number(awardAmt) }), 'Fee award requested.');
+  const issueInv = useEducationMutation(() => educationService.issueInvoice(institutionId, stu, { structureId: Number(structId) }), 'Invoice issued.');
   const recordPay = useMutation({
     mutationFn: () => educationService.recordFeePayment(institutionId, Number(payInvId), {
       amount: Number(payAmount),
@@ -79,14 +78,14 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
     },
     onError: (e: Error) => Alert.alert('Error', e.message),
   });
-  const verifyPay = run(() => educationService.verifyFeePayment(institutionId, Number(verifyId), { decision: 'VERIFY', ...(gatewayPayId ? { gatewayPaymentId: gatewayPayId, gatewaySignature: gatewaySig } : {}) }), 'Payment verified.');
-  const reqRefund = run(() => educationService.requestRefund(institutionId, Number(refundInvId), { amount: Number(refundAmount), reason: refundReason }), 'Refund requested.');
-  const approvePayRefund = run(() => educationService.reviewRefund(institutionId, Number(reviewRefId), { decision: 'APPROVE' }), 'Refund approved.');
-  const payRefund = run(() => educationService.reviewRefund(institutionId, Number(reviewRefId), { decision: 'PAY', paymentReference: reviewPayRef }), 'Refund paid.');
-  const addExp = run(() => educationService.recordExpense(institutionId, { category: 'OPERATIONS', description: expDesc, amount: Number(expAmount), reference: expRef }), 'Expense recorded.');
-  const createProg = run(() => educationService.createScholarshipProgram(institutionId, { academicYearId: Number(years[0]?.id), name: progName, providerName: progProv, scope: 'NETWORK', awardType: 'SCHOLARSHIP', amount: Number(progAmt), applicationDeadline: progDeadline }), 'Scholarship program published.');
-  const applyProg = run(() => educationService.applyScholarship(Number(progsQ.data?.[0]?.id), stu, 'Merit application'), 'Scholarship applied.');
-  const awardApp = run(() => educationService.reviewScholarshipApplication(institutionId, Number(reviewAppId), { status: 'AWARDED' }), 'Scholarship awarded & fee credit applied.');
+  const verifyPay = useEducationMutation(() => educationService.verifyFeePayment(institutionId, Number(verifyId), { decision: 'VERIFY', ...(gatewayPayId ? { gatewayPaymentId: gatewayPayId, gatewaySignature: gatewaySig } : {}) }), 'Payment verified.');
+  const reqRefund = useEducationMutation(() => educationService.requestRefund(institutionId, Number(refundInvId), { amount: Number(refundAmount), reason: refundReason }), 'Refund requested.');
+  const approvePayRefund = useEducationMutation(() => educationService.reviewRefund(institutionId, Number(reviewRefId), { decision: 'APPROVE' }), 'Refund approved.');
+  const payRefund = useEducationMutation(() => educationService.reviewRefund(institutionId, Number(reviewRefId), { decision: 'PAY', paymentReference: reviewPayRef }), 'Refund paid.');
+  const addExp = useEducationMutation(() => educationService.recordExpense(institutionId, { category: 'OPERATIONS', description: expDesc, amount: Number(expAmount), reference: expRef }), 'Expense recorded.');
+  const createProg = useEducationMutation(() => educationService.createScholarshipProgram(institutionId, { academicYearId: Number(years[0]?.id), name: progName, providerName: progProv, scope: 'NETWORK', awardType: 'SCHOLARSHIP', amount: Number(progAmt), applicationDeadline: progDeadline }), 'Scholarship program published.');
+  const applyProg = useEducationMutation(() => educationService.applyScholarship(Number(progsQ.data?.[0]?.id), stu, 'Merit application'), 'Scholarship applied.');
+  const awardApp = useEducationMutation(() => educationService.reviewScholarshipApplication(institutionId, Number(reviewAppId), { status: 'AWARDED' }), 'Scholarship awarded & fee credit applied.');
 
   return (
     <View style={{ gap: 12 }}>

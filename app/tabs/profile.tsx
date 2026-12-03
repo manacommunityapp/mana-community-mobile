@@ -355,14 +355,6 @@ export default function ProfileScreen() {
 
   const [photoError, setPhotoError] = useState(false);
 
-  if (isAuthLoading || !user) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator color={COLORS.primary} size="large" />
-      </View>
-    );
-  }
-
   const {
     showEmergency, showFinance, showHelpdesk, showGroupBuying, showTrips,
     showDiscover, showVisitors, showFeedItems, showAmenities, showHealth,
@@ -428,6 +420,14 @@ export default function ProfileScreen() {
       showHealthGuard:    p(VIEW_HEALTH_GUARD) && m('SAFETY'),
     };
   }, [isAdmin, hasPerm, hasModule]);
+
+  if (isAuthLoading || !user) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator color={COLORS.primary} size="large" />
+      </View>
+    );
+  }
 
   const flatNumber = user.flatNumber || user.flatNo;
   const tower = user.tower || user.block;
