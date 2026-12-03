@@ -26,13 +26,6 @@ interface PoojaSevaItem {
   slots?: number;
 }
 
-const SAMPLE_POOJAS: PoojaSevaItem[] = [
-  { id: 1, name: 'Ganesh Maha Ganapati Homam', type: 'Vedic Homam', date: 'Day 1 (Morning)', startTime: '08:30 AM', mandap: 'Main Temple Mandap', pandit: 'Acharya Shastri', fee: 501, isFree: false, slots: 25 },
-  { id: 2, name: 'Sahasranama Archana & Prasadam', type: 'Archana', date: 'Daily', startTime: '10:00 AM', mandap: 'Sanctum', pandit: 'Pt. Ramanujam', fee: 251, isFree: false, slots: 50 },
-  { id: 3, name: 'Community Maha Aarti & Pushpanjali', type: 'Community Aarti', date: 'Daily Evening', startTime: '07:30 PM', mandap: 'Open Pavillion', pandit: 'Temple Board', fee: 0, isFree: true, slots: 200 },
-  { id: 4, name: 'Satyanarayan Vrat Katha & Pooja', type: 'Katha & Sankalp', date: 'Day 5', startTime: '04:30 PM', mandap: 'Clubhouse Hall A', pandit: 'Pt. Joshi', fee: 351, isFree: false, slots: 40 },
-];
-
 export default function EventPoojaScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
@@ -53,34 +46,35 @@ export default function EventPoojaScreen() {
     enabled: !!eventId,
   });
 
-  const { data: serverPoojas, isLoading: poojasLoading } = useQuery({
+  const {
+    data: serverPoojas = [],
+    isLoading: poojasLoading,
+    isError: poojasError,
+    refetch: refetchPoojas,
+  } = useQuery({
     queryKey: ['poojaSevas', id],
     queryFn: async () => {
-      try {
-        const res = await api.get<any[]>(`/events/pooja-sevas?eventId=${eventId}`);
-        if (Array.isArray(res.data) && res.data.length > 0) {
-          return res.data.map(p => ({
-            id: p.id,
-            name: p.name || 'Pooja Seva',
-            type: p.type || 'Ritual',
-            date: p.date ? String(p.date) : 'Festival Day',
-            startTime: p.startTime ? String(p.startTime) : 'Morning',
-            mandap: p.mandap || 'Main Temple Mandap',
-            pandit: p.pandit || 'Temple Pandit',
-            fee: p.fee != null ? Number(p.fee) : 0,
-            isFree: p.isFree ?? (p.fee === 0 || p.fee == null),
-            slots: p.slots || 50,
-          }));
-        }
-      } catch {
-        // Fall back to sample
+      const res = await api.get<any[]>(`/events/pooja-sevas?eventId=${eventId}`);
+      if (!Array.isArray(res.data)) {
+        return [];
       }
-      return SAMPLE_POOJAS;
+      return res.data.map(p => ({
+        id: p.id,
+        name: p.name || 'Pooja Seva',
+        type: p.type || 'Ritual',
+        date: p.date ? String(p.date) : 'Festival Day',
+        startTime: p.startTime ? String(p.startTime) : 'Morning',
+        mandap: p.mandap || 'Main Temple Mandap',
+        pandit: p.pandit || 'Temple Pandit',
+        fee: p.fee != null ? Number(p.fee) : 0,
+        isFree: p.isFree ?? (p.fee === 0 || p.fee == null),
+        slots: p.slots || 50,
+      }));
     },
     enabled: !!eventId,
   });
 
-  const poojas = serverPoojas && serverPoojas.length > 0 ? serverPoojas : SAMPLE_POOJAS;
+  const poojas = serverPoojas;
 
   const handleBook = (seva: PoojaSevaItem) => {
     setSelectedSeva(seva);
@@ -101,19 +95,20 @@ export default function EventPoojaScreen() {
         devoteeCount: Number(headCount) || 1,
         poojaScheduleId: selectedSeva?.id,
       };
-      const res = await api.post('/events/pooja-registrations', payload).catch(() => null);
+      const res = await api.post('/events/pooja-registrations', payload);
       const regCode = res?.data?.regCode ? `\nBooking Reference: ${res.data.regCode}` : '';
       Alert.alert(
         'Pooja Token Confirmed! 🙏',
         `Your token for "${selectedSeva?.name}" has been registered successfully.\nDevotee: ${devoteeName}${gotram ? ` (Gotram: ${gotram})` : ''}\nFee: ${selectedSeva?.isFree ? 'Free' : `₹${selectedSeva?.fee}`}${regCode}`,
         [{ text: 'OK', onPress: () => setShowModal(false) }]
       );
-    } catch {
-      Alert.alert(
-        'Pooja Token Confirmed! 🙏',
-        `Your token for "${selectedSeva?.name}" has been registered successfully.\nDevotee: ${devoteeName}${gotram ? ` (Gotram: ${gotram})` : ''}\nFee: ${selectedSeva?.isFree ? 'Free' : `₹${selectedSeva?.fee}`}`,
-        [{ text: 'OK', onPress: () => setShowModal(false) }]
-      );
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        err?.message ||
+        'Unable to register Pooja token right now. Please try again.';
+      Alert.alert('Registration Failed', msg);
     } finally {
       setSubmitting(false);
     }
@@ -143,6 +138,25 @@ export default function EventPoojaScreen() {
         {poojasLoading ? (
           <View style={{ paddingVertical: 40, alignItems: 'center' }}>
             <ActivityIndicator size="large" color="#DC2626" />
+          </View>
+        ) : poojasError ? (
+          <View style={{ paddingVertical: 32, alignItems: 'center', gap: 10 }}>
+            <Ionicons name="alert-circle-outline" size={36} color="#DC2626" />
+            <Text style={{ fontSize: 15, fontWeight: '700', color: COLORS.text }}>
+              Unable to load Pooja schedules
+            </Text>
+            <Text style={{ fontSize: 13, color: '#64748B', textAlign: 'center' }}>
+              Please check your connection and try again.
+            </Text>
+            <TouchableOpacity style={s.bookBtn} onPress={() => { void refetchPoojas(); }}>
+              <Text style={s.bookBtnText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        ) : poojas.length === 0 ? (
+          <View style={{ paddingVertical: 32, alignItems: 'center' }}>
+            <Text style={{ fontSize: 14, color: '#64748B' }}>
+              No Pooja or Seva tokens are scheduled for this event yet.
+            </Text>
           </View>
         ) : (
           poojas.map(item => (

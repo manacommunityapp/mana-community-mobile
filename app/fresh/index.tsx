@@ -62,12 +62,19 @@ export default function ManaFreshScreen() {
   const [notes, setNotes] = useState<string>('');
   const [submittingOrder, setSubmittingOrder] = useState<boolean>(false);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const loadProducts = useCallback(async () => {
+    setLoadError(null);
     try {
       const data = await freshProduceService.getProducts();
       setProducts(data);
-    } catch {
-      // Handled in service fallback
+    } catch (err: any) {
+      setLoadError(
+        err?.response?.data?.message ||
+          err?.message ||
+          'Unable to load fresh produce catalog. Pull down to retry.'
+      );
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -88,8 +95,11 @@ export default function ManaFreshScreen() {
     try {
       const orders = await freshProduceService.getMyOrders();
       setMyOrders(orders);
-    } catch {
-      // Fallback
+    } catch (err: any) {
+      Alert.alert(
+        'Unable to Load Orders',
+        err?.response?.data?.message || err?.message || 'Could not load your fresh produce orders right now.'
+      );
     } finally {
       setLoadingOrders(false);
     }
@@ -172,14 +182,15 @@ export default function ManaFreshScreen() {
       setCartModalVisible(false);
       Alert.alert(
         'Order Placed Successfully! 🥦',
-        `Your fresh produce order #${order.id || Math.floor(Math.random() * 90000 + 10000)} has been received and scheduled for ${deliverySlot}.`,
+        `Your fresh produce order #${order.id || 'confirmed'} has been received and scheduled for ${deliverySlot}.`,
         [{ text: 'View My Orders', onPress: () => { setOrdersModalVisible(true); loadMyOrders(); } }, { text: 'Done' }]
       );
-    } catch {
+    } catch (err: any) {
       Alert.alert(
-        'Order Confirmed (Offline Mode)',
-        `Your order total ₹${cartTotalPrice.toFixed(2)} has been recorded locally. It will be fulfilled during the next batch run.`,
-        [{ text: 'OK', onPress: () => { setCart({}); setCartModalVisible(false); } }]
+        'Order Failed',
+        err?.response?.data?.message ||
+          err?.message ||
+          'Unable to submit your fresh produce order right now. Your cart has been preserved — please try again.'
       );
     } finally {
       setSubmittingOrder(false);
@@ -353,6 +364,18 @@ export default function ManaFreshScreen() {
           <View style={styles.loadingBox}>
             <ActivityIndicator size="large" color="#059669" />
             <Text style={styles.loadingText}>Fetching farm harvest...</Text>
+          </View>
+        ) : loadError ? (
+          <View style={styles.emptyBox}>
+            <Ionicons name="alert-circle-outline" size={44} color="#DC2626" />
+            <Text style={styles.emptyTitle}>Unable to load fresh produce</Text>
+            <Text style={styles.emptySub}>{loadError}</Text>
+            <TouchableOpacity
+              onPress={() => { setLoading(true); void loadProducts(); }}
+              style={{ marginTop: 12, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10, backgroundColor: '#059669' }}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Retry</Text>
+            </TouchableOpacity>
           </View>
         ) : filteredProducts.length === 0 ? (
           <View style={styles.emptyBox}>

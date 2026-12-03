@@ -75,7 +75,7 @@ export default function MarketplaceBrowseScreen({ isTab = false }: { isTab?: boo
   const isFreeFilter   = category === 'FREE' || freeOnly;
 
   const {
-    data, isLoading, fetchNextPage, hasNextPage,
+    data, isLoading, isError, fetchNextPage, hasNextPage,
     isFetchingNextPage, refetch, isRefetching,
   } = useInfiniteQuery({
     queryKey: ['marketplace', activeCategory, search, isFreeFilter],
@@ -341,6 +341,30 @@ export default function MarketplaceBrowseScreen({ isTab = false }: { isTab?: boo
                 : undefined
           }
           ListEmptyComponent={
+            isError ? (
+              <View style={s.empty}>
+                <View style={s.emptyIconBox}>
+                  <Text style={s.emptyEmoji}>⚠️</Text>
+                </View>
+                <Text style={s.emptyTitle}>Unable to load listings</Text>
+                <Text style={s.emptySub}>Please check your connection and try again.</Text>
+                <TouchableOpacity
+                  style={s.emptyBtn}
+                  onPress={() => { void refetch(); }}
+                  activeOpacity={0.8}
+                >
+                  <LinearGradient
+                    colors={['#4F46E5', '#6366F1']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={s.emptyBtnGrad}
+                  >
+                    <Ionicons name="refresh-outline" size={16} color="#fff" />
+                    <Text style={s.emptyBtnText}>Retry</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              </View>
+            ) : (
             <View style={s.empty}>
               <View style={s.emptyIconBox}>
                 <Text style={s.emptyEmoji}>🛒</Text>
@@ -367,6 +391,7 @@ export default function MarketplaceBrowseScreen({ isTab = false }: { isTab?: boo
                 </LinearGradient>
               </TouchableOpacity>
             </View>
+            )
           }
         />
       )}
