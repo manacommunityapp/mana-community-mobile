@@ -316,11 +316,8 @@ export const guardService = {
       const res = await api.post<PatrolSession>('/guard/patrol/start');
       if (res.data) return res.data;
     } catch {}
-    try {
-      const res = await api.post<PatrolSession>('/security/patrol/start');
-      if (res.data) return res.data;
-    } catch {}
-    return { id: Date.now(), startedAt: new Date().toISOString(), checkpoints: SAMPLE_CHECKPOINTS, guardName: '' };
+    const res = await api.post<PatrolSession>('/security/patrol/start');
+    return res.data;
   },
 
   endPatrolSession: async (sessionId: number): Promise<void> => {

@@ -13,15 +13,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { COLORS } from '@/constants/config';
 import { statutoryAccountingService } from '@/services/statutoryAccountingService';
+import { useAuth } from '@/hooks/useAuth';
 import type {
   AuditChainVerification,
   MaintenanceGstResult,
   VendorTdsResult,
 } from '@/types/accounting';
 
-const SOCIETY_ID = 1;
-
 export default function StatutoryTaxScreen() {
+  const { user } = useAuth();
+  const societyId = Number(user?.communityId ?? 0);
   const [maintRupees, setMaintRupees] = useState('8500');
   const [elecRupees, setElecRupees] = useState('1800');
   const [gstReg, setGstReg] = useState(true);
@@ -36,9 +37,10 @@ export default function StatutoryTaxScreen() {
   const [chain, setChain] = useState<AuditChainVerification | null>(null);
 
   const runGst = async () => {
+    if (!societyId) return;
     try {
       const res = await statutoryAccountingService.calculateMaintenanceGst(
-        SOCIETY_ID,
+        societyId,
         Math.round(Number(maintRupees || '0') * 100),
         Math.round(Number(elecRupees || '0') * 100),
         gstReg,
@@ -50,9 +52,10 @@ export default function StatutoryTaxScreen() {
   };
 
   const runTds = async () => {
+    if (!societyId) return;
     try {
       const res = await statutoryAccountingService.calculateVendorTds(
-        SOCIETY_ID,
+        societyId,
         vendorPan.trim().toUpperCase(),
         tdsSection,
         Math.round(Number(billRupees || '0') * 100),
@@ -65,8 +68,9 @@ export default function StatutoryTaxScreen() {
   };
 
   const runVerifyChain = async () => {
+    if (!societyId) return;
     try {
-      const res = await statutoryAccountingService.verifyAuditChain(SOCIETY_ID);
+      const res = await statutoryAccountingService.verifyAuditChain(societyId);
       setChain(res);
     } catch (err) {
       Alert.alert('Audit Verify Error', err instanceof Error ? err.message : 'Unable to verify');

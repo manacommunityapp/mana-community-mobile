@@ -102,6 +102,15 @@ Net Payable: ${formatCurrency(gst.netGstPayable)}`;
           <Text style={styles.shareReportText}>Export Statement to WhatsApp / PDF</Text>
         </TouchableOpacity>
 
+        {(reportType === 'INC_EXP' && !incExp && !l1) ||
+        (reportType === 'BALANCE_SHEET' && !balSheet && !l2) ||
+        (reportType === 'GST' && !gst && !l3) ? (
+          <View style={styles.sheetCard}>
+            <Text style={styles.sheetTitle}>Report Unavailable</Text>
+            <Text style={styles.sheetPeriod}>Unable to load statement from server. Pull down to retry.</Text>
+          </View>
+        ) : null}
+
         {reportType === 'INC_EXP' && incExp && (
           <View style={styles.sheetCard}>
             <Text style={styles.sheetTitle}>Income & Expenditure Account</Text>

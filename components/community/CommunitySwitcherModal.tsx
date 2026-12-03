@@ -61,7 +61,7 @@ export function CommunitySwitcherModal({
 
     setSwitchingId(comm.communityId);
     try {
-      await switchCommunity(comm.communityId);
+      await switchCommunity(comm.communityId, comm.primaryFlatId);
 
       // Invalidate all tenant-scoped queries
       qc.invalidateQueries({ queryKey: ['profile'] });

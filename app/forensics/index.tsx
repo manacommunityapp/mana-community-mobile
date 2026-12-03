@@ -10,25 +10,27 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '@/constants/config';
 import { forensicsService, formatRupees } from '@/services/forensicsService';
+import { useAuth } from '@/hooks/useAuth';
 import type {
   ForensicVerificationReport,
   TimeTravelReconstruction,
   WormAuditEvent,
 } from '@/types/forensics';
 
-const SOCIETY_ID = 1;
-
 export default function ForensicsScreen() {
+  const { user } = useAuth();
+  const societyId = Number(user?.communityId ?? 0);
   const [recon, setRecon] = useState<TimeTravelReconstruction | null>(null);
   const [audits, setAudits] = useState<WormAuditEvent[]>([]);
   const [verification, setVerification] = useState<ForensicVerificationReport | null>(null);
 
   const loadAll = useCallback(async () => {
+    if (!societyId) return;
     try {
       const [auds, ver, tt] = await Promise.all([
-        forensicsService.listAuditEvents(SOCIETY_ID),
-        forensicsService.verifyIntegrity(SOCIETY_ID),
-        forensicsService.reconstructMarch31(SOCIETY_ID),
+        forensicsService.listAuditEvents(societyId),
+        forensicsService.verifyIntegrity(societyId),
+        forensicsService.reconstructMarch31(societyId),
       ]);
       setAudits(auds);
       setVerification(ver);
@@ -36,15 +38,16 @@ export default function ForensicsScreen() {
     } catch {
       // Offline preview safe
     }
-  }, []);
+  }, [societyId]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
   const handleSeedB902 = async () => {
+    if (!societyId) return;
     try {
-      const res = await forensicsService.seedB902Scenario(SOCIETY_ID);
+      const res = await forensicsService.seedB902Scenario(societyId);
       setRecon(res);
       Alert.alert(
         'Flat B-902 Time-Travel Ready',
@@ -57,8 +60,9 @@ export default function ForensicsScreen() {
   };
 
   const handleAnchorMerkle = async () => {
+    if (!societyId) return;
     try {
-      await forensicsService.anchorMerkleBatch(SOCIETY_ID);
+      await forensicsService.anchorMerkleBatch(societyId);
       Alert.alert('Anchored', 'Merkle root anchored to S3 Object Lock COMPLIANCE store');
       await loadAll();
     } catch (e) {

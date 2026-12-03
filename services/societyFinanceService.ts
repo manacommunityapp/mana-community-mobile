@@ -331,14 +331,27 @@ async function tryPaths<T>(paths: string[], fallback: () => T): Promise<T> {
   return fallback();
 }
 
+async function tryPathsStrict<T>(paths: string[], errorMessage: string): Promise<T> {
+  let lastErr: unknown;
+  for (const p of paths) {
+    try {
+      const { data } = await api.get<T>(p);
+      return data;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(errorMessage);
+}
+
 // ─── Exported Society Finance Service ─────────────────────────────────────────
 
 export const societyFinanceService = {
   // Summary Hub
   getDashboardSummary: async (): Promise<SocietyDashboardSummaryDto> => {
-    return tryPaths<SocietyDashboardSummaryDto>(
+    return tryPathsStrict<SocietyDashboardSummaryDto>(
       ['/api/finance/dashboard-summary', '/api/v1/finance/dashboard-summary', '/finance/dashboard-summary'],
-      () => FALLBACK_SUMMARY,
+      'Failed to load society finance dashboard summary.',
     );
   },
 
@@ -413,7 +426,7 @@ export const societyFinanceService = {
   checkerVerifyExpense: async (expenseId: string, _checkerName: string, notes: string): Promise<SocietyExpenseDto> => {
     for (const path of [`/api/finance/expenses/${expenseId}/verify`, `/api/v1/finance/expenses/${expenseId}/verify`]) {
       try {
-        const { data } = await api.put<SocietyExpenseDto>(path, { notes });
+        const { data } = await api.post<SocietyExpenseDto>(path, { notes });
         return data;
       } catch {
         // try next
@@ -425,7 +438,7 @@ export const societyFinanceService = {
   approverSignOffExpense: async (expenseId: string, _approverName: string, notes: string): Promise<SocietyExpenseDto> => {
     for (const path of [`/api/finance/expenses/${expenseId}/approve`, `/api/v1/finance/expenses/${expenseId}/approve`]) {
       try {
-        const { data } = await api.put<SocietyExpenseDto>(path, { notes });
+        const { data } = await api.post<SocietyExpenseDto>(path, { notes });
         return data;
       } catch {
         // try next
@@ -437,7 +450,7 @@ export const societyFinanceService = {
   disburseExpense: async (expenseId: string, utr: string, method: string): Promise<SocietyExpenseDto> => {
     for (const path of [`/api/finance/expenses/${expenseId}/disburse`, `/api/v1/finance/expenses/${expenseId}/disburse`]) {
       try {
-        const { data } = await api.put<SocietyExpenseDto>(path, { utr, method });
+        const { data } = await api.post<SocietyExpenseDto>(path, { utrReference: utr, paymentMethod: method });
         return data;
       } catch {
         // try next
@@ -463,62 +476,23 @@ export const societyFinanceService = {
 
   // AGM Statements & Reports
   getIncomeExpenseStatement: async (year = '2026-2027'): Promise<IncomeExpenseStatementDto> => {
-    return tryPaths<IncomeExpenseStatementDto>(
-      [`/api/finance/reports/income-expenditure?year=${year}`, `/api/v1/finance/reports/income-expenditure?year=${year}`],
-      () => ({
-        financialYear: year,
-        period: 'Apr 2026 - Oct 2026',
-        totalIncome: 14200000,
-        maintenanceCollections: 13125000,
-        amenityBookings: 650000,
-        interestEarned: 425000,
-        otherIncome: 0,
-        totalExpenditure: 9850000,
-        securityExpenses: 3900000,
-        housekeepingExpenses: 2400000,
-        electricityPowerExpenses: 1850000,
-        repairsMaintenanceExpenses: 1100000,
-        administrativeExpenses: 600000,
-        netSurplusDeficit: 4350000,
-      }),
+    return tryPathsStrict<IncomeExpenseStatementDto>(
+      [`/api/finance/reports/income-expenditure?year=${encodeURIComponent(year)}`, `/api/v1/finance/reports/income-expenditure?year=${encodeURIComponent(year)}`],
+      'Failed to load income and expenditure statement.',
     );
   },
 
   getBalanceSheet: async (): Promise<SocietyBalanceSheetDto> => {
-    return tryPaths<SocietyBalanceSheetDto>(
+    return tryPathsStrict<SocietyBalanceSheetDto>(
       ['/api/finance/reports/balance-sheet', '/api/v1/finance/reports/balance-sheet'],
-      () => ({
-        asOfDate: '2026-10-01',
-        totalAssets: 17285000,
-        operatingBankAccounts: 2485000,
-        sinkingFundFixedDeposits: 8650000,
-        memberMaintenanceReceivables: 950000,
-        securityDepositsWithUtilities: 5200000,
-        totalLiabilitiesAndReserves: 17285000,
-        sinkingFundReserve: 8650000,
-        buildingRepairReserve: 3500000,
-        generalReserveSurplus: 4450000,
-        vendorPayables: 245000,
-        memberAdvanceCollections: 440000,
-      }),
+      'Failed to load society balance sheet.',
     );
   },
 
   getGstTaxSummary: async (month = '2026-09'): Promise<GstTaxSummaryDto> => {
-    return tryPaths<GstTaxSummaryDto>(
-      [`/api/finance/reports/gst-summary?month=${month}`, `/api/v1/finance/reports/gst-summary?month=${month}`],
-      () => ({
-        month,
-        outwardTaxableSupplies: 1250000,
-        cgstCollected: 112500,
-        sgstCollected: 112500,
-        totalGstCollected: 225000,
-        inwardEligibleItc: 650000,
-        cgstItc: 58500,
-        sgstItc: 58500,
-        netGstPayable: 108000,
-        tdsDeductedTotal: 26000,
-      }),
+    return tryPathsStrict<GstTaxSummaryDto>(
+      [`/api/finance/reports/gst-summary?month=${encodeURIComponent(month)}`, `/api/v1/finance/reports/gst-summary?month=${encodeURIComponent(month)}`],
+      'Failed to load GST tax summary.',
     );
   },
 
@@ -562,7 +536,7 @@ export const societyFinanceService = {
   approveVendorBill: async (billId: string, approverName: string): Promise<SocietyVendorBillFullDto> => {
     for (const path of [`/api/finance/vendor-bills/${billId}/approve`, `/api/v1/finance/vendor-bills/${billId}/approve`]) {
       try {
-        const { data } = await api.put<SocietyVendorBillFullDto>(path, { approverName });
+        const { data } = await api.post<SocietyVendorBillFullDto>(path, { approverName });
         return data;
       } catch {}
     }
@@ -570,7 +544,7 @@ export const societyFinanceService = {
   },
 
   payVendorBill: async (dto: PayVendorBillDto): Promise<SocietyVendorBillFullDto> => {
-    for (const path of ['/api/finance/vendor-bills/pay', '/api/v1/finance/vendor-bills/pay']) {
+    for (const path of [`/api/finance/vendor-bills/${dto.billId}/pay`, `/api/v1/finance/vendor-bills/${dto.billId}/pay`]) {
       try {
         const { data } = await api.post<SocietyVendorBillFullDto>(path, dto);
         return data;

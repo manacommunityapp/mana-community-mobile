@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Header } from '@/components/common/Header';
+import { useAuth } from '@/hooks/useAuth';
 import {
   smartMeterService,
   type SmartMeterDto,
@@ -21,26 +22,34 @@ import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 
 export default function SmartMetersScreen() {
   const router = useRouter();
+  const { user } = useAuth();
+  const unitId = user?.flatId || user?.flatNo || 0;
   const [meters, setMeters] = useState<SmartMeterDto[]>([]);
   const [summary, setSummary] = useState<UtilityConsumptionSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [simulatingId, setSimulatingId] = useState<number | null>(null);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    if (unitId) {
+      loadData();
+    } else {
+      setLoading(false);
+    }
+  }, [unitId]);
 
   const loadData = async () => {
+    if (!unitId) return;
     setLoading(true);
     try {
       const [mList, sData] = await Promise.all([
-        smartMeterService.getUnitMeters(504),
-        smartMeterService.getConsumptionSummary(504),
+        smartMeterService.getUnitMeters(unitId),
+        smartMeterService.getConsumptionSummary(unitId),
       ]);
       setMeters(mList);
       setSummary(sData);
     } catch {
-      // Service fallbacks handle mocks
+      setMeters([]);
+      setSummary(null);
     } finally {
       setLoading(false);
     }

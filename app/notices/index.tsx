@@ -2,7 +2,7 @@ import { useState, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
   BackHandler, RefreshControl, TextInput, Modal, ScrollView,
-  ActivityIndicator, Share, Linking,
+  ActivityIndicator, Share, Linking, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -379,9 +379,14 @@ export default function NoticesScreen() {
                   onPress={async () => {
                     if (!selectedNotice) return;
                     setAcknowledging(true);
-                    await noticeService.acknowledge(selectedNotice.id);
-                    setAcknowledgedIds(prev => new Set([...prev, selectedNotice.id]));
-                    setAcknowledging(false);
+                    try {
+                      await noticeService.acknowledge(selectedNotice.id);
+                      setAcknowledgedIds(prev => new Set([...prev, selectedNotice.id]));
+                    } catch (err: any) {
+                      Alert.alert('Acknowledgement Failed', err?.response?.data?.message || err?.message || 'Unable to acknowledge notice.');
+                    } finally {
+                      setAcknowledging(false);
+                    }
                   }}
                   activeOpacity={0.8}
                 >

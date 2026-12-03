@@ -81,6 +81,7 @@ export const noticeService = {
       await api.post(`/notices/${id}/acknowledge`);
     } catch (err) {
       secureLog.warn(`[noticeService] Acknowledge ${id} failed`, err);
+      throw err;
     }
   },
 

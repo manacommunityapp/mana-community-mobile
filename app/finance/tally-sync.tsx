@@ -10,21 +10,23 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '@/constants/config';
 import { statutoryAccountingService } from '@/services/statutoryAccountingService';
+import { useAuth } from '@/hooks/useAuth';
 import type { TallyOutboxItem, TallySyncConflict, TallySyncSummary } from '@/types/accounting';
 
-const SOCIETY_ID = 1;
-
 export default function TallySyncScreen() {
+  const { user } = useAuth();
+  const societyId = Number(user?.communityId ?? 0);
   const [summary, setSummary] = useState<TallySyncSummary | null>(null);
   const [outbox, setOutbox] = useState<TallyOutboxItem[]>([]);
   const [conflicts, setConflicts] = useState<TallySyncConflict[]>([]);
 
   const loadAll = useCallback(async () => {
+    if (!societyId) return;
     try {
       const [sum, ob, conf] = await Promise.all([
-        statutoryAccountingService.getTallySummary(SOCIETY_ID),
-        statutoryAccountingService.getTallyOutbox(SOCIETY_ID),
-        statutoryAccountingService.listConflicts(SOCIETY_ID),
+        statutoryAccountingService.getTallySummary(societyId),
+        statutoryAccountingService.getTallyOutbox(societyId),
+        statutoryAccountingService.listConflicts(societyId),
       ]);
       setSummary(sum);
       setOutbox(ob);
@@ -32,15 +34,16 @@ export default function TallySyncScreen() {
     } catch {
       // ignore offline preview errors
     }
-  }, []);
+  }, [societyId]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
   const handleResolve = async (conflictId: string, action: 'REVERT_TALLY' | 'ACCEPT_REVERSAL') => {
+    if (!societyId) return;
     try {
-      await statutoryAccountingService.resolveConflict(conflictId, SOCIETY_ID, action);
+      await statutoryAccountingService.resolveConflict(conflictId, societyId, action);
       Alert.alert('Resolved', `Applied ${action}`);
       await loadAll();
     } catch (err) {

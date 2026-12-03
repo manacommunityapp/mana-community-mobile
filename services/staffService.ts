@@ -63,30 +63,10 @@ export interface RegisterStaffRequest {
   notes?: string;
 }
 
-const MOCK_STAFF: StaffMember[] = [
-  { id: 1, name: 'Lakshmi Devi', role: 'MAID', phone: '9876543210', status: 'ACTIVE', policeVerified: true, bgVerified: true, flatNumber: 'Tower A-1204' },
-  { id: 2, name: 'Ramu', role: 'COOK', phone: '9123456789', status: 'ACTIVE', policeVerified: false, bgVerified: false, flatNumber: 'Tower A-1204' },
-  { id: 3, name: 'Suresh Kumar', role: 'DRIVER', phone: '9988776655', status: 'ACTIVE', policeVerified: true, flatNumber: 'Tower A-1204' },
-];
-
-const MOCK_TODAY_ATTENDANCE: StaffAttendanceLog[] = [
-  { id: 1, staffId: 1, staffName: 'Lakshmi Devi', action: 'ENTRY', timestamp: new Date().toISOString(), gate: 'Gate 1' },
-  { id: 2, staffId: 2, staffName: 'Ramu (Cook)', action: 'ENTRY', timestamp: new Date(Date.now() - 3600000).toISOString(), gate: 'Gate 1' },
-  { id: 3, staffId: 3, staffName: 'Suresh (Driver)', action: 'EXIT', timestamp: new Date(Date.now() - 1800000).toISOString(), gate: 'Gate 2' },
-];
-
-const MOCK_PAYROLL_SUMMARIES: StaffAttendanceSummary[] = [
-  { staffId: 1, staffName: 'Sunita Devi', role: 'MAID', month: new Date().getMonth() + 1, year: new Date().getFullYear(), totalDays: 26, presentDays: 22, absentDays: 4, leaveDays: 0, halfDays: 0, attendancePercent: 84.6 },
-  { staffId: 2, staffName: 'Raju Singh', role: 'COOK', month: new Date().getMonth() + 1, year: new Date().getFullYear(), totalDays: 26, presentDays: 25, absentDays: 0, leaveDays: 1, halfDays: 0, attendancePercent: 96.2 },
-];
-
 export const staffService = {
   async getMyStaff(): Promise<StaffMember[]> {
-    try {
-      const res = await api.get<StaffMember[]>('/v1/home-services/staff');
-      if (res.data?.length > 0) return res.data;
-    } catch {}
-    return MOCK_STAFF;
+    const res = await api.get<StaffMember[]>('/v1/home-services/staff');
+    return Array.isArray(res.data) ? res.data : [];
   },
 
   async getCommunityStaff(params?: { role?: StaffRole; status?: StaffStatus }): Promise<StaffMember[]> {
@@ -134,12 +114,9 @@ export const staffService = {
   },
 
   async getTodayAttendance(): Promise<StaffAttendanceLog[]> {
-    try {
-      const today = new Date().toISOString().split('T')[0];
-      const res = await api.get<StaffAttendanceLog[]>('/v1/home-services/attendance', { params: { date: today } });
-      if (res.data?.length > 0) return res.data;
-    } catch {}
-    return MOCK_TODAY_ATTENDANCE;
+    const today = new Date().toISOString().split('T')[0];
+    const res = await api.get<StaffAttendanceLog[]>('/v1/home-services/attendance', { params: { date: today } });
+    return Array.isArray(res.data) ? res.data : [];
   },
 
   async getStaffAttendanceLogs(staffId: number, params?: { from?: string; to?: string }): Promise<StaffAttendanceLog[]> {
@@ -165,13 +142,10 @@ export const staffService = {
   },
 
   async getMonthlyPayrollSummaries(month: number, year: number): Promise<StaffAttendanceSummary[]> {
-    try {
-      const res = await api.get<StaffAttendanceSummary[]>('/staff/attendance/monthly-summary', {
-        params: { month, year },
-      });
-      if (res.data?.length > 0) return res.data;
-    } catch {}
-    return MOCK_PAYROLL_SUMMARIES;
+    const res = await api.get<StaffAttendanceSummary[]>('/staff/attendance/monthly-summary', {
+      params: { month, year },
+    });
+    return Array.isArray(res.data) ? res.data : [];
   },
 
   async markAttendance(staffId: number, action: AttendanceAction): Promise<StaffAttendanceLog> {

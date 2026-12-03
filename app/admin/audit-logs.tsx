@@ -18,10 +18,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { COLORS, SPACING, RADIUS, SHADOWS } from '@/constants/config';
 import { adminService } from '@/services/adminService';
+import { useAuth } from '@/hooks/useAuth';
 import type { AuditLogEntry, AuditCategory, AuditSeverity } from '@/types/adminSecurity';
 
 export default function AuditLogsScreen() {
   const router = useRouter();
+  const { user } = useAuth();
+  const communityId = user?.communityId ? Number(user.communityId) : undefined;
   const [selectedCategory, setSelectedCategory] = useState<AuditCategory | 'ALL'>('ALL');
   const [selectedSeverity, setSelectedSeverity] = useState<AuditSeverity | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -44,7 +47,7 @@ export default function AuditLogsScreen() {
   });
 
   const verifyChainMutation = useMutation({
-    mutationFn: adminService.verifyAuditChainIntegrity,
+    mutationFn: () => adminService.verifyAuditChainIntegrity(communityId),
     onSuccess: (res) => {
       Alert.alert(
         'Cryptographic Verification Complete',
