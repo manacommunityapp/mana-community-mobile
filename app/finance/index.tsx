@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/useAuth';
 import {
   maintenanceDuesService,
   MaintenanceBillDto,
+  PaymentInitiationResponse,
   PaymentVerificationRequest,
 } from '@/services/maintenanceDuesService';
 import { PaymentStatusBadge } from '@/components/payment/PaymentStatusBadge';
@@ -75,6 +76,7 @@ export default function MaintenanceDuesScreen() {
   const [selectedMethod, setSelectedMethod] = useState<'UPI' | 'WALLET' | 'CARD'>('UPI');
   const [selectedBillId, setSelectedBillId] = useState<string | null>(null);
   const [receiptModalBill, setReceiptModalBill] = useState<MaintenanceBillDto | null>(null);
+  const [pendingGatewayOrder, setPendingGatewayOrder] = useState<PaymentInitiationResponse | null>(null);
 
   const {
     data: pendingBills = [],
@@ -160,15 +162,13 @@ export default function MaintenanceDuesScreen() {
   const initiatePaymentMutation = useMutation({
     mutationFn: (billId: string) => maintenanceDuesService.initiatePayment(billId),
     onSuccess: (order) => {
-      // The Razorpay order is ready (key + orderId + amount).
-      // To complete UPI/Card payment, integrate react-native-razorpay:
-      //   npx expo install react-native-razorpay
-      // Then open RazorpayCheckout.open({ key: order.key, order_id: order.orderId, amount: order.amount * 100 })
-      // and on success call verifyPaymentMutation.mutate with the real
-      // handler.razorpay_payment_id and handler.razorpay_signature.
+      setPendingGatewayOrder(order);
+      if (walletBalance >= order.amount) {
+        setSelectedMethod('WALLET');
+      }
       Alert.alert(
-        'Payment Gateway Ready',
-        `Order created (₹${order.amount.toLocaleString('en-IN')}).\n\nIn-app UPI/Card checkout requires the Razorpay SDK to be installed. Please pay via Wallet until it is set up, or contact the society office.`,
+        'Gateway Order Created',
+        `Order ${order.orderId} (₹${order.amount.toLocaleString('en-IN')}) is ready on the server.\n\nDirect in-app UPI/Card checkout requires the native Razorpay SDK, which is not enabled in this build. You can settle now using your Advance Wallet or complete payment via the society office.`,
         [{ text: 'OK' }]
       );
     },
@@ -184,6 +184,7 @@ export default function MaintenanceDuesScreen() {
     mutationFn: ({ billId, amount }: { billId: string; amount: number }) =>
       maintenanceDuesService.payWithWallet(billId, amount),
     onSuccess: () => {
+      setPendingGatewayOrder(null);
       setIsPayModal(false);
       queryClient.invalidateQueries({ queryKey: ['maintenance-bills-pending'] });
       queryClient.invalidateQueries({ queryKey: ['maintenance-bills-history'] });
@@ -217,6 +218,7 @@ export default function MaintenanceDuesScreen() {
 
   const handlePayPress = () => {
     if (!activeBill) return;
+    setPendingGatewayOrder(null);
     setIsPayModal(true);
   };
 
@@ -580,6 +582,17 @@ export default function MaintenanceDuesScreen() {
             </Text>
 
             {/* Methods */}
+            {pendingGatewayOrder && (
+              <View style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 12 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#92400E' }}>
+                  Server Order {pendingGatewayOrder.orderId} Created (₹{pendingGatewayOrder.amount.toLocaleString('en-IN')})
+                </Text>
+                <Text style={{ fontSize: 11, color: '#78350F', marginTop: 3 }}>
+                  Native UPI/Card gateway checkout SDK is not enabled in this build. Choose Advance Wallet to settle immediately, or reference this order with the society office.
+                </Text>
+              </View>
+            )}
+
             <View style={s.methodsList}>
               <TouchableOpacity
                 style={[s.methodCard, selectedMethod === 'UPI' && s.methodCardActive]}
@@ -589,8 +602,8 @@ export default function MaintenanceDuesScreen() {
                   <Ionicons name="qr-code-outline" size={20} color={THEME.brandDark} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.methodName}>Instant UPI (GPay / PhonePe / Paytm)</Text>
-                  <Text style={s.methodSub}>Zero convenience fee</Text>
+                  <Text style={s.methodName}>Instant UPI (Gateway Order)</Text>
+                  <Text style={s.methodSub}>Requires native Razorpay SDK for in-app completion</Text>
                 </View>
                 <Ionicons
                   name={selectedMethod === 'UPI' ? "radio-button-on" : "radio-button-off"}
@@ -625,8 +638,8 @@ export default function MaintenanceDuesScreen() {
                   <Ionicons name="card-outline" size={20} color="#D97706" />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.methodName}>Debit / Credit Card / NetBanking</Text>
-                  <Text style={s.methodSub}>All major Indian banks supported</Text>
+                  <Text style={s.methodName}>Card / NetBanking (Gateway Order)</Text>
+                  <Text style={s.methodSub}>Requires native Razorpay SDK for in-app completion</Text>
                 </View>
                 <Ionicons
                   name={selectedMethod === 'CARD' ? "radio-button-on" : "radio-button-off"}

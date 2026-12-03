@@ -230,8 +230,10 @@ export const backgroundSync = {
         } else if (req.operation.type === 'EXPRESS_CLEARANCE') {
           await api.post('/partners/delivery/verify', { passCode: req.operation.passCode, gateName: req.operation.gate }, { headers: { 'Idempotency-Key': req.id } });
         } else if (req.operation.type === 'VISITOR_CHECK_IN') {
+          // Legacy v1 SQLite migration drain handler (new gate scans use GATE_* signed batch sync below).
           await api.post('/visitors/check-in', { passCode: req.operation.passCode, gate: req.operation.gate, visitorName: req.operation.visitorName }, { headers: { 'Idempotency-Key': req.id } });
         } else if (req.operation.type === 'VISITOR_CHECK_OUT') {
+          // Legacy v1 SQLite migration drain handler (new gate scans use GATE_* signed batch sync below).
           await api.post('/visitors/check-out', { passCode: req.operation.passCode, gate: req.operation.gate }, { headers: { 'Idempotency-Key': req.id } });
         } else if (
           req.operation.type === 'GATE_VISITOR_CHECK_IN' ||
