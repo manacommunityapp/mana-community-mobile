@@ -41,6 +41,7 @@ export default function GuardWalkInScreen() {
   const [approvalResult, setApprovalResult] = useState<PendingApproval | null>(null);
   const [countdown, setCountdown] = useState(TIMEOUT_SECS);
   const [formError, setFormError] = useState('');
+  const [pollError, setPollError] = useState('');
   const [showCallNote, setShowCallNote] = useState(false);
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -56,6 +57,7 @@ export default function GuardWalkInScreen() {
 
   const startPolling = useCallback((id: number) => {
     setCountdown(TIMEOUT_SECS);
+    setPollError('');
 
     timerRef.current = setInterval(() => {
       setCountdown(c => {
@@ -69,7 +71,14 @@ export default function GuardWalkInScreen() {
     }, 1000);
 
     pollRef.current = setInterval(async () => {
-      const result = await visitorApprovalService.pollApprovalStatus(id);
+      let result: PendingApproval | null;
+      try {
+        result = await visitorApprovalService.pollApprovalStatus(id);
+        setPollError('');
+      } catch (err) {
+        setPollError(err instanceof Error ? err.message : 'Unable to check approval status. Retrying…');
+        return;
+      }
       if (!result) return;
       if (result.approvalStatus === 'APPROVED') {
         stopPolling();
@@ -267,9 +276,10 @@ export default function GuardWalkInScreen() {
             <ActivityIndicator size="large" color={isUrgent ? '#DC2626' : GUARD_COLORS.accent} />
           </View>
 
-          <Text style={[s.waitStatus, isUrgent && { color: '#DC2626' }]}>
-            Waiting for resident approval…
+          <Text style={[s.waitStatus, (isUrgent || pollError) && { color: '#DC2626' }]}>
+            {pollError ? 'Connection issue; retrying approval check…' : 'Waiting for resident approval…'}
           </Text>
+          {pollError ? <Text style={s.waitHint}>{pollError}</Text> : null}
           <Text style={s.waitHint}>
             A notification has been sent to the resident's phone.
           </Text>

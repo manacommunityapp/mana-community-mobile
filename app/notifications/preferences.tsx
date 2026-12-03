@@ -36,7 +36,7 @@ export default function NotificationPreferencesScreen() {
   const qc     = useQueryClient();
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ['notification-preferences'],
     queryFn:  notificationService.getPreferences,
   });
@@ -75,6 +75,26 @@ export default function NotificationPreferencesScreen() {
         },
       };
     });
+  }
+
+  if (isError) {
+    return (
+      <SafeAreaView style={s.container} edges={['top']}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 }}>
+          <Ionicons name="cloud-offline-outline" size={44} color={COLORS.error} />
+          <Text style={{ color: COLORS.text, textAlign: 'center' }}>
+            {error instanceof Error ? error.message : 'Could not load notification preferences.'}
+          </Text>
+          <TouchableOpacity
+            onPress={() => { void refetch(); }}
+            disabled={isRefetching}
+            style={{ backgroundColor: COLORS.primary, borderRadius: RADIUS.full, paddingHorizontal: 18, paddingVertical: 10 }}
+          >
+            <Text style={{ color: '#fff', fontWeight: '700' }}>{isRefetching ? 'Retrying…' : 'Retry'}</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
   }
 
   if (isLoading || !prefs) {

@@ -58,23 +58,13 @@ export const eventService = {
     notes?: string;
     agreed?: boolean;
   }): Promise<EventDto> => {
-    try {
-      const res = await api.post<EventDto>(`/events/${id}/register`, data ?? {});
-      return res.data;
-    } catch {
-      const ev = FALLBACK_EVENTS.find(e => e.id === id) ?? FALLBACK_EVENTS[0];
-      return { ...ev, isRegistered: true, registrationCount: (ev.registrationCount || 0) + 1 };
-    }
+    const res = await api.post<EventDto>(`/events/${id}/register`, data ?? {});
+    return res.data;
   },
 
   unregister: async (id: number): Promise<EventDto> => {
-    try {
-      const res = await api.delete<EventDto>(`/events/${id}/register`);
-      return res.data;
-    } catch {
-      const ev = FALLBACK_EVENTS.find(e => e.id === id) ?? FALLBACK_EVENTS[0];
-      return { ...ev, isRegistered: false, registrationCount: Math.max(0, (ev.registrationCount || 1) - 1) };
-    }
+    const res = await api.delete<EventDto>(`/events/${id}/register`);
+    return res.data;
   },
 
   getRegistrations: async (id: number): Promise<EventRegistrationDto[]> => {
@@ -82,5 +72,3 @@ export const eventService = {
     return res.data;
   },
 };
-
-const FALLBACK_EVENTS: EventDto[] = [];

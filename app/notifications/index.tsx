@@ -136,7 +136,7 @@ export default function NotificationsScreen() {
   const qc     = useQueryClient();
   const [filter, setFilter] = useState<Filter>('ALL');
 
-  const { data, isLoading, refetch, isRefetching } = useQuery({
+  const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ['notifications'],
     queryFn:  () => notificationService.getAll(),
   });
@@ -268,15 +268,30 @@ export default function NotificationsScreen() {
           renderItem={renderItem}
           refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={COLORS.primary} />}
           ListEmptyComponent={
-            <View style={scr.empty}>
-              <View style={scr.emptyIconWrap}>
-                <Ionicons name="notifications-outline" size={36} color={COLORS.primary} />
+            isError ? (
+              <View style={scr.empty}>
+                <View style={scr.emptyIconWrap}>
+                  <Ionicons name="cloud-offline-outline" size={36} color={COLORS.error} />
+                </View>
+                <Text style={scr.emptyTitle}>Could not load notifications</Text>
+                <Text style={scr.emptyText}>
+                  {error instanceof Error ? error.message : 'Check your connection and try again.'}
+                </Text>
+                <TouchableOpacity onPress={() => { void refetch(); }} style={scr.retryBtn}>
+                  <Text style={scr.retryBtnText}>Retry</Text>
+                </TouchableOpacity>
               </View>
-              <Text style={scr.emptyTitle}>All caught up!</Text>
-              <Text style={scr.emptyText}>
-                {filter === 'ALL' ? 'No new notifications.' : `No ${filter.toLowerCase()} notifications.`}
-              </Text>
-            </View>
+            ) : (
+              <View style={scr.empty}>
+                <View style={scr.emptyIconWrap}>
+                  <Ionicons name="notifications-outline" size={36} color={COLORS.primary} />
+                </View>
+                <Text style={scr.emptyTitle}>All caught up!</Text>
+                <Text style={scr.emptyText}>
+                  {filter === 'ALL' ? 'No new notifications.' : `No ${filter.toLowerCase()} notifications.`}
+                </Text>
+              </View>
+            )
           }
         />
       )}
@@ -309,4 +324,6 @@ const scr = StyleSheet.create({
   emptyIconWrap:      { width: 76, height: 76, borderRadius: 38, backgroundColor: COLORS.primaryLight, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   emptyTitle:         { fontSize: 18, fontWeight: '700', color: COLORS.text },
   emptyText:          { fontSize: 14, color: COLORS.textMuted, textAlign: 'center' },
+  retryBtn:           { marginTop: 8, paddingHorizontal: 18, paddingVertical: 10, borderRadius: RADIUS.full, backgroundColor: COLORS.primary },
+  retryBtnText:       { color: '#fff', fontSize: 13, fontWeight: '700' },
 });

@@ -57,6 +57,7 @@ function EventCard({ event, onPress }: { event: EventDto; onPress: () => void })
         ? eventService.unregister(event.id)
         : eventService.register(event.id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['events'] }),
+    onError: (err: any) => Alert.alert('Event update failed', err?.response?.data?.message || err?.message || 'Please try again.'),
   });
 
   const formatDate = useCallback((dateStr?: string) => {

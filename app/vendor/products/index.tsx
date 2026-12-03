@@ -12,7 +12,7 @@ export default function VendorProductsScreen() {
   const [search, setSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
-  const { data: products = [], isLoading: loadingProducts, refetch: refetchProducts } = useQuery({
+  const { data: products = [], isLoading: loadingProducts, isError: productsError, error: productsErrorValue, refetch: refetchProducts } = useQuery({
     queryKey: ['vendor-products'],
     queryFn: vendorCommerceService.getProducts,
   });
@@ -83,6 +83,16 @@ export default function VendorProductsScreen() {
         {/* ── Catalog List ── */}
         {loadingProducts ? (
           <View style={s.center}><ActivityIndicator size="large" color={COLORS.primary} /></View>
+        ) : productsError ? (
+          <View style={s.center}>
+            <Ionicons name="cloud-offline-outline" size={32} color={COLORS.error} />
+            <Text style={{ color: COLORS.text, textAlign: 'center', marginTop: 10 }}>
+              {productsErrorValue instanceof Error ? productsErrorValue.message : 'Could not load products from the server.'}
+            </Text>
+            <TouchableOpacity onPress={() => { void refetchProducts(); }} style={s.addBtn}>
+              <Text style={s.addBtnText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
         ) : (
           filtered.map(product => (
             <View key={product.id} style={s.card}>

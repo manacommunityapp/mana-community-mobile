@@ -181,24 +181,12 @@ export const authService = {
       // Lookup failed or not strictly required by join endpoint
     }
 
-    try {
-      await api.post('/communities/join', {
-        inviteCode: code,
-        ...(communityId ? { communityId } : {}),
-        flatNo: params.flatNo?.trim() || undefined,
-        block: params.block?.trim() || undefined,
-      });
-    } catch {
-      // Fallback: update profile directly
-      await api.put('/users/me', {
-        ...(communityId ? { communityId } : {}),
-        flatNumber: params.flatNo?.trim() || undefined,
-        flatNo: params.flatNo?.trim() || undefined,
-        tower: params.block?.trim() || undefined,
-        block: params.block?.trim() || undefined,
-        inviteCode: code,
-      });
-    }
+    await api.post('/communities/join', {
+      inviteCode: code,
+      ...(communityId ? { communityId } : {}),
+      flatNo: params.flatNo?.trim() || undefined,
+      block: params.block?.trim() || undefined,
+    });
 
     return authService.getProfile();
   },

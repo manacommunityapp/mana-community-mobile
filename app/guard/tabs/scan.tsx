@@ -126,7 +126,14 @@ export default function GuardScanScreen() {
   useEffect(() => {
     if (!walkInPending || walkInPending.approvalStatus !== 'PENDING') return;
     const interval = setInterval(async () => {
-      const updated = await visitorApprovalService.pollApprovalStatus(walkInPending.id);
+      let updated: PendingApproval | null;
+      try {
+        updated = await visitorApprovalService.pollApprovalStatus(walkInPending.id);
+        setWalkInError('');
+      } catch (err: any) {
+        setWalkInError(err?.message || 'Could not refresh approval status. Retrying…');
+        return;
+      }
       if (updated && updated.approvalStatus !== 'PENDING') {
         setWalkInPending(updated);
         clearInterval(interval);

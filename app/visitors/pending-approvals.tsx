@@ -45,7 +45,7 @@ export default function PendingApprovalsScreen() {
     return () => setIsFocused(false);
   }, []));
 
-  const { data: raw, isLoading, refetch } = useQuery<PendingApproval[]>({
+  const { data: raw, isLoading, isError, error, refetch } = useQuery<PendingApproval[]>({
     queryKey: ['visitors', 'pending-approvals'],
     queryFn: () => visitorApprovalService.getPendingApprovals(),
     // Poll every 5s when screen is open, 20s in background
@@ -229,6 +229,17 @@ export default function PendingApprovalsScreen() {
         ListEmptyComponent={
           isLoading ? (
             <View style={s.empty}><ActivityIndicator size="large" color={COLORS.primary} /></View>
+          ) : isError ? (
+            <View style={s.empty}>
+              <Ionicons name="cloud-offline-outline" size={48} color="#DC2626" />
+              <Text style={s.emptyTitle}>Could not load approvals</Text>
+              <Text style={s.emptySub}>
+                {error instanceof Error ? error.message : 'Check your connection and try again.'}
+              </Text>
+              <TouchableOpacity onPress={() => { void refetch(); }} style={s.retryBtn}>
+                <Text style={s.retryBtnText}>Retry</Text>
+              </TouchableOpacity>
+            </View>
           ) : (
             <View style={s.empty}>
               <Ionicons name="checkmark-circle-outline" size={56} color="#059669" />
@@ -380,6 +391,8 @@ const s = StyleSheet.create({
   empty: { alignItems: 'center', paddingTop: 80, gap: SPACING.sm },
   emptyTitle: { fontSize: 18, fontWeight: '700', color: COLORS.text, fontFamily: 'Outfit-Bold' },
   emptySub: { fontSize: 13, color: COLORS.textMuted, textAlign: 'center', paddingHorizontal: 30, fontFamily: 'DMSans-Regular', lineHeight: 19 },
+  retryBtn: { marginTop: 8, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 20, backgroundColor: COLORS.primary },
+  retryBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
 
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   rejectModal: { backgroundColor: COLORS.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: SPACING.xl, ...SHADOWS.md },

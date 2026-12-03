@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity } from 'react-native';
 import { Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
@@ -9,12 +9,12 @@ import { vendorCommerceService } from '@/services/vendorCommerceService';
 export default function VendorInventoryScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
-  const { data: products = [], refetch } = useQuery({
+  const { data: products = [], isError: productsError, error: productsErrorValue, refetch: refetchProducts } = useQuery({
     queryKey: ['vendor-products'],
     queryFn: vendorCommerceService.getProducts,
   });
 
-  const { data: stats } = useQuery({
+  const { data: stats, isError: statsError, refetch: refetchStats } = useQuery({
     queryKey: ['vendor-commerce-stats'],
     queryFn: vendorCommerceService.getStats,
   });
@@ -25,7 +25,7 @@ export default function VendorInventoryScreen() {
       <ScrollView
         style={s.container}
         contentContainerStyle={s.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await refetch(); setRefreshing(false); }} colors={[COLORS.primary]} tintColor={COLORS.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await Promise.allSettled([refetchProducts(), refetchStats()]); setRefreshing(false); }} colors={[COLORS.primary]} tintColor={COLORS.primary} />}
       >
         <View style={s.heroCard}>
           <Text style={s.heroTitle}>10-State Transactional Inventory</Text>
@@ -39,11 +39,22 @@ export default function VendorInventoryScreen() {
               <View style={s.statBox}><Text style={[s.statNum, { color: '#059669' }]}>{stats.committedUnits}</Text><Text style={s.statLabel}>Committed</Text></View>
             </View>
           )}
+          {statsError ? <Text style={{ color: '#B91C1C' }}>Inventory statistics could not be loaded.</Text> : null}
         </View>
 
         <Text style={s.sectionTitle}>Variant Stock Breakdown (10 Lifecycle States)</Text>
 
-        {products.map(p => (
+        {productsError ? (
+          <View style={{ alignItems: 'center', gap: 10, padding: 28, backgroundColor: '#FEF2F2', borderRadius: RADIUS.xl }}>
+            <Ionicons name="cloud-offline-outline" size={32} color="#DC2626" />
+            <Text style={{ color: '#991B1B', textAlign: 'center' }}>
+              {productsErrorValue instanceof Error ? productsErrorValue.message : 'Could not load inventory from the server.'}
+            </Text>
+            <TouchableOpacity onPress={() => { void refetchProducts(); }} style={{ backgroundColor: COLORS.primary, paddingHorizontal: 18, paddingVertical: 10, borderRadius: RADIUS.full }}>
+              <Text style={{ color: '#fff', fontWeight: '700' }}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        ) : products.map(p => (
           <View key={p.id} style={s.card}>
             <Text style={s.prodName}>{p.name}</Text>
             {p.variants.map(v => {

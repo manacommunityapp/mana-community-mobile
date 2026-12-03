@@ -74,21 +74,13 @@ export function inferCategory(type: string): NotificationCategory {
 
 export const notificationService = {
   async getAll(page = 0): Promise<NotificationPage> {
-    try {
-      const res = await api.get<NotificationPage>('/notifications', { params: { page, size: 50 } });
-      return res.data;
-    } catch {
-      return { content: [], totalElements: 0, totalPages: 0, number: 0 };
-    }
+    const res = await api.get<NotificationPage>('/notifications', { params: { page, size: 50 } });
+    return res.data;
   },
 
   async getUnreadCount(): Promise<number> {
-    try {
-      const res = await api.get<{ count: number }>('/notifications/unread-count');
-      return res.data?.count ?? 0;
-    } catch {
-      return 0;
-    }
+    const res = await api.get<{ count: number }>('/notifications/unread-count');
+    return res.data?.count ?? 0;
   },
 
   async markRead(id: number): Promise<void> {
@@ -100,12 +92,8 @@ export const notificationService = {
   },
 
   async getPreferences(): Promise<NotificationPreferences> {
-    try {
-      const res = await api.get<NotificationPreferences>('/notifications/preferences');
-      return { ...DEFAULT_PREFS, ...res.data };
-    } catch {
-      return DEFAULT_PREFS;
-    }
+    const res = await api.get<NotificationPreferences>('/notifications/preferences');
+    return { ...DEFAULT_PREFS, ...res.data };
   },
 
   async savePreferences(prefs: NotificationPreferences): Promise<void> {

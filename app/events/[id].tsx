@@ -47,7 +47,7 @@ export default function EventDetailScreen() {
   const { user } = useAuth();
   const { goBack } = useAppBack({ fallbackRoute: '/events' });
 
-  const { data: event, isLoading, refetch, isRefetching } = useQuery({
+  const { data: event, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ['event', id],
     queryFn: () => eventService.getById(Number(id)),
     enabled: !!id,
@@ -59,6 +59,7 @@ export default function EventDetailScreen() {
       qc.invalidateQueries({ queryKey: ['event', id] });
       qc.invalidateQueries({ queryKey: ['events'] });
     },
+    onError: (err: any) => Alert.alert('Registration failed', err?.response?.data?.message || err?.message || 'Please try again.'),
   });
 
   const unregisterMutation = useMutation({
@@ -67,6 +68,7 @@ export default function EventDetailScreen() {
       qc.invalidateQueries({ queryKey: ['event', id] });
       qc.invalidateQueries({ queryKey: ['events'] });
     },
+    onError: (err: any) => Alert.alert('Cancellation failed', err?.response?.data?.message || err?.message || 'Please try again.'),
   });
 
   const handleRegister = () => {
@@ -121,13 +123,22 @@ export default function EventDetailScreen() {
           <TouchableOpacity onPress={goBack} style={s.navBtn}>
             <Ionicons name="arrow-back" size={20} color={COLORS.text} />
           </TouchableOpacity>
-          <Text style={s.navTitle}>Event Not Found</Text>
+          <Text style={s.navTitle}>{isError ? 'Event Unavailable' : 'Event Not Found'}</Text>
           <View style={{ width: 38 }} />
         </View>
         <View style={s.loadingWrap}>
           <Text style={{ fontSize: 48 }}>📅</Text>
-          <Text style={s.emptyTitle}>This event doesn't exist</Text>
-          <Text style={s.emptyDesc}>It may have been removed or the link is incorrect.</Text>
+          <Text style={s.emptyTitle}>{isError ? 'Could not load this event' : "This event doesn't exist"}</Text>
+          <Text style={s.emptyDesc}>
+            {isError
+              ? error instanceof Error ? error.message : 'Check your connection and try again.'
+              : 'It may have been removed or the link is incorrect.'}
+          </Text>
+          {isError ? (
+            <TouchableOpacity onPress={() => { void refetch(); }} style={{ marginTop: 10, paddingHorizontal: 18, paddingVertical: 10, borderRadius: RADIUS.full, backgroundColor: COLORS.primary }}>
+              <Text style={{ color: '#fff', fontWeight: '700' }}>Retry</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </SafeAreaView>
     );

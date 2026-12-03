@@ -39,12 +39,8 @@ export interface ApprovalDecision {
 
 export const visitorApprovalService = {
   async getPendingApprovals(): Promise<PendingApproval[]> {
-    try {
-      const res = await api.get<PendingApproval[]>('/visitors/pending');
-      return res.data ?? [];
-    } catch {
-      return [];
-    }
+    const res = await api.get<PendingApproval[]>('/visitors/pending');
+    return res.data ?? [];
   },
 
   async approve(id: number): Promise<VisitorDto> {
@@ -102,12 +98,8 @@ export const visitorApprovalService = {
   },
 
   async getPendingCount(): Promise<number> {
-    try {
-      const res = await api.get<PendingApproval[]>('/visitors/pending');
-      return res.data?.length ?? 0;
-    } catch {
-      return 0;
-    }
+    const res = await api.get<PendingApproval[]>('/visitors/pending');
+    return res.data?.length ?? 0;
   },
 
   async createWalkInRequest(req: WalkInRequest): Promise<PendingApproval> {
@@ -127,11 +119,7 @@ export const visitorApprovalService = {
   },
 
   async pollApprovalStatus(id: number): Promise<PendingApproval | null> {
-    try {
-      const res = await api.get<PendingApproval>(`/visitors/${id}/approval-status`);
-      return res.data ?? null;
-    } catch {
-      return null;
-    }
+    const res = await api.get<PendingApproval>(`/visitors/${id}/approval-status`);
+    return res.data ?? null;
   },
 };
