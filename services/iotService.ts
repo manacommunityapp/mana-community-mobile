@@ -24,11 +24,11 @@ export interface SensorAnomaly {
 export const iotService = {
   async getPublicSensors(communityId: number): Promise<IoTSensor[]> {
     const res = await apiClient.get(`/api/iot/sensors/public?communityId=${communityId}`);
-    return res.data.data ?? [];
+    return Array.isArray(res.data) ? res.data : (res.data?.data ?? []);
   },
 
   async getActiveAnomalies(communityId: number): Promise<SensorAnomaly[]> {
     const res = await apiClient.get(`/api/iot/anomalies/active?communityId=${communityId}`);
-    return res.data.data ?? [];
+    return Array.isArray(res.data) ? res.data : (res.data?.data ?? []);
   },
 };

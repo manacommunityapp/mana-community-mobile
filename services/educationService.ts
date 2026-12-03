@@ -1273,6 +1273,10 @@ export const educationService = {
     const { data } = await api.patch<EducationRecord>(`/education/institutions/${institutionId}/campus/transport/routes/${routeId}/schoolbus-link`, { schoolbusRouteId });
     return data;
   },
+  async exportInstitutionBundle(institutionId: number): Promise<EducationRecord> {
+    const { data } = await api.get<EducationRecord>(`/education/institutions/${institutionId}/export-bundle`);
+    return data;
+  },
   async linkListingToCommerce(institutionId: number, listingId: number, commerceProductId: number): Promise<EducationRecord> {
     const { data } = await api.patch<EducationRecord>(`/education/institutions/${institutionId}/marketplace/listings/${listingId}/commerce-link`, { commerceProductId });
     return data;
@@ -1310,6 +1314,42 @@ export const educationService = {
   async edusysSyncRuns(institutionId: number): Promise<EducationRecord[]> {
     const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/edusys/runs`);
     return Array.isArray(data) ? data : [];
+  },
+  async edusysDeadLetters(institutionId: number): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/edusys/dead-letters`);
+    return Array.isArray(data) ? data : [];
+  },
+  async resolveEdusysDeadLetter(institutionId: number, deadLetterId: number, payload?: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/edusys/dead-letters/${deadLetterId}/resolve`, payload ?? {});
+    return data;
+  },
+  async retryEdusysSyncRun(institutionId: number, runId: number, payload?: EducationRecord): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/edusys/runs/${runId}/retry`, payload ?? {});
+    return data;
+  },
+  async pauseEdusysConnector(institutionId: number): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/edusys/pause`, {});
+    return data;
+  },
+  async resumeEdusysConnector(institutionId: number): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/edusys/resume`, {});
+    return data;
+  },
+  async documentVersions(institutionId: number, studentId: number, documentId: number): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/students/${studentId}/documents/${documentId}/versions`);
+    return Array.isArray(data) ? data : [];
+  },
+  async documentAudit(institutionId: number, studentId: number): Promise<EducationRecord[]> {
+    const { data } = await api.get<EducationRecord[]>(`/education/institutions/${institutionId}/students/${studentId}/documents/audit`);
+    return Array.isArray(data) ? data : [];
+  },
+  async recordDocumentDownload(institutionId: number, documentId: number): Promise<EducationRecord> {
+    const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/documents/${documentId}/download`, {});
+    return data;
+  },
+  async studentLifecycle(institutionId: number, studentId: number): Promise<EducationRecord> {
+    const { data } = await api.get<EducationRecord>(`/education/institutions/${institutionId}/students/${studentId}/lifecycle`);
+    return data;
   },
   async simulateEdusysWebhook(institutionId: number, payload?: EducationRecord): Promise<EducationRecord> {
     const { data } = await api.post<EducationRecord>(`/education/institutions/${institutionId}/edusys/webhooks/simulate`, payload ?? {});

@@ -1,5 +1,4 @@
-import { CONFIG } from '@/constants/config';
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? CONFIG.API_BASE_URL + '/api';
+import { apiClient } from './apiClient';
 
 export interface GoldPrice {
   per_gram_22k: number;
@@ -63,36 +62,35 @@ const FALLBACK_HISTORY: GoldTransaction[] = [
 export const goldService = {
   async getPrice(): Promise<GoldPrice> {
     try {
-      const r = await fetch(`${API_BASE}/v1/gold/price`);
-      if (r.ok) { const d = await r.json(); if (d?.per_gram_24k) return d; }
+      const { data: d } = await apiClient.get<GoldPrice>('/v1/gold/price');
+      if (d?.per_gram_24k) return d;
     } catch {}
     return FALLBACK_PRICE;
   },
 
   async getHoldings(): Promise<GoldHolding[]> {
     try {
-      const r = await fetch(`${API_BASE}/v1/gold/holdings`, { headers: { 'Content-Type': 'application/json' } });
-      if (r.ok) { const d = await r.json(); if (Array.isArray(d)) return d; }
+      const { data: d } = await apiClient.get<GoldHolding[]>('/v1/gold/holdings');
+      if (Array.isArray(d)) return d;
     } catch {}
     return [FALLBACK_HOLDING];
   },
 
   async getHistory(): Promise<GoldTransaction[]> {
     try {
-      const r = await fetch(`${API_BASE}/v1/gold/transactions`);
-      if (r.ok) { const d = await r.json(); if (Array.isArray(d)) return d; }
+      const { data: d } = await apiClient.get<GoldTransaction[]>('/v1/gold/transactions');
+      if (Array.isArray(d)) return d;
     } catch {}
     return FALLBACK_HISTORY;
   },
 
   async buy(amountInr: number, purity: '22K' | '24K'): Promise<GoldBuyResult> {
     try {
-      const r = await fetch(`${API_BASE}/v1/gold/buy`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount_inr: amountInr, purity }),
+      const { data: d } = await apiClient.post<GoldBuyResult>('/v1/gold/buy', {
+        amount_inr: amountInr,
+        purity,
       });
-      if (r.ok) { const d = await r.json(); if (d?.upi_intent_url) return d; }
+      if (d?.upi_intent_url) return d;
     } catch {}
     const price = purity === '24K' ? FALLBACK_PRICE.per_gram_24k : FALLBACK_PRICE.per_gram_22k;
     const grams = amountInr / price;
@@ -108,12 +106,11 @@ export const goldService = {
 
   async sell(grams: number, purity: '22K' | '24K'): Promise<{ transaction_ref: string; amount: number }> {
     try {
-      const r = await fetch(`${API_BASE}/v1/gold/sell`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ grams, purity }),
+      const { data: d } = await apiClient.post<{ transaction_ref: string; amount: number }>('/v1/gold/sell', {
+        grams,
+        purity,
       });
-      if (r.ok) { const d = await r.json(); if (d?.transaction_ref) return d; }
+      if (d?.transaction_ref) return d;
     } catch {}
     const price = purity === '24K' ? FALLBACK_PRICE.per_gram_24k : FALLBACK_PRICE.per_gram_22k;
     return { transaction_ref: `MANA-GOLD-SELL-${Date.now()}`, amount: Math.round(grams * price) };

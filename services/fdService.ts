@@ -1,5 +1,4 @@
-import { CONFIG } from '@/constants/config';
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? CONFIG.API_BASE_URL + '/api';
+import { apiClient } from './apiClient';
 
 export interface FDProduct {
   id: string;
@@ -120,24 +119,24 @@ function calcMaturity(principal: number, ratePercent: number, months: number): n
 export const fdService = {
   async getProducts(): Promise<FDProduct[]> {
     try {
-      const r = await fetch(`${API_BASE}/v1/fd/products`);
-      if (r.ok) { const d = await r.json(); if (Array.isArray(d) && d.length > 0) return d; }
+      const { data } = await apiClient.get<FDProduct[]>('/v1/fd/products');
+      if (Array.isArray(data) && data.length > 0) return data;
     } catch {}
     return FD_PRODUCTS;
   },
 
   async getMyFDs(): Promise<FDBooking[]> {
     try {
-      const r = await fetch(`${API_BASE}/v1/fd/my-fds`);
-      if (r.ok) { const d = await r.json(); if (Array.isArray(d)) return d; }
+      const { data } = await apiClient.get<FDBooking[]>('/v1/fd/my-fds');
+      if (Array.isArray(data)) return data;
     } catch {}
     return MY_FDS;
   },
 
   async book(payload: { product_id: string; principal: number; tenure_months: number; rate: number }): Promise<FDBookResult> {
     try {
-      const r = await fetch(`${API_BASE}/v1/fd/book`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      if (r.ok) { const d = await r.json(); if (d?.fd_number) return d; }
+      const { data } = await apiClient.post<FDBookResult>('/v1/fd/book', payload);
+      if (data?.fd_number) return data;
     } catch {}
     const fdNo = `MANA-FD-${Date.now()}`;
     const tr = `MANA-FD-${Date.now()}`;

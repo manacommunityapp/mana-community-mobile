@@ -1,5 +1,4 @@
-import { CONFIG } from '@/constants/config';
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? CONFIG.API_BASE_URL + '/api';
+import { apiClient } from './apiClient';
 
 export type FundCategory = 'ELSS' | 'LARGE_CAP' | 'MID_CAP' | 'SMALL_CAP' | 'INDEX' | 'LIQUID' | 'HYBRID';
 
@@ -72,37 +71,38 @@ const FALLBACK_SIPS: SipMandate[] = [
 export const mutualFundService = {
   async getFunds(category?: FundCategory): Promise<MutualFund[]> {
     try {
-      const url = category ? `${API_BASE}/v1/mf/funds?category=${category}` : `${API_BASE}/v1/mf/funds`;
-      const r = await fetch(url);
-      if (r.ok) { const d = await r.json(); if (Array.isArray(d) && d.length > 0) return d; }
+      const url = category ? `/v1/mf/funds?category=${category}` : '/v1/mf/funds';
+      const { data: d } = await apiClient.get<MutualFund[]>(url);
+      if (Array.isArray(d) && d.length > 0) return d;
     } catch {}
     return category ? FALLBACK_FUNDS.filter(f => f.category === category) : FALLBACK_FUNDS;
   },
 
   async getHoldings(): Promise<MFHolding[]> {
     try {
-      const r = await fetch(`${API_BASE}/v1/mf/holdings`);
-      if (r.ok) { const d = await r.json(); if (Array.isArray(d)) return d; }
+      const { data: d } = await apiClient.get<MFHolding[]>('/v1/mf/holdings');
+      if (Array.isArray(d)) return d;
     } catch {}
     return FALLBACK_HOLDINGS;
   },
 
   async getSips(): Promise<SipMandate[]> {
     try {
-      const r = await fetch(`${API_BASE}/v1/mf/sips`);
-      if (r.ok) { const d = await r.json(); if (Array.isArray(d)) return d; }
+      const { data: d } = await apiClient.get<SipMandate[]>('/v1/mf/sips');
+      if (Array.isArray(d)) return d;
     } catch {}
     return FALLBACK_SIPS;
   },
 
   async invest(fundId: string, amount: number, type: 'SIP' | 'LUMPSUM', sipDate?: number): Promise<InvestResult> {
     try {
-      const r = await fetch(`${API_BASE}/v1/mf/invest`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fund_id: fundId, amount, type, sip_date: sipDate }),
+      const { data: d } = await apiClient.post<InvestResult>('/v1/mf/invest', {
+        fund_id: fundId,
+        amount,
+        type,
+        sip_date: sipDate,
       });
-      if (r.ok) { const d = await r.json(); if (d?.upi_intent_url) return d; }
+      if (d?.upi_intent_url) return d;
     } catch {}
     const fund = FALLBACK_FUNDS.find(f => f.id === fundId);
     const units = fund ? Math.round((amount / fund.nav) * 1000) / 1000 : 0;
@@ -117,10 +117,10 @@ export const mutualFundService = {
   },
 
   async pauseSip(sipId: string): Promise<void> {
-    try { await fetch(`${API_BASE}/v1/mf/sips/${sipId}/pause`, { method: 'POST' }); } catch {}
+    try { await apiClient.post(`/v1/mf/sips/${sipId}/pause`); } catch {}
   },
 
   async cancelSip(sipId: string): Promise<void> {
-    try { await fetch(`${API_BASE}/v1/mf/sips/${sipId}/cancel`, { method: 'DELETE' }); } catch {}
+    try { await apiClient.delete(`/v1/mf/sips/${sipId}/cancel`); } catch {}
   },
 };

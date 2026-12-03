@@ -1,5 +1,4 @@
-import { CONFIG } from '@/constants/config';
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? CONFIG.API_BASE_URL + '/api';
+import { apiClient } from './apiClient';
 
 export interface LoanOffer {
   id: string;
@@ -107,25 +106,25 @@ function calcEMI(principal: number, annualRate: number, months: number): number 
 export const loanService = {
   async getOffers(type?: LoanOffer['type']): Promise<LoanOffer[]> {
     try {
-      const url = type ? `${API_BASE}/v1/loans/offers?type=${type}` : `${API_BASE}/v1/loans/offers`;
-      const r = await fetch(url);
-      if (r.ok) { const d = await r.json(); if (Array.isArray(d) && d.length > 0) return d; }
+      const url = type ? `/v1/loans/offers?type=${type}` : '/v1/loans/offers';
+      const { data: d } = await apiClient.get<LoanOffer[]>(url);
+      if (Array.isArray(d) && d.length > 0) return d;
     } catch {}
     return type ? LOAN_OFFERS.filter(o => o.type === type) : LOAN_OFFERS;
   },
 
   async getMyLoans(): Promise<LoanApplication[]> {
     try {
-      const r = await fetch(`${API_BASE}/v1/loans/my-loans`);
-      if (r.ok) { const d = await r.json(); if (Array.isArray(d)) return d; }
+      const { data: d } = await apiClient.get<LoanApplication[]>('/v1/loans/my-loans');
+      if (Array.isArray(d)) return d;
     } catch {}
     return MY_LOANS;
   },
 
   async apply(payload: { offer_id: string; amount: number; tenure_months: number; rate: number }): Promise<LoanApplyResult> {
     try {
-      const r = await fetch(`${API_BASE}/v1/loans/apply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      if (r.ok) { const d = await r.json(); if (d?.application_id) return d; }
+      const { data: d } = await apiClient.post<LoanApplyResult>('/v1/loans/apply', payload);
+      if (d?.application_id) return d;
     } catch {}
     const appId = `MANA-LOAN-${Date.now()}`;
     const emi = calcEMI(payload.amount, payload.rate, payload.tenure_months);

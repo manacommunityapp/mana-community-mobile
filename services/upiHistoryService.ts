@@ -1,5 +1,4 @@
-import { CONFIG } from '@/constants/config';
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? CONFIG.API_BASE_URL + '/api';
+import { apiClient } from './apiClient';
 
 export type TxnType = 'BILL' | 'RECHARGE' | 'TRANSFER_SENT' | 'TRANSFER_RECEIVED' | 'INVESTMENT' | 'ENTERTAINMENT' | 'LOAN_EMI';
 export type TxnStatus = 'SUCCESS' | 'PENDING' | 'FAILED';
@@ -66,11 +65,8 @@ export type TxnFilter = 'ALL' | TxnType;
 export const upiHistoryService = {
   async getTransactions(): Promise<UpiTransaction[]> {
     try {
-      const resp = await fetch(`${API_BASE}/v1/upi/history`);
-      if (resp.ok) {
-        const d = await resp.json();
-        if (Array.isArray(d) && d.length > 0) return d;
-      }
+      const { data: d } = await apiClient.get<UpiTransaction[]>('/v1/upi/history');
+      if (Array.isArray(d) && d.length > 0) return d;
     } catch {}
     return MOCK_TRANSACTIONS;
   },
