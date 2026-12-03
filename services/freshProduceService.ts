@@ -140,49 +140,36 @@ export const FALLBACK_PRODUCTS: FreshProduct[] = [
 
 export const freshProduceService = {
   getProducts: async (communityId?: number): Promise<FreshProduct[]> => {
-    try {
-      const query = communityId ? `?communityId=${communityId}` : '';
-      const res = await apiClient.get<any>(`/fresh/products${query}`);
-      const data = res.data?.data || res.data;
-      if (Array.isArray(data) && data.length > 0) {
-        return data.map((item: any, idx: number) => ({
-          ...item,
-          price: Number(item.price) || 0,
-          category: item.category || FALLBACK_PRODUCTS[idx % FALLBACK_PRODUCTS.length].category,
-        }));
-      }
-      return FALLBACK_PRODUCTS;
-    } catch {
-      return FALLBACK_PRODUCTS;
+    const query = communityId ? `?communityId=${communityId}` : '';
+    const res = await apiClient.get<any>(`/fresh/products${query}`);
+    const data = res.data?.data ?? res.data;
+    if (!Array.isArray(data)) {
+      throw new Error('Unexpected response from fresh produce catalog.');
     }
+    return data.map((item: any, idx: number) => ({
+      ...item,
+      price: Number(item.price) || 0,
+      category: item.category || FALLBACK_PRODUCTS[idx % FALLBACK_PRODUCTS.length].category,
+    }));
   },
 
   getProduct: async (id: number): Promise<FreshProduct | null> => {
-    try {
-      const res = await apiClient.get<any>(`/fresh/products/${id}`);
-      return res.data?.data || res.data || null;
-    } catch {
-      return FALLBACK_PRODUCTS.find(p => p.id === id) || null;
-    }
+    const res = await apiClient.get<any>(`/fresh/products/${id}`);
+    return res.data?.data ?? res.data ?? null;
   },
 
   getMyOrders: async (): Promise<FreshOrder[]> => {
-    try {
-      const res = await apiClient.get<any>('/fresh/orders');
-      const data = res.data?.data || res.data;
-      return Array.isArray(data) ? data : [];
-    } catch {
-      return [];
+    const res = await apiClient.get<any>('/fresh/orders');
+    const data = res.data?.data ?? res.data;
+    if (!Array.isArray(data)) {
+      throw new Error('Unexpected response while loading fresh orders.');
     }
+    return data;
   },
 
   getOrder: async (id: number): Promise<FreshOrder | null> => {
-    try {
-      const res = await apiClient.get<any>(`/fresh/orders/${id}`);
-      return res.data?.data || res.data || null;
-    } catch {
-      return null;
-    }
+    const res = await apiClient.get<any>(`/fresh/orders/${id}`);
+    return res.data?.data ?? res.data ?? null;
   },
 
   placeOrder: async (data: PlaceFreshOrderRequest): Promise<FreshOrder> => {

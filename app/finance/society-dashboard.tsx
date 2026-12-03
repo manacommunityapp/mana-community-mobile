@@ -9,6 +9,7 @@ import { COLORS, SPACING, RADIUS, SHADOWS, FONTS } from '@/constants/config';
 import { THEME } from '@/constants/theme';
 import { useQuery } from '@tanstack/react-query';
 import { societyFinanceService } from '@/services/societyFinanceService';
+import { budgetService } from '@/services/budgetService';
 
 export default function SocietyTreasuryDashboard() {
   const router = useRouter();
@@ -20,19 +21,24 @@ export default function SocietyTreasuryDashboard() {
     queryFn: societyFinanceService.getDashboardSummary,
   });
 
+  const { data: budgetSummary, refetch: refetchBudget } = useQuery({
+    queryKey: ['society-budget-summary'],
+    queryFn: () => budgetService.getBudgetSummary(),
+  });
+
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await refetch();
+      await Promise.all([refetch(), refetchBudget()]);
     } finally {
       setRefreshing(false);
     }
   };
 
-  const totalBudget = 4800000;
-  const totalExpenses = finSummary?.pendingPayables ?? 3950000;
-  const reserveFund = finSummary ? finSummary.sinkingFundBalance + finSummary.fixedDepositsBalance : 12500000;
-  const totalCollections = finSummary?.totalCollected ?? 4250000;
+  const totalBudget = budgetSummary?.totalBudget ?? 0;
+  const totalExpenses = finSummary?.pendingPayables ?? budgetSummary?.totalExpenses ?? 0;
+  const reserveFund = finSummary ? (finSummary.sinkingFundBalance ?? 0) + (finSummary.fixedDepositsBalance ?? 0) : 0;
+  const totalCollections = finSummary?.totalCollected ?? 0;
 
   return (
     <View style={s.container}>
@@ -91,7 +97,7 @@ export default function SocietyTreasuryDashboard() {
             <View style={s.gainPill}>
               <Ionicons name="trending-up" size={12} color={THEME.brandDark} />
               <Text style={s.gainPillText}>
-                {finSummary ? `${finSummary.collectionRate}% rate` : '+8.4% MoM'}
+                {finSummary ? `${finSummary.collectionRate}% rate` : '0% rate'}
               </Text>
             </View>
           </View>
@@ -107,17 +113,17 @@ export default function SocietyTreasuryDashboard() {
 
           <View style={s.metricCard}>
             <Text style={s.cardLabel}>Outstanding Dues</Text>
-            <Text style={s.cardValue}>₹{(finSummary?.outstandingReceivables ?? 137500).toLocaleString('en-IN')}</Text>
+            <Text style={s.cardValue}>₹{(finSummary?.outstandingReceivables ?? 0).toLocaleString('en-IN')}</Text>
             <View style={[s.gainPill, { backgroundColor: THEME.amberLight }]}>
               <Text style={[s.gainPillText, { color: '#B45309' }]}>
-                {finSummary?.pendingApprovalsCount ?? 3} pending approvals
+                {finSummary?.pendingApprovalsCount ?? 0} pending approvals
               </Text>
             </View>
           </View>
 
           <View style={s.metricCard}>
             <Text style={s.cardLabel}>Vendor Payables</Text>
-            <Text style={s.cardValue}>₹{(finSummary?.pendingPayables ?? 245000).toLocaleString('en-IN')}</Text>
+            <Text style={s.cardValue}>₹{(finSummary?.pendingPayables ?? 0).toLocaleString('en-IN')}</Text>
             <View style={[s.gainPill, { backgroundColor: '#FEE2E2' }]}>
               <Ionicons name="alert-circle-outline" size={12} color="#DC2626" />
               <Text style={[s.gainPillText, { color: '#DC2626' }]}>Bills Due</Text>
@@ -129,33 +135,33 @@ export default function SocietyTreasuryDashboard() {
         <View style={s.sectionBlock}>
           <Text style={s.sectionHeading}>Statutory & Tax Compliance</Text>
           <View style={s.complianceCard}>
-            <View style={s.complianceRow}>
+            <TouchableOpacity style={s.complianceRow} onPress={() => router.push('/finance/statutory-tax')}>
               <View style={s.complianceIconBox}>
                 <Ionicons name="document-text-outline" size={18} color={THEME.brandDark} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={s.complianceTitle}>TDS Deducted (Sec 194C / 194J)</Text>
-                <Text style={s.complianceSub}>₹42,500 deposited for Sep 2026</Text>
+                <Text style={s.complianceTitle}>TDS Compliance (Sec 194C / 194J)</Text>
+                <Text style={s.complianceSub}>Tap to calculate or inspect live vendor TDS deductions</Text>
               </View>
               <View style={s.statusPillCompliant}>
-                <Text style={s.statusTextCompliant}>Filed & Paid</Text>
+                <Text style={s.statusTextCompliant}>Statutory</Text>
               </View>
-            </View>
+            </TouchableOpacity>
 
             <View style={s.complianceDivider} />
 
-            <View style={s.complianceRow}>
+            <TouchableOpacity style={s.complianceRow} onPress={() => router.push('/finance/society-reports')}>
               <View style={[s.complianceIconBox, { backgroundColor: THEME.indigoLight }]}>
                 <Ionicons name="shield-outline" size={18} color={THEME.indigo} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={s.complianceTitle}>GST Input Tax Credit (ITC)</Text>
-                <Text style={s.complianceSub}>₹1,18,400 eligible ITC on vendor invoices</Text>
+                <Text style={s.complianceTitle}>GST Output & Input Tax Credit (ITC)</Text>
+                <Text style={s.complianceSub}>View GSTR-1 / GSTR-3B ledger summary from backend</Text>
               </View>
               <View style={s.statusPillCompliant}>
-                <Text style={s.statusTextCompliant}>Matched</Text>
+                <Text style={s.statusTextCompliant}>Open</Text>
               </View>
-            </View>
+            </TouchableOpacity>
           </View>
         </View>
 

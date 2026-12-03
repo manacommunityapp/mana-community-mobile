@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, Modal, TouchableOpacity,
-  TextInput, ScrollView, ActivityIndicator,
+  TextInput, ScrollView, ActivityIndicator, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -110,6 +110,7 @@ export function SportsRegisterModal({ visible, onClose, onRegistered, initialEve
   // Payment Plan
   const [plan, setPlan] = useState(PLANS[0]);
   const [loading, setLoading] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [done, setDone] = useState<RegistrationRecord | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [pendingRecord, setPendingRecord] = useState<RegistrationRecord | null>(null);
@@ -265,6 +266,7 @@ export function SportsRegisterModal({ visible, onClose, onRegistered, initialEve
     setSelectedPartner(null);
     setSelectedRoster([]);
     setTeamName('');
+    setSubmitError(null);
     setLoading(false);
   };
 
@@ -276,6 +278,7 @@ export function SportsRegisterModal({ visible, onClose, onRegistered, initialEve
   // Builds the registration record and submits to the backend (after payment if required).
   const submitRegistration = useCallback(async (record: RegistrationRecord) => {
     if (!currentEvent) return;
+    setSubmitError(null);
     try {
       if (currentEvent.format === 'TEAM') {
         const memberIds = selectedRoster.map((m) => m.id);
@@ -283,29 +286,38 @@ export function SportsRegisterModal({ visible, onClose, onRegistered, initialEve
         await sportsService.registerTeam({
           teamName: teamName.trim(),
           tournamentId: currentEvent.tournamentId,
+          eventId: currentEvent.event.id,
+          categoryId: currentEvent.event.categoryId ?? undefined,
           memberUserIds: memberIds,
           logoEmoji,
-        }).catch(() => null);
+        });
       } else {
         await sportsService.registerForEvent(currentEvent.event.id, {
           eventId: currentEvent.event.id,
+          categoryId: currentEvent.event.categoryId ?? undefined,
           playerName: participantName.trim(),
           flatNumber: participantFlat.trim(),
           age: Number(participantAge) || undefined,
           gender: participantGender,
           partnerUserId: selectedPartner?.id,
-        }).catch(() => null);
+        });
       }
       queryClient.invalidateQueries({ queryKey: ['tournaments-open-dash'] });
       queryClient.invalidateQueries({ queryKey: ['tournaments-hub'] });
       queryClient.invalidateQueries({ queryKey: ['sports-my-registrations'] });
       queryClient.invalidateQueries({ queryKey: ['my-teams'] });
-    } catch {
-      // Continue to confirmation view for graceful UI feedback
-    } finally {
-      setLoading(false);
       setDone(record);
       onRegistered?.(record);
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        err?.message ||
+        'Unable to complete registration. Please check your eligibility details and try again.';
+      setSubmitError(msg);
+      Alert.alert('Registration Failed', msg);
+    } finally {
+      setLoading(false);
     }
   }, [currentEvent, selectedRoster, user, teamName, logoEmoji, participantName,
       participantFlat, participantAge, participantGender, selectedPartner,
@@ -927,6 +939,12 @@ export function SportsRegisterModal({ visible, onClose, onRegistered, initialEve
                 </View>
               )}
             </ScrollView>
+
+            {submitError && (
+              <View style={{ marginHorizontal: 16, marginBottom: 8, padding: 10, borderRadius: 10, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }}>
+                <Text style={{ color: '#991B1B', fontSize: 12, fontWeight: '600' }}>{submitError}</Text>
+              </View>
+            )}
 
             {/* Bottom Action Button Bar */}
             <View style={s.bottomBar}>

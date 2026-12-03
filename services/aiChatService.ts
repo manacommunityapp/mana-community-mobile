@@ -147,8 +147,13 @@ export const aiChatService = {
       });
     }
 
-    // High-fidelity fallback generated from knowledge base
-    return generateFallbackResponse(message, conversationId);
+    // Offline society FAQ fallback (marked explicitly so UI never presents it as live AI output)
+    const fallback = generateFallbackResponse(message, conversationId);
+    return {
+      ...fallback,
+      isOfflineFallback: true,
+      reply: `_[Offline Society FAQ — Live AI assistant unavailable]_\n\n${fallback.reply}`,
+    };
   },
 
   /**
@@ -361,10 +366,11 @@ function generateFallbackResponse(query: string, conversationId?: number): AiCha
     };
   }
 
-  // Default general intelligence reply
+  // Default offline reply
   return {
     conversationId: convId,
-    reply: `I've analyzed your question regarding "${query}".\n\n• **Community Tools**: I'm wired to **66 backend tools** covering amenity reservations, maintenance dues, visitor passes, sports tournaments, and official society circulars.\n• **Quick Help**: You can ask about pool rules, overdue maintenance bills, visitor OTPs, badminton court availability, or emergency contacts.\n\nFeel free to choose a prompt from the quick suggestion chips above!`,
+    isOfflineFallback: true,
+    reply: `I couldn't reach the live AI assistant for "${query}".\n\n• **Offline Mode**: Cached answers cover swimming pool rules, maintenance guidelines, visitor passes, parking, emergencies, and sports facilities.\n• **Live Account Data**: Reconnect to query live balances, bookings, and society circulars.`,
     timestamp: new Date().toISOString(),
   };
 }

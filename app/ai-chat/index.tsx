@@ -163,7 +163,7 @@ export default function AiChatScreen() {
       const fallbackReply: ChatMessage = {
         id: `ai-err-${Date.now()}`,
         sender: 'assistant',
-        text: `Here is the society information for "${query}":\n\n• **Facility Bookings**: Reserve the Clubhouse, Badminton Courts, and Swimming Pool under Facilities.\n• **Estate Office**: Open 9:00 AM – 6:00 PM on weekdays.\n• **Security Gate**: Main gate intercom available 24x7 from Gate Passes.`,
+        text: `_[Offline Mode — Live AI assistant unavailable]_\n\nCould not reach the live AI service for "${query}". General help:\n\n• **Facility Bookings**: Reserve Clubhouse & courts under Facilities.\n• **Estate Office**: Open 9:00 AM – 6:00 PM on weekdays.\n• **Security Gate**: Main gate intercom available 24x7 from Gate Passes.`,
         timestamp: new Date(),
         actions: aiChatService.getSuggestedActions(query),
       };

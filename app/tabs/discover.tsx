@@ -7,15 +7,13 @@ import {
   Pressable,
   Animated,
   StyleSheet,
-  Dimensions,
   StatusBar,
   TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { THEME } from '@/constants/theme';
-import { COLORS, FONTS, RADIUS, SHADOWS, SPACING } from '@/constants/config';
+import { FONTS, RADIUS, SHADOWS, SPACING } from '@/constants/config';
 import { useAppTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -374,13 +372,13 @@ export default function DiscoverScreen() {
             </Text>
           </View>
           <TouchableOpacity
-            style={[styles.aiPill, { backgroundColor: '#EDE9FE' }]}
+            style={[styles.aiPill, { backgroundColor: palette.primaryLight }]}
             onPress={() => router.push('/ai-chat')}
             accessibilityRole="button"
             accessibilityLabel="AI Concierge"
           >
-            <Ionicons name="sparkles" size={14} color="#7C3AED" />
-            <Text style={styles.aiPillText}>AI Concierge</Text>
+            <Ionicons name="sparkles" size={14} color={palette.link} />
+            <Text style={[styles.aiPillText, { color: palette.link }]}>AI Concierge</Text>
           </TouchableOpacity>
         </View>
 
@@ -396,8 +394,8 @@ export default function DiscoverScreen() {
           <Text style={[styles.searchPlaceholder, { color: palette.textSecondary }]}>
             Search services, events, items, food & neighbors...
           </Text>
-          <View style={styles.searchBadge}>
-            <Text style={styles.searchBadgeText}>ALL HUBS</Text>
+          <View style={[styles.searchBadge, { backgroundColor: palette.surfaceSubtle }]}>
+            <Text style={[styles.searchBadgeText, { color: palette.textSecondary }]}>ALL HUBS</Text>
           </View>
         </TouchableOpacity>
 
@@ -415,8 +413,8 @@ export default function DiscoverScreen() {
                 style={[
                   styles.filterChip,
                   {
-                    backgroundColor: isActive ? COLORS.primary : palette.surface,
-                    borderColor: isActive ? COLORS.primary : palette.borderLight,
+                    backgroundColor: isActive ? palette.primary : palette.surface,
+                    borderColor: isActive ? palette.primary : palette.borderLight,
                   },
                 ]}
                 onPress={() => setSelectedGroup(f.key)}
@@ -449,18 +447,18 @@ export default function DiscoverScreen() {
             <Text style={[styles.roleSectionTitle, { color: palette.text }]}>Admin Operations</Text>
             <View style={styles.roleRow}>
               <TouchableOpacity
-                style={[styles.roleCard, { backgroundColor: '#F1F5F9' }]}
+                style={[styles.roleCard, { backgroundColor: palette.surfaceSubtle }]}
                 onPress={() => router.push('/admin-role/tabs/dashboard' as any)}
               >
-                <Ionicons name="shield-checkmark" size={20} color="#1E293B" />
-                <Text style={styles.roleCardText}>Admin Console</Text>
+                <Ionicons name="shield-checkmark" size={20} color={palette.isDark ? palette.link : '#1E293B'} />
+                <Text style={[styles.roleCardText, { color: palette.text }]}>Admin Console</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.roleCard, { backgroundColor: '#CCFBF1' }]}
+                style={[styles.roleCard, { backgroundColor: palette.surfaceSubtle }]}
                 onPress={() => router.push('/governance')}
               >
-                <Ionicons name="ribbon" size={20} color="#0F766E" />
-                <Text style={styles.roleCardText}>Governance</Text>
+                <Ionicons name="ribbon" size={20} color={palette.isDark ? palette.success : '#0F766E'} />
+                <Text style={[styles.roleCardText, { color: palette.text }]}>Governance</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -471,25 +469,25 @@ export default function DiscoverScreen() {
             <Text style={[styles.roleSectionTitle, { color: palette.text }]}>Security & Gate</Text>
             <View style={styles.roleRow}>
               <TouchableOpacity
-                style={[styles.roleCard, { backgroundColor: '#FEF3C7' }]}
+                style={[styles.roleCard, { backgroundColor: palette.surfaceSubtle }]}
                 onPress={() => router.push('/guard/tabs/dashboard' as any)}
               >
-                <Ionicons name="shield" size={20} color="#B45309" />
-                <Text style={styles.roleCardText}>Gate Portal</Text>
+                <Ionicons name="shield" size={20} color={palette.isDark ? palette.warning : '#B45309'} />
+                <Text style={[styles.roleCardText, { color: palette.text }]}>Gate Portal</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.roleCard, { backgroundColor: '#EEF2FF' }]}
+                style={[styles.roleCard, { backgroundColor: palette.surfaceSubtle }]}
                 onPress={() => router.push('/guard/walk-in' as any)}
               >
-                <Ionicons name="person-add" size={20} color="#4338CA" />
-                <Text style={styles.roleCardText}>Walk-In</Text>
+                <Ionicons name="person-add" size={20} color={palette.link} />
+                <Text style={[styles.roleCardText, { color: palette.text }]}>Walk-In</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.roleCard, { backgroundColor: '#FEE2E2' }]}
+                style={[styles.roleCard, { backgroundColor: palette.surfaceSubtle }]}
                 onPress={() => router.push('/guard/cctv' as any)}
               >
-                <Ionicons name="videocam" size={20} color="#DC2626" />
-                <Text style={styles.roleCardText}>CCTV</Text>
+                <Ionicons name="videocam" size={20} color={palette.danger} />
+                <Text style={[styles.roleCardText, { color: palette.text }]}>CCTV</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -500,18 +498,18 @@ export default function DiscoverScreen() {
             <Text style={[styles.roleSectionTitle, { color: palette.text }]}>Vendor Workspace</Text>
             <View style={styles.roleRow}>
               <TouchableOpacity
-                style={[styles.roleCard, { backgroundColor: '#F5F3FF' }]}
+                style={[styles.roleCard, { backgroundColor: palette.surfaceSubtle }]}
                 onPress={() => router.push('/vendor/tabs/dashboard' as any)}
               >
-                <Ionicons name="construct" size={20} color="#7C3AED" />
-                <Text style={styles.roleCardText}>Vendor Portal</Text>
+                <Ionicons name="construct" size={20} color={palette.link} />
+                <Text style={[styles.roleCardText, { color: palette.text }]}>Vendor Portal</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.roleCard, { backgroundColor: '#D1FAE5' }]}
+                style={[styles.roleCard, { backgroundColor: palette.surfaceSubtle }]}
                 onPress={() => router.push('/vendor/settlements' as any)}
               >
-                <Ionicons name="cash" size={20} color="#059669" />
-                <Text style={styles.roleCardText}>Payouts</Text>
+                <Ionicons name="cash" size={20} color={palette.success} />
+                <Text style={[styles.roleCardText, { color: palette.text }]}>Payouts</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -523,21 +521,21 @@ export default function DiscoverScreen() {
           onPress={() => router.push('/discover' as any)}
           activeOpacity={0.8}
         >
-          <View style={styles.talentIconWrap}>
-            <Ionicons name="people-circle-outline" size={32} color="#7C3AED" />
+          <View style={[styles.talentIconWrap, { backgroundColor: palette.primaryLight }]}>
+            <Ionicons name="people-circle-outline" size={32} color={palette.link} />
           </View>
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Text style={[styles.talentTitle, { color: palette.text }]}>Community Directory</Text>
-              <View style={styles.talentPill}>
-                <Text style={styles.talentPillText}>AI MATCH</Text>
+              <View style={[styles.talentPill, { backgroundColor: palette.primaryLight }]}>
+                <Text style={[styles.talentPillText, { color: palette.link }]}>AI MATCH</Text>
               </View>
             </View>
             <Text style={[styles.talentDesc, { color: palette.textSecondary }]}>
               Discover doctor neighbors, badminton partners, tutors & skills in your society
             </Text>
           </View>
-          <Ionicons name="arrow-forward" size={18} color="#7C3AED" />
+          <Ionicons name="arrow-forward" size={18} color={palette.link} />
         </TouchableOpacity>
 
         {/* 12 Category Hub Cards */}
@@ -558,7 +556,7 @@ export default function DiscoverScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.background ?? '#FAF8FF',
+    backgroundColor: '#FAF8FF',
   },
   header: {
     width: '100%',
@@ -628,12 +626,14 @@ const styles = StyleSheet.create({
   },
   filterChip: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: RADIUS.full,
     borderWidth: 1,
   },
   filterChipText: {
-    fontSize: 11,
+    fontSize: 12,
     fontFamily: FONTS.medium,
   },
   listContent: {

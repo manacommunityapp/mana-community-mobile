@@ -97,7 +97,7 @@ interface AuthState {
   loadUser: () => Promise<void>;
   updateUser: (user: UserProfileResponse) => void;
   switchPersona: (persona: UserPersona) => void;
-  switchCommunity: (communityId: number) => Promise<SwitchCommunityResponse>;
+  switchCommunity: (communityId: number, flatId?: number) => Promise<SwitchCommunityResponse>;
 }
 
 export function computeEffectivePermissions(roles: string[], directPermissions?: string[]): string[] {
@@ -639,8 +639,8 @@ export const useAuth = create<AuthState>((set, get) => ({
     });
   },
 
-  switchCommunity: async (communityId: number) => {
-    const res = await switchActiveCommunityContext(communityId);
+  switchCommunity: async (communityId: number, flatId?: number) => {
+    const res = await switchActiveCommunityContext(communityId, flatId);
     await get().loadUser();
     return res;
   },

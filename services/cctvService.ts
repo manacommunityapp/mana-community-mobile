@@ -26,12 +26,18 @@ export const cctvService = {
   },
 
   async getSnapshot(cameraId: number): Promise<SnapshotResult> {
-    const res = await api.post<SnapshotResult>(`/security/cameras/${cameraId}/snapshot`);
-    return res.data;
+    const res = await api.post<any>(`/security/cameras/${cameraId}/snapshot`);
+    return {
+      url: res.data?.url ?? res.data?.snapshotUrl ?? '',
+      capturedAt: res.data?.capturedAt ?? res.data?.takenAt ?? new Date().toISOString(),
+    };
   },
 
   async refreshSnapshot(cameraId: number): Promise<SnapshotResult> {
-    const res = await api.post<SnapshotResult>(`/security/cameras/${cameraId}/snapshot`);
-    return res.data;
+    const res = await api.post<any>(`/security/cameras/${cameraId}/snapshot`);
+    return {
+      url: res.data?.url ?? res.data?.snapshotUrl ?? '',
+      capturedAt: res.data?.capturedAt ?? res.data?.takenAt ?? new Date().toISOString(),
+    };
   },
 };

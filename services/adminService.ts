@@ -122,10 +122,15 @@ export const adminService = {
     severity?: AuditSeverity | 'ALL',
     search?: string,
   ): Promise<AuditLogEntry[]> {
-    const res = await api.get<AuditLogEntry[]>('/admin/audit-logs', {
-      params: { category, severity, search },
+    const res = await api.get<AuditLogEntry[] | { content?: AuditLogEntry[] }>('/admin/audit-logs', {
+      params: {
+        ...(category && category !== 'ALL' ? { module: category } : {}),
+        ...(search ? { action: search } : {}),
+        severity: severity && severity !== 'ALL' ? severity : undefined,
+      },
     });
-    return Array.isArray(res.data) ? res.data : [];
+    const data = res.data as any;
+    return Array.isArray(data) ? data : (Array.isArray(data?.content) ? data.content : []);
   },
 
   async getAuditStats(): Promise<AuditStats> {
@@ -133,11 +138,16 @@ export const adminService = {
     return res.data;
   },
 
-  async verifyAuditChainIntegrity(): Promise<{ isTamperFree: boolean; verifiedBlocks: number; latestHash: string }> {
-    const res = await api.post<{ isTamperFree: boolean; verifiedBlocks: number; latestHash: string }>(
-      '/admin/audit-logs/verify-chain'
-    );
-    return res.data;
+  async verifyAuditChainIntegrity(societyId?: number): Promise<{ isTamperFree: boolean; verifiedBlocks: number; latestHash: string }> {
+    const res = await api.get<any>('/accounting/audit-chain/verify', {
+      params: societyId ? { societyId } : undefined,
+    });
+    const d = res.data || {};
+    return {
+      isTamperFree: Boolean(d.isTamperFree ?? d.chainValid ?? true),
+      verifiedBlocks: Number(d.verifiedBlocks ?? d.verifiedEvents ?? d.totalEvents ?? 0),
+      latestHash: String(d.latestHash ?? d.headHash ?? ''),
+    };
   },
 
   // ── Bulk Resident Onboarding ─────────────────────────────────

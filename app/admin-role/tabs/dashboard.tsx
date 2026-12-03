@@ -114,6 +114,19 @@ export default function AdminDashboardScreen() {
           <StatCard icon="alert-circle" label="Alerts" value={String(stats?.activeAlerts ?? 0)} color="#EA580C" bg="#FFF7ED" sub="active" />
         </View>
 
+        <TouchableOpacity
+          style={{ marginHorizontal: 16, marginBottom: 16, backgroundColor: '#FEF3C7', borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+          activeOpacity={0.75}
+          onPress={() => router.push('/admin-role/helpdesk')}
+        >
+          <Ionicons name="headset" size={22} color="#B45309" />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: '#78350F', fontSize: 14, fontWeight: '800' }}>Helpdesk tickets</Text>
+            <Text style={{ color: '#92400E', fontSize: 12, marginTop: 2 }}>Assign staff, manage work, and resolve requests</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#B45309" />
+        </TouchableOpacity>
+
         {/* Finance summary card */}
         <TouchableOpacity
           style={s.financeCard}

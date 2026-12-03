@@ -37,8 +37,12 @@ export async function fetchMyCommunities(): Promise<MultiCommunityListResponse> 
   return data;
 }
 
-export async function switchActiveCommunityContext(communityId: number): Promise<SwitchCommunityResponse> {
-  const { data } = await apiClient.post<SwitchCommunityResponse>('/auth/switch-community', { communityId });
+export async function switchActiveCommunityContext(
+  communityId: number,
+  flatId?: number,
+): Promise<SwitchCommunityResponse> {
+  const payload = flatId != null ? { communityId, flatId } : { communityId };
+  const { data } = await apiClient.post<SwitchCommunityResponse>('/auth/switch-community', payload);
   if (data.token) {
     await tokenStore.setAccess(data.token);
   }

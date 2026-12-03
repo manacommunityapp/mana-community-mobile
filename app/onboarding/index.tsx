@@ -7,7 +7,6 @@ import {
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import {
@@ -86,7 +85,9 @@ export default function WelcomeScreen() {
             onPress={() => router.push('/onboarding/tour')}
             activeOpacity={0.8}
           >
-            <Ionicons name="sparkles" size={11} color="#FBBF24" />
+            <Text style={s.tourIcon} accessibilityElementsHidden>
+              ✦
+            </Text>
             <Text style={s.tourBtnText}>App Tour</Text>
           </TouchableOpacity>
         </Animated.View>
@@ -145,7 +146,7 @@ export default function WelcomeScreen() {
               <View style={s.pulseStatsRow}>
                 <View style={s.pulseStatCol}>
                   <View style={s.pulseIconRow}>
-                    <Ionicons name="people" size={12} color="#60A5FA" />
+                    <Text style={{ color: '#60A5FA', fontSize: 12 }}>●</Text>
                     <Text style={s.pulseStatLabel}>RESIDENTS</Text>
                   </View>
                   {isLoading ? (
@@ -159,7 +160,7 @@ export default function WelcomeScreen() {
 
                 <View style={s.pulseStatCol}>
                   <View style={s.pulseIconRow}>
-                    <Ionicons name="business" size={12} color="#FBBF24" />
+                    <Text style={{ color: '#FBBF24', fontSize: 12 }}>▦</Text>
                     <Text style={s.pulseStatLabel}>SOCIETIES</Text>
                   </View>
                   {isLoading ? (
@@ -173,7 +174,7 @@ export default function WelcomeScreen() {
 
                 <View style={s.pulseStatCol}>
                   <View style={s.pulseIconRow}>
-                    <Ionicons name="location" size={12} color="#34D399" />
+                    <Text style={{ color: '#34D399', fontSize: 12 }}>●</Text>
                     <Text style={s.pulseStatLabel}>CITIES</Text>
                   </View>
                   {isLoading ? (
@@ -186,7 +187,7 @@ export default function WelcomeScreen() {
 
               <View style={s.pulseTrustStrip}>
                 <View style={s.trustItem}>
-                  <Ionicons name="shield-checkmark" size={11} color="#10B981" />
+                  <Text style={{ color: '#10B981', fontSize: 11 }}>✓</Text>
                   <Text style={s.trustText}>{overview.securityLabel}</Text>
                 </View>
                 <TouchableOpacity
@@ -200,7 +201,7 @@ export default function WelcomeScreen() {
                   <Text style={s.livePillText}>
                     {isRefetching ? 'Refreshing…' : overview.isLive ? 'Live metrics' : 'Offline'}
                   </Text>
-                  <Ionicons name="refresh" size={10} color="#CBD5E1" />
+                  <Text style={{ color: '#CBD5E1', fontSize: 10 }}>↻</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -226,7 +227,7 @@ export default function WelcomeScreen() {
                   end={{ x: 1, y: 1 }}
                   style={s.primaryBtnIconCircle}
                 >
-                  <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF', fontSize: 16 }}>→</Text>
                 </LinearGradient>
               </View>
             </TouchableOpacity>
@@ -248,7 +249,7 @@ export default function WelcomeScreen() {
                   end={{ x: 1, y: 1 }}
                   style={s.signInIconBadge}
                 >
-                  <Ionicons name="log-in-outline" size={18} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF', fontSize: 18 }}>↪</Text>
                 </LinearGradient>
                 <View style={{ flex: 1 }}>
                   <Text style={s.signInBtnTitle}>Sign In to Existing Account</Text>
@@ -257,13 +258,13 @@ export default function WelcomeScreen() {
                   </Text>
                 </View>
                 <View style={s.signInArrowPill}>
-                  <Ionicons name="chevron-forward" size={15} color="#E0E7FF" />
+              <Text style={{ color: '#E0E7FF', fontSize: 15 }}>›</Text>
                 </View>
               </LinearGradient>
             </TouchableOpacity>
 
             <View style={s.footerMetaRow}>
-              <Ionicons name="lock-closed" size={9} color="rgba(255,255,255,0.4)" />
+              <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 9 }}>◆</Text>
               <Text style={s.footerMetaText} numberOfLines={1}>
                 {overview.certificationNote}
               </Text>
@@ -293,7 +294,7 @@ export default function WelcomeScreen() {
                   return (
                     <View key={soc.id} style={s.societyChipCard}>
                       <View style={s.societyAvatar}>
-                        <Ionicons name="business-outline" size={13} color="#A5B4FC" />
+                        <Text style={{ color: '#A5B4FC', fontSize: 13 }}>▦</Text>
                       </View>
                       <View style={s.societyChipBody}>
                         <Text style={s.societyChipName} numberOfLines={1}>
@@ -407,6 +408,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(251, 191, 36, 0.35)',
   },
+  tourIcon: { color: '#FBBF24', fontSize: 13, lineHeight: 14 },
   tourBtnText: {
     fontSize: 10,
     fontWeight: '800',

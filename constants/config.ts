@@ -132,6 +132,18 @@ export const GRADIENTS = {
   avatar:      ["#004AC6", "#2563EB"] as const,
 } as const;
 
+// ── Typography Scale ──────────────────────────────────────────
+export const TEXT = {
+  xs:   { fontSize: 11, lineHeight: 16 },
+  sm:   { fontSize: 13, lineHeight: 18 },
+  base: { fontSize: 15, lineHeight: 22 },
+  md:   { fontSize: 16, lineHeight: 24 },
+  lg:   { fontSize: 18, lineHeight: 26 },
+  xl:   { fontSize: 20, lineHeight: 28 },
+  xxl:  { fontSize: 24, lineHeight: 32 },
+  xxxl: { fontSize: 28, lineHeight: 36 },
+} as const;
+
 // ── Typography ─────────────────────────────────────────────────
 export const FONTS = {
   // Outfit — headings, numbers, prices, display
@@ -145,24 +157,12 @@ export const FONTS = {
   semiBold:       "DMSans-SemiBold",
   semibold:       "DMSans-SemiBold",  // alias (case-insensitive compat)
   bold:           "DMSans-Bold",
-  // Typography scale objects — use as spreads in StyleSheet: { ...FONTS.sm, color: X }
-  xs:   { fontSize: 11, lineHeight: 16 },
-  sm:   { fontSize: 13, lineHeight: 18 },
-  base: { fontSize: 15, lineHeight: 22 },
+  // Backward-compatible aliases; TEXT is the source for the shared scale.
+  xs: TEXT.xs,
+  sm: TEXT.sm,
+  base: TEXT.base,
   body: { fontSize: 14, lineHeight: 20 },
-  heading: { fontSize: 18, lineHeight: 26 },
-} as const;
-
-// ── Typography Scale ──────────────────────────────────────────
-export const TEXT = {
-  xs:   { fontSize: 11, lineHeight: 16 },
-  sm:   { fontSize: 13, lineHeight: 18 },
-  base: { fontSize: 15, lineHeight: 22 },
-  md:   { fontSize: 16, lineHeight: 24 },
-  lg:   { fontSize: 18, lineHeight: 26 },
-  xl:   { fontSize: 20, lineHeight: 28 },
-  xxl:  { fontSize: 24, lineHeight: 32 },
-  xxxl: { fontSize: 28, lineHeight: 36 },
+  heading: TEXT.lg,
 } as const;
 
 // ── Spacing ───────────────────────────────────────────────────

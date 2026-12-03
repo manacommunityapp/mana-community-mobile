@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import { inventoryService, InventoryItem } from '@/services/inventoryService';
+import api from '@/services/apiClient';
 
 type MaintenanceType = 'PREVENTIVE' | 'REPAIR' | 'INSPECTION';
 type MaintenanceStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
@@ -26,57 +27,6 @@ interface MaintenanceRecord {
   performedBy: string;
   status: MaintenanceStatus;
 }
-
-const INITIAL_RECORDS: MaintenanceRecord[] = [
-  {
-    id: 'MNT-101',
-    assetId: 1,
-    assetName: 'Schindler Passenger Lift - Tower A',
-    category: 'Elevator',
-    maintenanceDate: '2026-10-14',
-    type: 'PREVENTIVE',
-    description: 'Quarterly safety brake test, hoistway sensor alignment & motor greasing.',
-    cost: 12500,
-    performedBy: 'Schindler AMC Team',
-    status: 'SCHEDULED',
-  },
-  {
-    id: 'MNT-102',
-    assetId: 2,
-    assetName: 'Cummins 250kVA Silent DG Generator',
-    category: 'DG Set',
-    maintenanceDate: '2026-10-08',
-    type: 'INSPECTION',
-    description: 'Monthly battery voltage test, fuel water separator cleaning, oil filter check.',
-    cost: 4800,
-    performedBy: 'PowerGrid Services',
-    status: 'IN_PROGRESS',
-  },
-  {
-    id: 'MNT-103',
-    assetId: 3,
-    assetName: 'WTP Reverse Osmosis Membrane Array',
-    category: 'Water Treatment',
-    maintenanceDate: '2026-09-28',
-    type: 'PREVENTIVE',
-    description: 'High-pressure membrane chemical backwash, TDS calibration.',
-    cost: 8500,
-    performedBy: 'AquaTech Water Solutions',
-    status: 'COMPLETED',
-  },
-  {
-    id: 'MNT-104',
-    assetId: 4,
-    assetName: 'Jockey Fire Pump & Pressure Vessels',
-    category: 'Fire Safety',
-    maintenanceDate: '2026-09-20',
-    type: 'INSPECTION',
-    description: 'Hydrostatic pressure test, automatic cut-in switch calibration.',
-    cost: 3200,
-    performedBy: 'SafeFire India',
-    status: 'COMPLETED',
-  },
-];
 
 const STATUS_CONFIG: Record<MaintenanceStatus, { label: string; color: string; bg: string }> = {
   SCHEDULED:   { label: 'Scheduled',   color: '#64748B', bg: '#F1F5F9' },
@@ -98,7 +48,6 @@ export default function MaintenanceScreen() {
   const [filterType, setFilterType] = useState<string>('ALL');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [search, setSearch] = useState('');
-  const [records, setRecords] = useState<MaintenanceRecord[]>(INITIAL_RECORDS);
 
   // Modal State
   const [modalVisible, setModalVisible] = useState(false);
@@ -109,9 +58,63 @@ export default function MaintenanceScreen() {
   const [mCost, setMCost] = useState('');
   const [mPerformedBy, setMPerformedBy] = useState('');
 
+  const { data: records = [] } = useQuery<MaintenanceRecord[]>({
+    queryKey: ['inventory', 'maintenance'],
+    queryFn: async () => {
+      const res = await api.get<any[]>('/inventory/maintenance');
+      const list = Array.isArray(res.data) ? res.data : [];
+      return list.map((r: any) => ({
+        id: r.id,
+        assetId: Number(r.asset?.id ?? r.assetId ?? 0),
+        assetName: r.asset?.name ?? r.assetName ?? 'Facility Asset',
+        category: r.asset?.category ?? r.category ?? 'General',
+        maintenanceDate: r.maintenanceDate ?? r.scheduledDate ?? '',
+        type: (r.type || 'PREVENTIVE') as MaintenanceType,
+        description: r.description ?? '',
+        cost: Number(r.cost ?? 0),
+        performedBy: r.performedBy ?? 'Technician',
+        status: (r.status || 'SCHEDULED') as MaintenanceStatus,
+      }));
+    },
+  });
+
   const { data: assets = [] } = useQuery<InventoryItem[]>({
     queryKey: ['inventory', 'items'],
     queryFn: () => inventoryService.getItems(),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: async (payload: { assetId: number; body: Record<string, unknown> }) => {
+      const res = await api.post(`/inventory/maintenance/asset/${payload.assetId}`, payload.body);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['inventory', 'maintenance'] });
+      setModalVisible(false);
+      setMDesc('');
+      setMCost('');
+      setMPerformedBy('');
+      Alert.alert('Scheduled', 'Maintenance work order scheduled successfully.');
+    },
+    onError: (err: any) => {
+      Alert.alert('Failed', err?.response?.data?.message || err?.message || 'Unable to schedule maintenance.');
+    },
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: async (payload: { id: string | number; status: MaintenanceStatus }) => {
+      const res = await api.put(`/inventory/maintenance/${payload.id}/status`, null, {
+        params: { status: payload.status },
+      });
+      return res.data;
+    },
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['inventory', 'maintenance'] });
+      Alert.alert('Status Updated', `Work order marked as ${vars.status}.`);
+    },
+    onError: (err: any) => {
+      Alert.alert('Failed', err?.response?.data?.message || err?.message || 'Unable to update status.');
+    },
   });
 
   const filtered = records.filter(r => {
@@ -125,35 +128,30 @@ export default function MaintenanceScreen() {
   });
 
   const handleCreate = () => {
-    const asset = assets.find(a => String(a.id) === selectedAssetId) || { name: 'Elevator / Utility Asset', category: 'General' };
+    const assetId = parseInt(selectedAssetId, 10) || Number(assets[0]?.id ?? 0);
     if (!mDesc.trim()) {
       Alert.alert('Incomplete', 'Please provide a maintenance description.');
       return;
     }
-    const newRecord: MaintenanceRecord = {
-      id: `MNT-${Math.floor(100 + Math.random() * 900)}`,
-      assetId: parseInt(selectedAssetId) || 1,
-      assetName: asset.name,
-      category: asset.category || 'Utility',
-      maintenanceDate: mDate,
-      type: mType,
-      description: mDesc.trim(),
-      cost: parseFloat(mCost) || 0,
-      performedBy: mPerformedBy.trim() || 'Assigned Technician',
-      status: 'SCHEDULED',
-    };
-    setRecords([newRecord, ...records]);
-    setModalVisible(false);
-    setMDesc('');
-    setMCost('');
-    setMPerformedBy('');
-    Alert.alert('Scheduled', 'Maintenance work order scheduled successfully.');
+    if (!assetId) {
+      Alert.alert('No Asset Selected', 'Please select a facility asset first.');
+      return;
+    }
+    createMutation.mutate({
+      assetId,
+      body: {
+        maintenanceDate: mDate,
+        type: mType,
+        description: mDesc.trim(),
+        cost: parseFloat(mCost) || 0,
+        performedBy: mPerformedBy.trim() || 'Assigned Technician',
+        status: 'SCHEDULED',
+      },
+    });
   };
 
   const handleStatusUpdate = (id: string | number, nextStatus: MaintenanceStatus) => {
-    const updated = records.map(r => r.id === id ? { ...r, status: nextStatus } : r);
-    setRecords(updated);
-    Alert.alert('Status Updated', `Work order marked as ${nextStatus}.`);
+    statusMutation.mutate({ id, status: nextStatus });
   };
 
   // Stats

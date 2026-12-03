@@ -1,4 +1,4 @@
-import { View, Text, TouchableOpacity, StyleSheet, Dimensions } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import { CachedImage as Image } from '@/components/common/CachedImage';
 import { resolveImageUrl } from '@/utils/imageUrlUtils';
 import { useRouter } from 'expo-router';
@@ -6,8 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { formatDistanceToNow } from 'date-fns';
 import type { MarketplaceListingDto } from '@/types/api';
 import { COLORS, SHADOWS, RADIUS, FONTS } from '@/constants/config';
-
-const CARD_WIDTH = (Dimensions.get('window').width - 36) / 2;
+import { useAppTheme } from '@/context/ThemeContext';
 
 const CONDITION_LABEL: Record<string, string> = {
   NEW:      'New',
@@ -33,22 +32,25 @@ interface ListingCardProps {
 
 export function ListingCard({ listing, onSave, isSaving }: ListingCardProps) {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const { palette } = useAppTheme();
+  const cardWidth = (width - 36) / 2;
   const rawThumb = listing.imageUrls?.[0];
   const thumb  = rawThumb ? resolveImageUrl(rawThumb) : null;
   const cond   = CONDITION_CONFIG[listing.condition] ?? CONDITION_CONFIG.GOOD;
 
   return (
     <TouchableOpacity
-      style={s.card}
+      style={[s.card, { width: cardWidth, backgroundColor: palette.surface, borderColor: palette.borderLight }]}
       onPress={() => router.push(`/marketplace/${listing.id}`)}
       activeOpacity={0.85}
     >
       {/* Image */}
-      <View style={s.imageWrap}>
+      <View style={[s.imageWrap, { backgroundColor: palette.surfaceSubtle }]}>
         {thumb ? (
           <Image source={{ uri: thumb }} style={s.image} resizeMode="cover" />
         ) : (
-          <View style={s.imagePlaceholder}>
+          <View style={[s.imagePlaceholder, { backgroundColor: palette.surfaceSubtle }]}>
             <Text style={s.imagePlaceholderEmoji}>🏷️</Text>
           </View>
         )}
@@ -83,6 +85,8 @@ export function ListingCard({ listing, onSave, isSaving }: ListingCardProps) {
           style={[s.heartBtn, listing.isSaved && s.heartBtnActive]}
           onPress={(e) => { e.stopPropagation?.(); onSave?.(listing); }}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel={listing.isSaved ? 'Remove saved listing' : 'Save listing'}
           disabled={isSaving}
         >
           <Text style={s.heart}>{listing.isSaved ? '❤️' : '🤍'}</Text>
@@ -91,11 +95,11 @@ export function ListingCard({ listing, onSave, isSaving }: ListingCardProps) {
 
       {/* Info */}
       <View style={s.info}>
-        <Text style={s.title} numberOfLines={2}>{listing.title}</Text>
+        <Text style={[s.title, { color: palette.text }]} numberOfLines={2}>{listing.title}</Text>
 
         {/* Price Row */}
         <View style={s.priceRow}>
-          <Text style={s.price}>
+          <Text style={[s.price, { color: palette.text }]}>
             {listing.isFree ? 'Free' : `₹${listing.price.toLocaleString('en-IN')}`}
           </Text>
           {listing.isNegotiable && !listing.isFree && (
@@ -107,7 +111,7 @@ export function ListingCard({ listing, onSave, isSaving }: ListingCardProps) {
 
         {/* Condition + Time */}
         <View style={s.metaRow}>
-          <View style={[s.condBadge, { backgroundColor: cond.bg }]}>
+          <View style={[s.condBadge, { backgroundColor: palette.isDark ? `${cond.color}26` : cond.bg }]}>
             <Text style={s.condIcon}>{cond.icon}</Text>
             <Text style={[s.condText, { color: cond.color }]}>
               {CONDITION_LABEL[listing.condition]}
@@ -119,11 +123,11 @@ export function ListingCard({ listing, onSave, isSaving }: ListingCardProps) {
         <View style={s.footer}>
           {listing.sellerFlat ? (
             <View style={s.flatRow}>
-              <Ionicons name="home-outline" size={10} color={COLORS.textMuted} />
-              <Text style={s.flat} numberOfLines={1}>{listing.sellerFlat}</Text>
+              <Ionicons name="home-outline" size={10} color={palette.textMuted} />
+              <Text style={[s.flat, { color: palette.textMuted }]} numberOfLines={1}>{listing.sellerFlat}</Text>
             </View>
           ) : <View />}
-          <Text style={s.time}>
+          <Text style={[s.time, { color: palette.textMuted }]}>
             {formatDistanceToNow(new Date(listing.createdAt), { addSuffix: false })}
           </Text>
         </View>
@@ -134,19 +138,15 @@ export function ListingCard({ listing, onSave, isSaving }: ListingCardProps) {
 
 const s = StyleSheet.create({
   card: {
-    width: CARD_WIDTH,
-    backgroundColor: '#FFFFFF',
     borderRadius: RADIUS.lg,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#E8E8F0',
     ...SHADOWS.sm,
   },
   imageWrap: {
     width: '100%',
     aspectRatio: 1,
     position: 'relative',
-    backgroundColor: '#F1F5F9',
   },
   image: {
     width: '100%',
@@ -156,7 +156,6 @@ const s = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F1F5F9',
   },
   imagePlaceholderEmoji: {
     fontSize: 40,
@@ -245,7 +244,7 @@ const s = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.text,
     lineHeight: 17,
-    height: 34,
+    minHeight: 34,
     fontFamily: FONTS.semiBold,
   },
   priceRow: {

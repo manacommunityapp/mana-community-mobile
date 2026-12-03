@@ -22,29 +22,27 @@ export const marketplaceService = {
     filters: MarketplaceFilters = {},
     page = 0,
   ): Promise<PageResponse<MarketplaceListingDto>> {
-    try {
-      const res = await api.get<PageResponse<MarketplaceListingDto>>(
-        '/marketplace/mobile/listings',
-        { params: { ...filters, page, size: 20 } },
-      );
-      if (res.data?.content && res.data.content.length > 0) {
-        return res.data;
+    const res = await api.get<PageResponse<MarketplaceListingDto>>(
+      '/marketplace/mobile/listings',
+      { params: { ...filters, page, size: 20 } },
+    );
+    return (
+      res.data ?? {
+        content: [],
+        page,
+        size: 20,
+        totalElements: 0,
+        totalPages: 0,
       }
-    } catch {
-      // Fallback to sample listings for development/preview
-    }
-    return getFallbackListings(filters, page);
+    );
   },
 
   async getListing(id: number): Promise<MarketplaceListingDto> {
-    try {
-      const res = await api.get<MarketplaceListingDto>(`/marketplace/mobile/listings/${id}`);
-      if (res.data) return res.data;
-    } catch {
-      // Fallback
+    const res = await api.get<MarketplaceListingDto>(`/marketplace/mobile/listings/${id}`);
+    if (!res.data) {
+      throw new Error(`Marketplace listing ${id} not found.`);
     }
-    const found = FALLBACK_LISTINGS.find((l) => l.id === id);
-    return found ?? FALLBACK_LISTINGS[0];
+    return res.data;
   },
 
   // ── My Listings ──────────────────────────────────────────────
@@ -52,14 +50,19 @@ export const marketplaceService = {
     status?: 'ACTIVE' | 'SOLD' | 'EXPIRED',
     page = 0,
   ): Promise<PageResponse<MarketplaceListingDto>> {
-    try {
-      const res = await api.get<PageResponse<MarketplaceListingDto>>(
-        '/marketplace/mobile/my-listings',
-        { params: { ...(status ? { status } : {}), page, size: 20 } },
-      );
-      if (res.data) return res.data;
-    } catch {}
-    return { content: [], totalPages: 0, totalElements: 0, number: 0, size: 20 } as any;
+    const res = await api.get<PageResponse<MarketplaceListingDto>>(
+      '/marketplace/mobile/my-listings',
+      { params: { ...(status ? { status } : {}), page, size: 20 } },
+    );
+    return (
+      res.data ?? {
+        content: [],
+        page,
+        size: 20,
+        totalElements: 0,
+        totalPages: 0,
+      }
+    );
   },
 
   // ── CRUD ─────────────────────────────────────────────────────
@@ -237,18 +240,3 @@ export const marketplaceService = {
     await api.put(`/marketplace/orders/${orderId}/cancel`, {});
   },
 };
-
-const FALLBACK_LISTINGS: MarketplaceListingDto[] = [];
-
-function getFallbackListings(
-  filters: MarketplaceFilters = {},
-  page = 0,
-): PageResponse<MarketplaceListingDto> {
-  return {
-    content: [],
-    page,
-    size: 20,
-    totalElements: 0,
-    totalPages: 0,
-  };
-}
