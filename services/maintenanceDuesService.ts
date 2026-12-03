@@ -52,36 +52,59 @@ export interface WalletBalanceResponse {
   currency: string;
 }
 
-const FALLBACK_PENDING_BILLS: MaintenanceBillDto[] = [];
-const FALLBACK_HISTORY_BILLS: MaintenanceBillDto[] = [];
+function buildMaintenanceApiError(err: unknown, fallbackMessage: string): Error {
+  if (err instanceof Error) {
+    const serverMessage = (err as any)?.response?.data?.message;
+    const statusCode = (err as any)?.response?.status ?? (err as any)?.statusCode;
+    if (typeof serverMessage === 'string' && serverMessage.trim().length > 0) {
+      const apiError = new Error(serverMessage.trim());
+      if (statusCode !== undefined) {
+        (apiError as any).statusCode = statusCode;
+      }
+      (apiError as any).cause = err;
+      return apiError;
+    }
+    if (statusCode !== undefined && (err as any).statusCode === undefined) {
+      (err as any).statusCode = statusCode;
+    }
+    return err;
+  }
+  return new Error(fallbackMessage);
+}
 
 let LOCAL_PENDING_BILLS: MaintenanceBillDto[] = [];
 let LOCAL_HISTORY_BILLS: MaintenanceBillDto[] = [];
 
 export const maintenanceDuesService = {
   /**
-   * GET /finance/maintenance/bills/pending with hybrid fallback
+   * GET /finance/maintenance/bills/pending
    */
   async getPendingBills(): Promise<MaintenanceBillDto[]> {
     try {
       const res = await api.get<MaintenanceBillDto[]>('/finance/maintenance/bills/pending');
-      return Array.isArray(res.data) ? res.data : [];
+      if (!Array.isArray(res.data)) {
+        throw new Error('Unexpected server response while loading pending maintenance bills.');
+      }
+      return res.data;
     } catch (err) {
       secureLog.warn('[maintenanceDuesService] Backend pending bills unavailable', err);
-      return [];
+      throw buildMaintenanceApiError(err, 'Unable to load pending maintenance bills.');
     }
   },
 
   /**
-   * GET /finance/maintenance/bills/history with hybrid fallback
+   * GET /finance/maintenance/bills/history
    */
   async getPaymentHistory(): Promise<MaintenanceBillDto[]> {
     try {
       const res = await api.get<MaintenanceBillDto[]>('/finance/maintenance/bills/history');
-      return Array.isArray(res.data) ? res.data : [];
+      if (!Array.isArray(res.data)) {
+        throw new Error('Unexpected server response while loading maintenance payment history.');
+      }
+      return res.data;
     } catch (err) {
       secureLog.warn('[maintenanceDuesService] Backend payment history unavailable', err);
-      return [];
+      throw buildMaintenanceApiError(err, 'Unable to load maintenance payment history.');
     }
   },
 

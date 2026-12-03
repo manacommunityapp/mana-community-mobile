@@ -54,6 +54,16 @@ const FINANCE_HUBS = [
   { emoji: '🏢', label: 'Vendor Master', color: '#16A34A',         bg: '#F0FDF4',              route: '/finance/unified-vendors' },
 ] as const;
 
+function formatFinanceError(err: unknown, fallback: string): string {
+  if (err && typeof err === 'object') {
+    const serverMsg = (err as any)?.response?.data?.message;
+    if (typeof serverMsg === 'string' && serverMsg.trim()) return serverMsg.trim();
+    const msg = (err as any)?.message;
+    if (typeof msg === 'string' && msg.trim()) return msg.trim();
+  }
+  return fallback;
+}
+
 export default function MaintenanceDuesScreen() {
   const router = useRouter();
   const pathname = usePathname();
@@ -69,6 +79,9 @@ export default function MaintenanceDuesScreen() {
   const {
     data: pendingBills = [],
     isLoading: loadingPending,
+    isFetching: fetchingPending,
+    isError: isPendingError,
+    error: pendingError,
     refetch: refetchPending,
   } = useQuery({
     queryKey: ['maintenance-bills-pending'],
@@ -78,6 +91,9 @@ export default function MaintenanceDuesScreen() {
   const {
     data: historyBills = [],
     isLoading: loadingHistory,
+    isFetching: fetchingHistory,
+    isError: isHistoryError,
+    error: historyError,
     refetch: refetchHistory,
   } = useQuery({
     queryKey: ['maintenance-bills-history'],
@@ -87,6 +103,8 @@ export default function MaintenanceDuesScreen() {
   const {
     data: walletData,
     isLoading: loadingWallet,
+    isError: isWalletError,
+    error: walletError,
     refetch: refetchWallet,
   } = useQuery({
     queryKey: ['wallet-balance'],
@@ -96,14 +114,15 @@ export default function MaintenanceDuesScreen() {
   const walletBalance = walletData?.balance ?? 0;
 
   const activeBill = useMemo(() => {
+    if (isPendingError) return null;
     if (selectedBillId) {
       const match = pendingBills.find(b => b.id === selectedBillId);
       if (match) return match;
     }
     if (pendingBills.length > 0) return pendingBills[0];
-    if (historyBills.length > 0) return historyBills[0];
+    if (!isHistoryError && historyBills.length > 0) return historyBills[0];
     return null;
-  }, [pendingBills, historyBills, selectedBillId]);
+  }, [pendingBills, historyBills, selectedBillId, isPendingError, isHistoryError]);
 
   const chargesList = useMemo(() => {
     if (!activeBill) return [];
@@ -122,11 +141,21 @@ export default function MaintenanceDuesScreen() {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.all([refetchPending(), refetchHistory(), refetchWallet()]);
+      await Promise.allSettled([refetchPending(), refetchHistory(), refetchWallet()]);
     } finally {
       setRefreshing(false);
     }
   }, [refetchPending, refetchHistory, refetchWallet]);
+
+  const handleRetryPending = useCallback(() => {
+    void refetchPending();
+    if (isWalletError) void refetchWallet();
+    if (isHistoryError) void refetchHistory();
+  }, [refetchPending, refetchWallet, refetchHistory, isWalletError, isHistoryError]);
+
+  const handleRetryHistory = useCallback(() => {
+    void refetchHistory();
+  }, [refetchHistory]);
 
   const initiatePaymentMutation = useMutation({
     mutationFn: (billId: string) => maintenanceDuesService.initiatePayment(billId),
@@ -273,22 +302,42 @@ export default function MaintenanceDuesScreen() {
         {/* Portfolio Balance Hero Card */}
         <View style={s.portfolioCard}>
           <View style={s.portfolioHeader}>
-            <View>
+            <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={s.portfolioSub}>Current Outstanding Dues</Text>
               <Text style={s.portfolioAmount}>
-                ₹{totalOutstanding.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                {loadingPending
+                  ? 'Checking...'
+                  : isPendingError
+                  ? 'Unavailable'
+                  : `₹${totalOutstanding.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`}
               </Text>
             </View>
-            <View style={[s.gainBadge, totalOutstanding > 0 ? s.dueBadge : s.clearBadge]}>
-              <Ionicons
-                name={totalOutstanding > 0 ? "alert-circle" : "checkmark-circle"}
-                size={13}
-                color={totalOutstanding > 0 ? THEME.lossDark : THEME.brandDark}
-              />
-              <Text style={[s.gainBadgePillText, totalOutstanding > 0 ? s.dueBadgeText : s.clearBadgeText]}>
-                {totalOutstanding > 0 ? 'Due This Month' : 'All Cleared'}
-              </Text>
-            </View>
+            {isPendingError ? (
+              <TouchableOpacity
+                style={[s.gainBadge, s.dueBadge]}
+                onPress={handleRetryPending}
+                activeOpacity={0.75}
+              >
+                <Ionicons name="cloud-offline-outline" size={13} color={THEME.lossDark} />
+                <Text style={[s.gainBadgePillText, s.dueBadgeText]}>Sync Failed • Retry</Text>
+              </TouchableOpacity>
+            ) : loadingPending ? (
+              <View style={[s.gainBadge, s.clearBadge]}>
+                <ActivityIndicator size="small" color={THEME.brandDark} />
+                <Text style={[s.gainBadgePillText, s.clearBadgeText]}>Updating</Text>
+              </View>
+            ) : (
+              <View style={[s.gainBadge, totalOutstanding > 0 ? s.dueBadge : s.clearBadge]}>
+                <Ionicons
+                  name={totalOutstanding > 0 ? "alert-circle" : "checkmark-circle"}
+                  size={13}
+                  color={totalOutstanding > 0 ? THEME.lossDark : THEME.brandDark}
+                />
+                <Text style={[s.gainBadgePillText, totalOutstanding > 0 ? s.dueBadgeText : s.clearBadgeText]}>
+                  {totalOutstanding > 0 ? 'Due This Month' : 'All Cleared'}
+                </Text>
+              </View>
+            )}
           </View>
 
           <View style={s.portfolioDivider} />
@@ -297,12 +346,16 @@ export default function MaintenanceDuesScreen() {
           <View style={s.metricsRow}>
             <View style={s.metricItem}>
               <Text style={s.metricLabel}>Advance Wallet</Text>
-              <Text style={s.metricValue}>₹{walletBalance.toLocaleString('en-IN')}</Text>
+              <Text style={s.metricValue}>
+                {loadingWallet ? 'Loading...' : isWalletError ? 'Unavailable' : `₹${walletBalance.toLocaleString('en-IN')}`}
+              </Text>
             </View>
             <View style={s.metricDivider} />
             <View style={s.metricItem}>
               <Text style={s.metricLabel}>Pending Invoices</Text>
-              <Text style={s.metricValue}>{pendingBills.length} Bills</Text>
+              <Text style={s.metricValue}>
+                {loadingPending ? 'Loading...' : isPendingError ? 'Unavailable' : `${pendingBills.length} Bills`}
+              </Text>
             </View>
             <View style={s.metricDivider} />
             <View style={s.metricItem}>
@@ -310,6 +363,14 @@ export default function MaintenanceDuesScreen() {
               <Text style={s.metricValue}>T-{user?.tower || 'A'} #{user?.flatNumber || '1204'}</Text>
             </View>
           </View>
+          {isWalletError && !isPendingError && (
+            <TouchableOpacity style={s.inlineWalletErrorRow} onPress={() => void refetchWallet()} activeOpacity={0.75}>
+              <Ionicons name="alert-circle-outline" size={14} color={THEME.lossDark} />
+              <Text style={s.inlineWalletErrorText} numberOfLines={2}>
+                {formatFinanceError(walletError, 'Advance wallet balance is unavailable.')} Tap to retry.
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Society Treasury & ERP Quick Access Banner */}
@@ -334,7 +395,40 @@ export default function MaintenanceDuesScreen() {
         </TouchableOpacity>
 
         {/* Active Bill Breakdown Card */}
-        {activeBill ? (
+        {isPendingError ? (
+          <View style={s.errorCard}>
+            <View style={s.errorIconWrap}>
+              <Ionicons name="cloud-offline-outline" size={28} color={THEME.lossDark} />
+            </View>
+            <Text style={s.errorTitle}>Unable to Load Maintenance Bills</Text>
+            <Text style={s.errorSub}>
+              {formatFinanceError(
+                pendingError,
+                'Could not reach the billing server. Pending dues status cannot be verified right now.'
+              )}
+            </Text>
+            <TouchableOpacity
+              style={s.retryBtn}
+              onPress={handleRetryPending}
+              disabled={fetchingPending}
+              activeOpacity={0.8}
+            >
+              {fetchingPending ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <Ionicons name="refresh-outline" size={16} color="#FFFFFF" />
+                  <Text style={s.retryBtnText}>Retry</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        ) : loadingPending ? (
+          <View style={s.emptyCard}>
+            <ActivityIndicator size="small" color={THEME.brand} />
+            <Text style={s.emptySub}>Loading maintenance bills...</Text>
+          </View>
+        ) : activeBill ? (
           <View style={s.billCard}>
             <View style={s.billCardHeader}>
               <View>
@@ -379,7 +473,40 @@ export default function MaintenanceDuesScreen() {
           </TouchableOpacity>
         </View>
 
-        {historyBills.length === 0 ? (
+        {isHistoryError ? (
+          <View style={s.errorCard}>
+            <View style={s.errorIconWrap}>
+              <Ionicons name="alert-circle-outline" size={26} color={THEME.lossDark} />
+            </View>
+            <Text style={s.errorTitle}>Unable to Load Payment History</Text>
+            <Text style={s.errorSub}>
+              {formatFinanceError(
+                historyError,
+                'Could not fetch past payment transactions from the server.'
+              )}
+            </Text>
+            <TouchableOpacity
+              style={s.retryBtn}
+              onPress={handleRetryHistory}
+              disabled={fetchingHistory}
+              activeOpacity={0.8}
+            >
+              {fetchingHistory ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <Ionicons name="refresh-outline" size={16} color="#FFFFFF" />
+                  <Text style={s.retryBtnText}>Retry</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        ) : loadingHistory ? (
+          <View style={s.noHistoryCard}>
+            <ActivityIndicator size="small" color={THEME.brand} />
+            <Text style={[s.noHistoryText, { marginTop: 6 }]}>Loading payment history...</Text>
+          </View>
+        ) : historyBills.length === 0 ? (
           <View style={s.noHistoryCard}>
             <Text style={s.noHistoryText}>No past payment transactions recorded.</Text>
           </View>
@@ -847,6 +974,70 @@ const s = StyleSheet.create({
     color: THEME.textSecondary,
     textAlign: 'center',
     fontFamily: FONTS.regular,
+  },
+  inlineWalletErrorRow: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: THEME.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  inlineWalletErrorText: {
+    flex: 1,
+    fontSize: 11.5,
+    color: THEME.lossDark,
+    fontFamily: FONTS.medium,
+  },
+  errorCard: {
+    backgroundColor: '#FEF2F2',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    padding: 20,
+    alignItems: 'center',
+    gap: 8,
+  },
+  errorIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: THEME.lossDark,
+    fontFamily: FONTS.semiBold,
+    textAlign: 'center',
+  },
+  errorSub: {
+    fontSize: 12.5,
+    color: '#991B1B',
+    textAlign: 'center',
+    fontFamily: FONTS.regular,
+    lineHeight: 18,
+  },
+  retryBtn: {
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: THEME.lossDark,
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+    borderRadius: 999,
+    minWidth: 108,
+  },
+  retryBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    fontFamily: FONTS.semiBold,
   },
   sectionHeader: {
     flexDirection: 'row',

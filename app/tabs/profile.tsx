@@ -272,7 +272,13 @@ export default function ProfileScreen() {
   });
 
   // 5. Maintenance Pending Bills from /api/finance/maintenance/bills/pending
-  const { data: pendingBills = [], refetch: refetchBills } = useQuery({
+  const {
+    data: pendingBills = [],
+    isError: isBillsError,
+    error: billsError,
+    isFetching: isBillsFetching,
+    refetch: refetchBills,
+  } = useQuery({
     queryKey: ['finance', 'pending-bills'],
     queryFn: () => maintenanceDuesService.getPendingBills(),
     staleTime: 60_000,
@@ -714,7 +720,37 @@ export default function ProfileScreen() {
         )}
 
         {/* ── Pending Dues Quick Alert Banner (Conditional) ───────── */}
-        {showFinance && pendingDuesTotal > 0 && (
+        {showFinance && isBillsError ? (
+          <View style={styles.duesCardWrap}>
+            <View style={styles.duesErrorCard}>
+              <View style={styles.duesErrorIconWrap}>
+                <Ionicons name="cloud-offline-outline" size={20} color="#DC2626" />
+              </View>
+
+              <View style={styles.duesTextWrap}>
+                <Text style={styles.duesErrorTitle}>Unable to Load Maintenance Dues</Text>
+                <Text style={styles.duesErrorMsg} numberOfLines={2}>
+                  {billsError instanceof Error && billsError.message
+                    ? billsError.message
+                    : 'Could not reach the billing server. Tap Retry to check outstanding dues.'}
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                style={styles.duesRetryBtn}
+                onPress={() => void refetchBills()}
+                disabled={isBillsFetching}
+                activeOpacity={0.8}
+              >
+                {isBillsFetching ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.duesPayBtnText}>Retry</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : showFinance && pendingDuesTotal > 0 ? (
           <View style={styles.duesCardWrap}>
             <TouchableOpacity
               style={styles.duesCard}
@@ -738,7 +774,7 @@ export default function ProfileScreen() {
               </View>
             </TouchableOpacity>
           </View>
-        )}
+        ) : null}
 
         {/* ── Community Activity KPI Grid ─────────────────────────── */}
         {(modEvents || modMarket || modSports || modHelpdesk) && (
@@ -911,7 +947,7 @@ export default function ProfileScreen() {
           iconColor="#059669"
           sectionStyle={styles.menuSection}
           items={[
-            { key: 'finance', visible: showFinance, icon: 'card-outline', label: 'Maintenance & Bills', sublabel: 'Monthly dues, ledger & instant online pay', onPress: () => router.push('/finance'), iconColor: '#4F46E5', iconBg: '#EEF2FF', badge: pendingDuesTotal > 0 ? `₹${pendingDuesTotal}` : undefined, badgeBg: pendingDuesTotal > 0 ? '#FEE2E2' : '#DCFCE7', badgeColor: pendingDuesTotal > 0 ? '#DC2626' : '#059669' },
+            { key: 'finance', visible: showFinance, icon: 'card-outline', label: 'Maintenance & Bills', sublabel: isBillsError ? 'Unable to sync dues — tap to view & retry' : 'Monthly dues, ledger & instant online pay', onPress: () => router.push('/finance'), iconColor: '#4F46E5', iconBg: '#EEF2FF', badge: isBillsError ? 'Retry' : pendingDuesTotal > 0 ? `₹${pendingDuesTotal}` : undefined, badgeBg: isBillsError || pendingDuesTotal > 0 ? '#FEE2E2' : '#DCFCE7', badgeColor: isBillsError || pendingDuesTotal > 0 ? '#DC2626' : '#059669' },
             { key: 'bbps', visible: showPayments, icon: 'flash-outline', label: 'Mana Pay (BBPS Bills)', sublabel: 'Electricity, water, gas & broadband payments', onPress: () => router.push('/bbps'), iconColor: '#2563EB', iconBg: '#EFF6FF', badge: 'BBPS', badgeBg: '#EDE9FE', badgeColor: '#4F46E5' },
             { key: 'recharge', visible: showPayments, icon: 'phone-portrait-outline', label: 'Mobile Recharge', sublabel: 'Jio, Airtel, Vi & BSNL instant plans', onPress: () => router.push('/recharge'), iconColor: '#0284C7', iconBg: '#F0F9FF', badge: 'NEW', badgeBg: '#DCFCE7', badgeColor: '#059669' },
             { key: 'personal-finance', visible: showPersonalFinance, icon: 'wallet-outline', label: 'My Finance (Personal)', sublabel: 'Track income, expenses, budgets & savings', onPress: () => router.push('/personal-finance'), iconColor: '#10B981', iconBg: '#D1FAE5', badge: 'NEW', badgeBg: '#D1FAE5', badgeColor: '#059669' },
@@ -1547,6 +1583,48 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bold,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  duesErrorCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEF2F2',
+    borderRadius: RADIUS.xl,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderLeftWidth: 4,
+    borderLeftColor: '#DC2626',
+    gap: 12,
+    ...SHADOWS.sm,
+  },
+  duesErrorIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  duesErrorTitle: {
+    fontSize: 13,
+    fontFamily: FONTS.bold,
+    fontWeight: '700',
+    color: '#991B1B',
+  },
+  duesErrorMsg: {
+    fontSize: 12,
+    color: '#B91C1C',
+    marginTop: 1,
+  },
+  duesRetryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#DC2626',
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    minWidth: 64,
   },
 
   // ── KPI Community Footprint Row ─────────────────────────────────
