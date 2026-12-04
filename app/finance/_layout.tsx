@@ -10,6 +10,7 @@ export default function FinanceLayout() {
       }}
     >
       <Stack.Screen name="index" />
+      <Stack.Screen name="statement" />
       <Stack.Screen name="society-dashboard" />
       <Stack.Screen name="budget" />
       <Stack.Screen name="invoices" />

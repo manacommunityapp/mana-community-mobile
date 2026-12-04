@@ -44,7 +44,7 @@ export default function AutoDebitScreen() {
     mutationFn: (data: SetupMandateRequest) => autoDebitService.setupMandate(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['payments', 'auto-debit'] });
-      Alert.alert('Auto-Pay Active', 'Your auto-debit mandate has been set up. You will receive a confirmation SMS.');
+      Alert.alert('Mandate Submitted', 'Your bank mandate details were saved. Auto-debit will start after provider verification.');
     },
     onError: (err: any) => Alert.alert('Setup Failed', err.message),
   });

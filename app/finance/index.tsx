@@ -114,6 +114,21 @@ export default function MaintenanceDuesScreen() {
   });
 
   const walletBalance = walletData?.balance ?? 0;
+  const paymentHistoryGroups = useMemo(() => {
+    const groups = new Map<string, { month: string; bills: MaintenanceBillDto[] }>();
+    historyBills.forEach((bill) => {
+      const paidDate = bill.paidAt?.slice(0, 10);
+      const match = paidDate?.match(/^(\d{4})-(\d{2})/);
+      const key = match ? `${match[1]}-${match[2]}` : (bill.monthYear || 'Other payments');
+      const month = match
+        ? new Date(Number(match[1]), Number(match[2]) - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+        : (bill.monthYear || 'Other payments');
+      const group = groups.get(key) ?? { month, bills: [] };
+      group.bills.push(bill);
+      groups.set(key, group);
+    });
+    return Array.from(groups.values());
+  }, [historyBills]);
 
   const activeBill = useMemo(() => {
     if (isPendingError) return null;
@@ -470,6 +485,9 @@ export default function MaintenanceDuesScreen() {
         {/* Payment History */}
         <View style={s.sectionHeader}>
           <Text style={s.sectionTitle}>Recent Payments</Text>
+          <TouchableOpacity onPress={() => router.push("/finance/statement" as any)}>
+            <Text style={s.sectionLink}>Statement →</Text>
+          </TouchableOpacity>
           <TouchableOpacity onPress={() => router.push('/finance/society-reports' as any)}>
             <Text style={s.sectionLink}>View Ledger →</Text>
           </TouchableOpacity>
@@ -514,26 +532,31 @@ export default function MaintenanceDuesScreen() {
           </View>
         ) : (
           <View style={s.historyContainer}>
-            {historyBills.slice(0, 5).map((bill, index) => (
-              <View key={bill.id}>
-                <TouchableOpacity
-                  style={s.historyRow}
-                  activeOpacity={0.7}
-                  onPress={() => handleDownloadReceipt(bill)}
-                >
-                  <View style={s.historyIconBox}>
-                    <Ionicons name="receipt-outline" size={17} color={THEME.brandDark} />
+            {paymentHistoryGroups.map((group) => (
+              <View key={group.month}>
+                <Text style={s.historyMonthHeading}>{group.month}</Text>
+                {group.bills.map((bill, index) => (
+                  <View key={bill.id}>
+                    <TouchableOpacity
+                      style={s.historyRow}
+                      activeOpacity={0.7}
+                      onPress={() => handleDownloadReceipt(bill)}
+                    >
+                      <View style={s.historyIconBox}>
+                        <Ionicons name="receipt-outline" size={17} color={THEME.brandDark} />
+                      </View>
+                      <View style={{ flex: 1, marginLeft: 10 }}>
+                        <Text style={s.historyTitle}>{bill.monthYear || 'Society Maintenance'}</Text>
+                        <Text style={s.historyDate}>{bill.paidAt ? new Date(bill.paidAt).toLocaleDateString() : 'Paid'}</Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={s.historyAmount}>₹{(bill.totalAmount || 0).toLocaleString('en-IN')}</Text>
+                        <Text style={s.historyReceiptLink}>Receipt ↓</Text>
+                      </View>
+                    </TouchableOpacity>
+                    {index < group.bills.length - 1 && <View style={s.historyDivider} />}
                   </View>
-                  <View style={{ flex: 1, marginLeft: 10 }}>
-                    <Text style={s.historyTitle}>{bill.monthYear || 'Society Maintenance'}</Text>
-                    <Text style={s.historyDate}>{bill.paidAt ? new Date(bill.paidAt).toLocaleDateString() : 'Paid'}</Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={s.historyAmount}>₹{(bill.totalAmount || 0).toLocaleString('en-IN')}</Text>
-                    <Text style={s.historyReceiptLink}>Receipt ↓</Text>
-                  </View>
-                </TouchableOpacity>
-                {index < historyBills.length - 1 && <View style={s.historyDivider} />}
+                ))}
               </View>
             ))}
           </View>
@@ -1088,6 +1111,15 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: THEME.border,
     paddingHorizontal: 14,
+  },
+  historyMonthHeading: {
+    paddingTop: 12,
+    paddingBottom: 4,
+    color: THEME.textSecondary,
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   historyRow: {
     flexDirection: 'row',
