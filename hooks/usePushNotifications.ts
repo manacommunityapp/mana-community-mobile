@@ -9,6 +9,12 @@ import { secureLog } from '@/security';
 
 let Notifications: typeof import('expo-notifications') | null = null;
 
+function isAndroidExpoGo(): boolean {
+  return Platform.OS === 'android' && (
+    Constants.appOwnership === 'expo' || Constants.expoGoConfig != null
+  );
+}
+
 try {
   if (Platform.OS !== 'web') {
     Notifications = require('expo-notifications');
@@ -25,7 +31,7 @@ try {
       }),
     });
 
-    if (Platform.OS === 'android') {
+    if (Platform.OS === 'android' && !isAndroidExpoGo()) {
       void configureAndroidNotificationChannels();
     }
   }
@@ -292,7 +298,7 @@ export function usePushNotifications(isAuthenticated: boolean) {
         return;
       }
 
-      if (Platform.OS === 'android' && Constants.appOwnership === 'expo') {
+      if (isAndroidExpoGo()) {
         secureLog.debug('[Push] Remote push registration requires an Android development build');
         return;
       }
