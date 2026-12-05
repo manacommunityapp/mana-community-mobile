@@ -42,9 +42,20 @@ export default function AdminProfileScreen() {
   const displayName = user?.fullName || user?.name || (user?.email ? user.email.split('@')[0] : 'Admin');
   const avatarColor = getAvatarColor(displayName);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [analyticsUnavailable, setAnalyticsUnavailable] = useState(false);
 
   useEffect(() => {
-    adminRoleService.getAnalytics().then(setAnalytics);
+    let isMounted = true;
+    adminRoleService.getAnalytics()
+      .then((data) => {
+        if (isMounted) setAnalytics(data);
+      })
+      .catch(() => {
+        if (isMounted) setAnalyticsUnavailable(true);
+      });
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const handleLogout = () => {
@@ -84,6 +95,12 @@ export default function AdminProfileScreen() {
           </View>
         </View>
 
+        {analyticsUnavailable && (
+          <Text style={s.analyticsUnavailable}>
+            Admin analytics are unavailable. Check your community admin permissions.
+          </Text>
+        )}
+
         {/* Quick analytics */}
         {analytics && (
           <>
@@ -101,15 +118,15 @@ export default function AdminProfileScreen() {
               ))}
             </View>
 
-            <Text style={s.sectionHeader}>Occupancy & Growth</Text>
+            <Text style={s.sectionHeader}>Community Snapshot</Text>
             <View style={s.metricsRow}>
               <View style={s.metricCard}>
-                <Text style={s.metricValue}>{analytics.occupancyTrend[analytics.occupancyTrend.length - 1]}%</Text>
+                <Text style={s.metricValue}>{analytics.occupancyRate == null ? '—' : `${Math.round(analytics.occupancyRate)}%`}</Text>
                 <Text style={s.metricLabel}>Occupancy</Text>
               </View>
               <View style={s.metricCard}>
-                <Text style={s.metricValue}>{analytics.memberGrowth[analytics.memberGrowth.length - 1]?.count}</Text>
-                <Text style={s.metricLabel}>Members</Text>
+                <Text style={s.metricValue}>{analytics.residentCount ?? '—'}</Text>
+                <Text style={s.metricLabel}>Residents</Text>
               </View>
             </View>
           </>
@@ -179,6 +196,9 @@ const s = StyleSheet.create({
     fontSize: 12, fontWeight: '700', color: COLORS.textMuted,
     textTransform: 'uppercase', letterSpacing: 1,
     marginTop: 22, marginBottom: 8, marginLeft: 20,
+  },
+  analyticsUnavailable: {
+    marginHorizontal: 16, marginTop: 16, color: COLORS.textMuted, fontSize: 13,
   },
   analyticsSection: {
     backgroundColor: COLORS.surface, marginHorizontal: 16,
