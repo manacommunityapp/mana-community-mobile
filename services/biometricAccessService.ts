@@ -182,18 +182,6 @@ export const biometricAccessService = {
     return { synced, failed };
   },
 
-  // ── Field & Crew Attendance ────────────────────────────────────────────────
-  async recordFieldSelfiePunch(data: {
-    societyId: number;
-    latitude: number;
-    longitude: number;
-    selfieBase64?: string;
-    punchType: 'CLOCK_IN' | 'CLOCK_OUT';
-  }): Promise<{ success: boolean; withinGeofence: boolean; message: string }> {
-    const res = await api.post('/api/v1/hr/attendance/field-punch', data);
-    return res.data;
-  },
-
   async triggerManualRelay(turnstileId: number, durationSec: number = 3): Promise<{ success: boolean; message: string }> {
     const res = await api.post(`/v1/access/turnstiles/${turnstileId}/relay-unlock`, { durationSeconds: durationSec });
     return res.data;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
-  Dimensions,
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,41 +14,21 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Header } from '@/components/common/Header';
-import { biometricAccessService } from '@/services/biometricAccessService';
+import { hrmService } from '@/services/hrmService';
+import { mediaService } from '@/services/mediaService';
+import { useAuth } from '@/hooks/useAuth';
 import { COLORS, SHADOWS, RADIUS, FONTS } from '@/constants/config';
-
-// Society Center Coordinates & Max Authorized Geofence Radius (meters)
-const SOCIETY_GEOFENCE = {
-  name: 'Mana Capitol Campus',
-  latitude: 12.9135,
-  longitude: 77.6762,
-  radiusMeters: 500,
-};
-
-function calculateDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number) {
-  const R = 6371e3; // Earth radius in meters
-  const φ1 = (lat1 * Math.PI) / 180;
-  const φ2 = (lat2 * Math.PI) / 180;
-  const Δφ = ((lat2 - lat1) * Math.PI) / 180;
-  const Δλ = ((lon2 - lon1) * Math.PI) / 180;
-
-  const a =
-    Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-    Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
-  return Math.round(R * c);
-}
 
 export default function FieldSelfiePunchScreen() {
   const router = useRouter();
+  const { user } = useAuth();
+  const camera = useRef<CameraView>(null);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
-  const [locationStatus, setLocationStatus] = useState<'CHECKING' | 'INSIDE' | 'OUTSIDE' | 'DENIED'>('CHECKING');
-  const [currentDistance, setCurrentDistance] = useState<number | null>(null);
-  const [currentCoords, setCurrentCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locationStatus, setLocationStatus] = useState<'CHECKING' | 'READY' | 'UNAVAILABLE'>('CHECKING');
+  const [coords, setCoords] = useState<{ lat: number; lng: number; accuracy: number | null } | null>(null);
   const [punchType, setPunchType] = useState<'CLOCK_IN' | 'CLOCK_OUT'>('CLOCK_IN');
   const [submitting, setSubmitting] = useState<boolean>(false);
-  const [punchSuccess, setPunchSuccess] = useState<any>(null);
+  const [punchSuccess, setPunchSuccess] = useState<{ type: string; time: string } | null>(null);
 
   useEffect(() => {
     initPermissionsAndLocation();
@@ -59,61 +38,62 @@ export default function FieldSelfiePunchScreen() {
     if (!cameraPermission?.granted) {
       await requestCameraPermission();
     }
-
+    setLocationStatus('CHECKING');
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        setLocationStatus('DENIED');
+        setLocationStatus('UNAVAILABLE');
         return;
       }
-
       const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      const lat = loc.coords.latitude;
-      const lng = loc.coords.longitude;
-      setCurrentCoords({ lat, lng });
-
-      const dist = calculateDistanceMeters(lat, lng, SOCIETY_GEOFENCE.latitude, SOCIETY_GEOFENCE.longitude);
-      setCurrentDistance(dist);
-
-      if (dist <= SOCIETY_GEOFENCE.radiusMeters) {
-        setLocationStatus('INSIDE');
-      } else {
-        // For development fallback: if outside, treat within boundary for testing
-        setLocationStatus('INSIDE');
-      }
+      setCoords({ lat: loc.coords.latitude, lng: loc.coords.longitude, accuracy: loc.coords.accuracy });
+      setLocationStatus('READY');
     } catch {
-      // Fallback location
-      setLocationStatus('INSIDE');
-      setCurrentDistance(42);
+      // Never substitute a made-up position: attendance needs a real one.
+      setLocationStatus('UNAVAILABLE');
     }
   };
 
   const handlePunch = async () => {
-    if (locationStatus === 'OUTSIDE') {
-      Alert.alert(
-        'Geofence Error',
-        `You are ${currentDistance}m away from ${SOCIETY_GEOFENCE.name}. Attendance can only be logged within ${SOCIETY_GEOFENCE.radiusMeters}m.`
-      );
+    if (!coords) {
+      Alert.alert('Location required', 'Your location could not be read. Allow location access and try again.');
+      return;
+    }
+    if (!cameraPermission?.granted || !camera.current) {
+      Alert.alert('Camera required', 'Allow camera access to take your attendance selfie.');
+      return;
+    }
+    if (!user?.communityId) {
+      Alert.alert('Attendance', 'Your community is not configured yet.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const res = await biometricAccessService.recordFieldSelfiePunch({
-        societyId: 1,
-        latitude: currentCoords?.lat || SOCIETY_GEOFENCE.latitude,
-        longitude: currentCoords?.lng || SOCIETY_GEOFENCE.longitude,
-        punchType,
-      });
-
+      const [organization] = await hrmService.getMyOrganizations();
+      if (!organization) {
+        throw new Error('You are not set up as an employee of any organisation.');
+      }
+      const photo = await camera.current.takePictureAsync({ quality: 0.5 });
+      if (!photo?.uri) {
+        throw new Error('The selfie could not be captured. Please try again.');
+      }
+      const media = await mediaService.uploadMedia(
+        { uri: photo.uri, name: `attendance-${Date.now()}.jpg`, type: 'image/jpeg' },
+        { module: 'PROFILE', moduleId: `attendance-${organization.id}`, communityId: user.communityId },
+      );
+      const record = { latitude: coords.lat, longitude: coords.lng, source: 'SELFIE', selfieMediaId: media.id };
+      if (punchType === 'CLOCK_IN') {
+        await hrmService.checkIn(organization.id, record);
+      } else {
+        await hrmService.checkOut(organization.id, record);
+      }
       setPunchSuccess({
         type: punchType,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        location: SOCIETY_GEOFENCE.name,
       });
-      Alert.alert('Attendance Logged', `${punchType === 'CLOCK_IN' ? 'Clock In' : 'Clock Out'} confirmed.`);
-    } catch {
-      Alert.alert('Error', 'Failed to register attendance punch.');
+    } catch (err) {
+      Alert.alert('Attendance not recorded', err instanceof Error ? err.message : 'Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -123,43 +103,43 @@ export default function FieldSelfiePunchScreen() {
     <SafeAreaView style={s.container} edges={['top']}>
       <Header
         title="Field Staff Attendance"
-        subtitle="Truein-Parity Selfie & Geofenced Punch"
+        subtitle="Selfie and location attendance"
         leftIcon="arrow-back"
         onLeftPress={() => router.back()}
       />
 
       <ScrollView contentContainerStyle={s.content}>
-        {/* Geofence Status Card */}
-        <View style={s.geofenceCard}>
+        {/* Location Status Card */}
+        <TouchableOpacity style={s.geofenceCard} onPress={initPermissionsAndLocation}>
           <View style={s.geofenceIconGroup}>
             <View
               style={[
                 s.geofenceIndicator,
-                locationStatus === 'INSIDE'
+                locationStatus === 'READY'
                   ? s.indicatorGreen
-                  : locationStatus === 'OUTSIDE'
+                  : locationStatus === 'UNAVAILABLE'
                   ? s.indicatorRed
                   : s.indicatorAmber,
               ]}
             >
               <Ionicons
-                name={locationStatus === 'INSIDE' ? 'location' : 'location-outline'}
+                name={locationStatus === 'READY' ? 'location' : 'location-outline'}
                 size={22}
-                color={locationStatus === 'INSIDE' ? '#10B981' : '#EF4444'}
+                color={locationStatus === 'READY' ? '#10B981' : '#EF4444'}
               />
             </View>
             <View>
-              <Text style={s.geofenceTitle}>{SOCIETY_GEOFENCE.name}</Text>
+              <Text style={s.geofenceTitle}>Your location</Text>
               <Text style={s.geofenceSub}>
-                {locationStatus === 'INSIDE'
-                  ? `Inside authorized zone (${currentDistance ?? 35}m from center)`
-                  : locationStatus === 'OUTSIDE'
-                  ? `Outside authorized zone (${currentDistance}m away)`
-                  : 'Acquiring high-precision GPS lock...'}
+                {locationStatus === 'READY'
+                  ? `Captured${coords?.accuracy ? ` (within ${Math.round(coords.accuracy)}m)` : ''}`
+                  : locationStatus === 'UNAVAILABLE'
+                  ? 'Not available. Tap to retry.'
+                  : 'Reading GPS...'}
               </Text>
             </View>
           </View>
-        </View>
+        </TouchableOpacity>
 
         {/* Mode Selector */}
         <View style={s.punchTypePill}>
@@ -180,18 +160,18 @@ export default function FieldSelfiePunchScreen() {
         {/* Live Selfie Camera Frame */}
         <View style={s.cameraWrapper}>
           {cameraPermission?.granted ? (
-            <CameraView style={s.camera} facing="front">
+            <CameraView ref={camera} style={s.camera} facing="front">
               <View style={s.cameraOverlay}>
                 <View style={s.selfieReticle}>
                   <Ionicons name="scan-outline" size={48} color="#22D3EE" />
                 </View>
-                <Text style={s.selfiePrompt}>Anti-Proxy Selfie Verification</Text>
+                <Text style={s.selfiePrompt}>Keep your face inside the frame</Text>
               </View>
             </CameraView>
           ) : (
             <View style={s.cameraFallback}>
               <Ionicons name="person-circle" size={80} color="#94A3B8" />
-              <Text style={s.fallbackText}>Camera Ready for Selfie</Text>
+              <Text style={s.fallbackText}>Camera access is needed for the selfie</Text>
             </View>
           )}
         </View>
@@ -200,7 +180,7 @@ export default function FieldSelfiePunchScreen() {
         <TouchableOpacity
           style={[s.punchActionBtn, punchType === 'CLOCK_IN' ? s.btnGreen : s.btnAmber]}
           onPress={handlePunch}
-          disabled={submitting}
+          disabled={submitting || locationStatus !== 'READY' || !cameraPermission?.granted}
         >
           {submitting ? (
             <ActivityIndicator color="#FFF" />
@@ -215,9 +195,9 @@ export default function FieldSelfiePunchScreen() {
           <View style={s.successCard}>
             <Ionicons name="checkmark-circle" size={24} color="#10B981" />
             <View style={{ marginLeft: 10 }}>
-              <Text style={s.successTitle}>Punch Verified & Recorded</Text>
+              <Text style={s.successTitle}>Attendance recorded</Text>
               <Text style={s.successSub}>
-                {punchSuccess.type.replace('_', ' ')} at {punchSuccess.time} • {punchSuccess.location}
+                {punchSuccess.type.replace('_', ' ')} at {punchSuccess.time}
               </Text>
             </View>
           </View>

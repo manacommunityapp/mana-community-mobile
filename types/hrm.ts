@@ -177,6 +177,8 @@ export interface ApplyLeaveRequest {
 }
 
 export interface CheckInOutRequest {
+  /** Media id of the selfie taken for this punch. */
+  selfieMediaId?: string;
   latitude?: number;
   longitude?: number;
   deviceId?: string;
