@@ -109,20 +109,7 @@ export const maintenanceDuesService = {
   /**
    * GET /finance/maintenance/bills/history
    */
-  async getStatementCsv(filters: { fromDate?: string; toDate?: string; status?: string } = {}): Promise<string> {
-    const params = new URLSearchParams();
-    if (filters.fromDate) params.set("fromDate", filters.fromDate);
-    if (filters.toDate) params.set("toDate", filters.toDate);
-    if (filters.status) params.set("status", filters.status);
-    const query = params.toString();
-    const response = await api.get<string>(
-      `/finance/maintenance/bills/statement${query ? `?${query}` : ""}`,
-      { responseType: "text" }
-    );
-    if (typeof response.data !== "string") throw new Error("Maintenance statement was not returned as CSV.");
-    return response.data;
-  },
-
+  async getPaymentHistory(): Promise<MaintenanceBillDto[]> {
     try {
       const res = await api.get<MaintenanceBillDto[]>('/finance/maintenance/bills/history');
       if (!Array.isArray(res.data)) {
