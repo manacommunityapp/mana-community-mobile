@@ -11,11 +11,11 @@ import { GUARD_COLORS } from '@/constants/guardTheme';
 import { t } from '@/utils/i18n';
 import {
   gateOpsService, UTILITY_VEHICLE_TYPES,
-  type AdmittedGuest, type GroupEntry, type InsideVisitor, type MaterialPass, type PlateHit,
+  type AdmittedGuest, type AmenityEntry, type GroupEntry, type InsideVisitor, type MaterialPass, type PlateHit,
   type ResidentIdentity, type UtilityVehicle,
 } from '@/services/gateOpsService';
 
-type Tab = 'guest' | 'group' | 'material' | 'vehicle' | 'resident' | 'tower' | 'plate';
+type Tab = 'guest' | 'group' | 'material' | 'vehicle' | 'resident' | 'tower' | 'plate' | 'amenity';
 const TABS: { id: Tab; icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
   { id: 'guest', icon: 'key-outline', label: 'gate.tabGuest' },
   { id: 'group', icon: 'people-outline', label: 'gate.tabGroup' },
@@ -24,6 +24,7 @@ const TABS: { id: Tab; icon: keyof typeof Ionicons.glyphMap; label: string }[] =
   { id: 'resident', icon: 'id-card-outline', label: 'gate.tabResident' },
   { id: 'tower', icon: 'business-outline', label: 'gate.tabTower' },
   { id: 'plate', icon: 'car-outline', label: 'gate.tabPlate' },
+  { id: 'amenity', icon: 'tennisball-outline', label: 'gate.tabAmenity' },
 ];
 
 function reason(err: unknown): string {
@@ -48,6 +49,7 @@ export default function GateToolsScreen() {
   const [waiting, setWaiting] = useState<InsideVisitor[]>([]);
   const [flatFilter, setFlatFilter] = useState('');
   const [hits, setHits] = useState<PlateHit[] | null>(null);
+  const [amenityToday, setAmenityToday] = useState<AmenityEntry[]>([]);
 
   const [vehicles, setVehicles] = useState<UtilityVehicle[]>([]);
   const [vehicleType, setVehicleType] = useState<string>('WATER_TANKER');
@@ -81,6 +83,14 @@ export default function GateToolsScreen() {
   useEffect(() => {
     if (tab === 'tower') void loadWaiting();
   }, [tab, loadWaiting]);
+
+  const loadAmenity = useCallback(
+    () => run(async () => setAmenityToday(await gateOpsService.amenityToday())),
+    [run],
+  );
+  useEffect(() => {
+    if (tab === 'amenity') void loadAmenity();
+  }, [tab, loadAmenity]);
 
   /** The guard takes a photo of each person let in; if the camera is declined the entry still goes through. */
   const admitGroupMember = (entry: GroupEntry, guestId: number) => run(async () => {
@@ -135,7 +145,7 @@ export default function GateToolsScreen() {
         {error ? <Text style={s.error} accessibilityRole="alert">{error}</Text> : null}
         {notice ? <Text style={s.notice}>{notice}</Text> : null}
 
-        {(tab === 'guest' || tab === 'group' || tab === 'material' || (tab === 'resident' && !scanning)) && (
+        {(tab === 'guest' || tab === 'group' || tab === 'amenity' || tab === 'material' || (tab === 'resident' && !scanning)) && (
           <TextInput
             style={s.input} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false}
             placeholder={t('gate.codePlaceholder')} placeholderTextColor={COLORS.textMuted}
@@ -237,6 +247,49 @@ export default function GateToolsScreen() {
               <View key={`${h.id}-${h.vehicleNumber}`} style={s.card}>
                 <Text style={s.cardTitle}>{h.vehicleNumber || h.name}</Text>
                 <Text style={s.cardLine}>{[h.name, h.category, h.flatNumber].filter(Boolean).join(' · ')}</Text>
+              </View>
+            ))}
+          </>
+        )}
+
+        {tab === 'amenity' && (
+          <>
+            <TouchableOpacity style={[s.button, (!code.trim() || busy) && s.off]} disabled={!code.trim() || busy}
+              onPress={() => run(async () => {
+                const found = await gateOpsService.amenityLookup(code);
+                setAmenityToday((list) => [found, ...list.filter((x) => x.id !== found.id)]);
+              })}>
+              <Text style={s.buttonText}>{t('gate.lookup')}</Text>
+            </TouchableOpacity>
+            {busy && amenityToday.length === 0 ? <ActivityIndicator color={GUARD_COLORS.accent} /> : null}
+            {!busy && amenityToday.length === 0 ? <Text style={s.cardLine}>{t('gate.noAmenity')}</Text> : null}
+            {amenityToday.map((b) => (
+              <View key={b.id} style={s.card}>
+                <Text style={s.cardTitle}>{b.resourceName} · {b.startTime.slice(0, 5)}–{b.endTime.slice(0, 5)}</Text>
+                <Text style={s.cardLine}>{[b.bookedBy, b.flatNumber, b.guests ? `${b.guests} ${t('gate.people')}` : null].filter(Boolean).join(' · ')}</Text>
+                <Text style={s.cardLine}>{b.bookingNumber}</Text>
+                {b.holdReason ? <Text style={s.status}>{b.holdReason}</Text> : null}
+                <View style={s.row}>
+                  {b.status === 'CHECKED_IN' ? (
+                    <TouchableOpacity style={[s.exit, busy && s.off]} disabled={busy}
+                      onPress={() => run(async () => {
+                        await gateOpsService.amenityCheckOut(b.bookingNumber);
+                        setNotice(t('gate.amenityLeft'));
+                        setAmenityToday(await gateOpsService.amenityToday());
+                      })}>
+                      <Text style={s.exitText}>{t('gate.exit')}</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity style={[s.letIn, (!b.mayEnter || busy) && s.off]} disabled={!b.mayEnter || busy}
+                      onPress={() => run(async () => {
+                        await gateOpsService.amenityCheckIn(b.bookingNumber);
+                        setNotice(t('gate.admitted'));
+                        setAmenityToday(await gateOpsService.amenityToday());
+                      })}>
+                      <Text style={s.buttonText}>{t('gate.letIn')}</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
               </View>
             ))}
           </>
