@@ -48,6 +48,11 @@ export interface PaymentOrder {
   refundedAmount: number;
   createdAt: string;
   updatedAt: string;
+  /** Cashfree: what the checkout SDK opens with. Only sent when the order is created. */
+  paymentSessionId?: string;
+  gatewayAppId?: string;
+  /** Razorpay publishable key. */
+  gatewayKeyId?: string;
 }
 
 export interface CreatePaymentOrderRequest {
@@ -78,10 +83,14 @@ export const unifiedPaymentService = {
   /**
    * Step 2 — Verify after PG SDK callback.
    * NEVER treat the SDK callback alone as confirmation.
-   * The backend re-queries the gateway to confirm.
+   * The backend re-queries the gateway to confirm. For Razorpay, pass what its checkout returned;
+   * the server checks the signature.
    */
-  verifyPayment: (orderId: number): Promise<PaymentOrder> =>
-    api.post(`${BASE}/${orderId}/verify`).then(r => r.data),
+  verifyPayment: (
+    orderId: number,
+    checkoutResult?: { razorpayPaymentId: string; razorpaySignature: string },
+  ): Promise<PaymentOrder> =>
+    api.post(`${BASE}/${orderId}/verify`, checkoutResult).then(r => r.data),
 
   /** Initiate a refund for a captured payment. */
   initiateRefund: (orderId: number, amount: number): Promise<PaymentOrder> =>
