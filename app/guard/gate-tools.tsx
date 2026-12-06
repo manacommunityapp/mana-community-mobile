@@ -5,20 +5,25 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
 import { COLORS, RADIUS, SPACING } from '@/constants/config';
 import { GUARD_COLORS } from '@/constants/guardTheme';
 import { t } from '@/utils/i18n';
 import {
   gateOpsService, UTILITY_VEHICLE_TYPES,
-  type AdmittedGuest, type MaterialPass, type ResidentIdentity, type UtilityVehicle,
+  type AdmittedGuest, type GroupEntry, type InsideVisitor, type MaterialPass, type PlateHit,
+  type ResidentIdentity, type UtilityVehicle,
 } from '@/services/gateOpsService';
 
-type Tab = 'guest' | 'material' | 'vehicle' | 'resident';
+type Tab = 'guest' | 'group' | 'material' | 'vehicle' | 'resident' | 'tower' | 'plate';
 const TABS: { id: Tab; icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
   { id: 'guest', icon: 'key-outline', label: 'gate.tabGuest' },
+  { id: 'group', icon: 'people-outline', label: 'gate.tabGroup' },
   { id: 'material', icon: 'cube-outline', label: 'gate.tabMaterial' },
   { id: 'vehicle', icon: 'water-outline', label: 'gate.tabVehicle' },
   { id: 'resident', icon: 'id-card-outline', label: 'gate.tabResident' },
+  { id: 'tower', icon: 'business-outline', label: 'gate.tabTower' },
+  { id: 'plate', icon: 'car-outline', label: 'gate.tabPlate' },
 ];
 
 function reason(err: unknown): string {
@@ -38,6 +43,11 @@ export default function GateToolsScreen() {
   const [resident, setResident] = useState<ResidentIdentity | null>(null);
   const [scanning, setScanning] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
+
+  const [group, setGroup] = useState<GroupEntry | null>(null);
+  const [waiting, setWaiting] = useState<InsideVisitor[]>([]);
+  const [flatFilter, setFlatFilter] = useState('');
+  const [hits, setHits] = useState<PlateHit[] | null>(null);
 
   const [vehicles, setVehicles] = useState<UtilityVehicle[]>([]);
   const [vehicleType, setVehicleType] = useState<string>('WATER_TANKER');
@@ -64,12 +74,41 @@ export default function GateToolsScreen() {
     if (tab === 'vehicle') void loadVehicles();
   }, [tab, loadVehicles]);
 
+  const loadWaiting = useCallback(
+    (flat?: string) => run(async () => setWaiting(await gateOpsService.awaitingTower(flat))),
+    [run],
+  );
+  useEffect(() => {
+    if (tab === 'tower') void loadWaiting();
+  }, [tab, loadWaiting]);
+
+  /** The guard takes a photo of each person let in; if the camera is declined the entry still goes through. */
+  const admitGroupMember = (entry: GroupEntry, guestId: number) => run(async () => {
+    let photo: string | undefined;
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (perm.granted) {
+        const captured = await ImagePicker.launchCameraAsync({ base64: true, quality: 0.55, allowsEditing: false });
+        if (!captured.canceled && captured.assets[0]?.base64) {
+          photo = `data:image/jpeg;base64,${captured.assets[0].base64}`;
+        }
+      }
+    } catch {
+      photo = undefined;
+    }
+    setGroup(await gateOpsService.admitGroupGuest(entry.inviteId, guestId, photo));
+    setNotice(t('gate.admitted'));
+  });
+
   const switchTab = (next: Tab) => {
     setTab(next);
     setCode('');
     setGuest(null);
     setMaterial(null);
     setResident(null);
+    setGroup(null);
+    setHits(null);
+    setFlatFilter('');
     setScanning(false);
     setError('');
     setNotice('');
@@ -83,20 +122,20 @@ export default function GateToolsScreen() {
   return (
     <SafeAreaView style={s.safe}>
       <Text style={s.title}>{t('gate.title')}</Text>
-      <View style={s.tabs}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabsScroll} contentContainerStyle={s.tabs}>
         {TABS.map((item) => (
           <TouchableOpacity key={item.id} style={[s.tab, tab === item.id && s.tabOn]} onPress={() => switchTab(item.id)}>
             <Ionicons name={item.icon} size={18} color={tab === item.id ? '#fff' : GUARD_COLORS.accentDark} />
             <Text style={[s.tabText, tab === item.id && s.tabTextOn]} numberOfLines={1}>{t(item.label)}</Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </ScrollView>
 
       <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
         {error ? <Text style={s.error} accessibilityRole="alert">{error}</Text> : null}
         {notice ? <Text style={s.notice}>{notice}</Text> : null}
 
-        {(tab === 'guest' || tab === 'material' || (tab === 'resident' && !scanning)) && (
+        {(tab === 'guest' || tab === 'group' || tab === 'material' || (tab === 'resident' && !scanning)) && (
           <TextInput
             style={s.input} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false}
             placeholder={t('gate.codePlaceholder')} placeholderTextColor={COLORS.textMuted}
@@ -120,6 +159,86 @@ export default function GateToolsScreen() {
                 <Text style={s.cardLine}>{[guest.residentName, guest.flatNumber].filter(Boolean).join(' · ')}</Text>
               </View>
             )}
+          </>
+        )}
+
+        {tab === 'group' && (
+          <>
+            <TouchableOpacity style={[s.button, (!code.trim() || busy) && s.off]} disabled={!code.trim() || busy}
+              onPress={() => run(async () => setGroup(await gateOpsService.lookupGroup(code)))}>
+              <Text style={s.buttonText}>{t('gate.lookup')}</Text>
+            </TouchableOpacity>
+            {group && (
+              <View style={s.card}>
+                <Text style={s.cardTitle}>{group.title}</Text>
+                <Text style={s.cardLine}>{[group.hostName, group.flatNumber].filter(Boolean).join(' · ')}</Text>
+                <Text style={s.status}>{group.checkedInCount}/{group.totalGuests} {t('gate.arrived')}</Text>
+                {group.guests.map((member) => (
+                  <View key={member.id} style={s.vehicleRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.cardTitle}>{member.name}</Text>
+                      {member.vehicleNumber ? <Text style={s.cardLine}>{member.vehicleNumber}</Text> : null}
+                    </View>
+                    {member.checkedIn ? (
+                      <Text style={s.verified}>{t('gate.inside')}</Text>
+                    ) : (
+                      <TouchableOpacity style={[s.letIn, busy && s.off]} disabled={busy || group.status !== 'ACTIVE'}
+                        onPress={() => admitGroupMember(group, member.id)}>
+                        <Text style={s.buttonText}>{t('gate.letIn')}</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                ))}
+              </View>
+            )}
+          </>
+        )}
+
+        {tab === 'tower' && (
+          <>
+            <View style={s.row}>
+              <TextInput style={[s.input, { flex: 1 }]} value={flatFilter} onChangeText={setFlatFilter} autoCapitalize="characters"
+                placeholder={t('gate.towerFilter')} placeholderTextColor={COLORS.textMuted} />
+              <TouchableOpacity style={[s.button, busy && s.off]} disabled={busy} onPress={() => loadWaiting(flatFilter)}>
+                <Text style={s.buttonText}>{t('gate.refresh')}</Text>
+              </TouchableOpacity>
+            </View>
+            {busy && waiting.length === 0 ? <ActivityIndicator color={GUARD_COLORS.accent} /> : null}
+            {!busy && waiting.length === 0 ? <Text style={s.cardLine}>{t('gate.nobodyWaiting')}</Text> : null}
+            {waiting.map((v) => (
+              <View key={v.id} style={s.vehicleRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.cardTitle}>{v.visitorName}</Text>
+                  <Text style={s.cardLine}>{[v.flatNumber, v.vehicleNumber].filter(Boolean).join(' · ')}</Text>
+                </View>
+                <TouchableOpacity style={[s.letIn, busy && s.off]} disabled={busy}
+                  onPress={() => run(async () => {
+                    await gateOpsService.confirmAtTower(v.id);
+                    setNotice(t('gate.towerConfirmed'));
+                    setWaiting(await gateOpsService.awaitingTower(flatFilter));
+                  })}>
+                  <Text style={s.buttonText}>{t('gate.arrivedHere')}</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </>
+        )}
+
+        {tab === 'plate' && (
+          <>
+            <TextInput style={s.input} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false}
+              placeholder={t('gate.plateSearch')} placeholderTextColor={COLORS.textMuted} />
+            <TouchableOpacity style={[s.button, (code.trim().length < 3 || busy) && s.off]} disabled={code.trim().length < 3 || busy}
+              onPress={() => run(async () => setHits(await gateOpsService.searchPlate(code)))}>
+              <Text style={s.buttonText}>{t('gate.search')}</Text>
+            </TouchableOpacity>
+            {hits && hits.length === 0 ? <Text style={s.cardLine}>{t('gate.noMatch')}</Text> : null}
+            {(hits ?? []).map((h) => (
+              <View key={`${h.id}-${h.vehicleNumber}`} style={s.card}>
+                <Text style={s.cardTitle}>{h.vehicleNumber || h.name}</Text>
+                <Text style={s.cardLine}>{[h.name, h.category, h.flatNumber].filter(Boolean).join(' · ')}</Text>
+              </View>
+            ))}
           </>
         )}
 
@@ -240,8 +359,9 @@ export default function GateToolsScreen() {
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.background },
   title: { fontSize: 20, fontWeight: '800', color: COLORS.text, padding: SPACING.md },
+  tabsScroll: { flexGrow: 0 },
   tabs: { flexDirection: 'row', gap: 6, paddingHorizontal: SPACING.md },
-  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 10, borderRadius: RADIUS.md, backgroundColor: GUARD_COLORS.accentLight },
+  tab: { minWidth: 92, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 10, borderRadius: RADIUS.md, backgroundColor: GUARD_COLORS.accentLight },
   tabOn: { backgroundColor: GUARD_COLORS.accent },
   tabText: { fontSize: 11, fontWeight: '700', color: GUARD_COLORS.accentDark },
   tabTextOn: { color: '#fff' },
@@ -268,6 +388,7 @@ const s = StyleSheet.create({
   chipTextOn: { color: '#fff' },
   section: { fontSize: 14, fontWeight: '800', color: COLORS.text, marginTop: 8 },
   vehicleRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: RADIUS.md, padding: 12, borderWidth: 1, borderColor: COLORS.border },
+  letIn: { backgroundColor: GUARD_COLORS.accent, paddingHorizontal: 14, paddingVertical: 8, borderRadius: RADIUS.md },
   exit: { backgroundColor: '#FEE2E2', paddingHorizontal: 14, paddingVertical: 8, borderRadius: RADIUS.md },
   exitText: { color: '#B91C1C', fontWeight: '800' },
 });
