@@ -5,7 +5,7 @@ import {
   Dimensions, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useCanGoBack, useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -188,6 +188,7 @@ function EventCard({ event, onPress }: { event: EventDto; onPress: () => void })
 
 export default function EventsScreen() {
   const router = useRouter();
+  const canGoBack = useCanGoBack();
   const { goBack } = useAppBack({ fallbackRoute: '/tabs/feed' });
   const { hasRole, isSuperAdmin } = useAuth();
   const isEventAdmin = isSuperAdmin || hasRole('EVENT_ADMIN', 'EVENTS_ADMIN', 'ADMIN', 'SUPER_ADMIN');
@@ -230,7 +231,7 @@ export default function EventsScreen() {
       >
         <View style={styles.heroTopRow}>
           <View style={styles.heroLeft}>
-            {router.canGoBack() && (
+            {canGoBack && (
               <TouchableOpacity
                 style={styles.heroBackBtn}
                 onPress={goBack}
