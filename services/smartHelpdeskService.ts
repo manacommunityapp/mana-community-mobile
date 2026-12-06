@@ -15,9 +15,13 @@ export interface HelpdeskTicketDto {
   subCategory?: string;
   title: string;
   description: string;
-  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+  status: 'OPEN' | 'IN_PROGRESS' | 'ON_HOLD' | 'RESOLVED' | 'CLOSED';
+  /** Why the work is waiting, when the ticket is on hold. */
+  holdReason?: string;
+  reopened?: boolean;
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
   assignedTo?: string;
+  assignedToId?: number;
   assignedPhone?: string;
   createdAt: string;
   mediaUrls?: string[];
@@ -97,6 +101,9 @@ export const smartHelpdeskService = {
       status: (status === 'REJECTED' ? 'OPEN' : status) as HelpdeskTicketDto['status'],
       priority: canonicalPriority as HelpdeskTicketDto['priority'],
       assignedTo: raw?.assignedTo || raw?.assignedToName,
+      assignedToId: raw?.assignedToId ?? undefined,
+      holdReason: raw?.holdReason || undefined,
+      reopened: Boolean(raw?.reopened),
       assignedPhone: raw?.assignedPhone || raw?.assignedToPhone || raw?.assigneePhone,
       createdAt: raw?.createdAt || '',
       mediaUrls,

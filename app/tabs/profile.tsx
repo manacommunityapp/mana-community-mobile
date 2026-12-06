@@ -28,6 +28,7 @@ import { ProfileImageModal } from '@/components/common/ProfileImageModal';
 import { JoinCommunityModal } from '@/components/community/JoinCommunityModal';
 import { CommunitySwitcherModal } from '@/components/community/CommunitySwitcherModal';
 import { resolveImageUrl, resolveUserAvatar } from '@/utils/imageUrlUtils';
+import ResidentIdQr from '@/components/gate/ResidentIdQr';
 import {
   VIEW_FEED,
   VIEW_HOME_SERVICE,
@@ -1003,6 +1004,7 @@ export default function ProfileScreen() {
             { key: 'ai-chat', visible: showAiAssistant, icon: 'sparkles-outline', label: 'Mana AI Assistant', sublabel: 'Society bylaws, amenities & instant answers', onPress: () => router.push('/ai-chat'), iconColor: '#6366F1', iconBg: '#EEF2FF', badge: 'AI', badgeBg: '#EEF2FF', badgeColor: '#6366F1' },
             { key: 'notifications', icon: 'notifications-outline', label: 'Notification Preferences', sublabel: 'Push alerts, SMS & WhatsApp delivery', onPress: () => router.push('/settings/notifications'), iconColor: '#4F46E5', iconBg: '#EEF2FF', badge: unreadNotifsCount > 0 ? `${unreadNotifsCount}` : undefined },
             { key: 'household', visible: showHousehold, icon: 'home-outline', label: 'My Household', sublabel: 'Flat, family members and vehicles in one place', onPress: () => router.push('/household'), iconColor: '#0D9488', iconBg: '#CCFBF1' },
+            { key: 'child-exit', visible: showHousehold, icon: 'shield-half-outline', label: 'Child Exit Approvals', sublabel: 'Say yes or no when the gate asks to let your child out', onPress: () => router.push('/child-security' as any), iconColor: '#DC2626', iconBg: '#FEE2E2' },
             { key: 'family', visible: showHousehold, icon: 'people-outline', label: 'Family Members', sublabel: 'Register family so security knows who can enter', onPress: () => router.push('/profile/family'), iconColor: '#7C3AED', iconBg: '#F5F3FF' },
             { key: 'vehicles-anpr', visible: showVisitors, icon: 'car-outline', label: 'ANPR Vehicle Passes', sublabel: 'Register vehicles for ANPR auto gate entry', onPress: () => router.push('/vehicles'), iconColor: '#2563EB', iconBg: '#DBEAFE' },
             { key: 'kyc', icon: 'finger-print-outline', label: 'KYC Verification', sublabel: 'Submit Aadhaar / PAN for identity verification', onPress: () => router.push('/profile/kyc'), iconColor: '#059669', iconBg: '#D1FAE5' },
@@ -1099,7 +1101,7 @@ export default function ProfileScreen() {
             {/* Pass QR Barcode Section */}
             <View style={styles.passBarcodeSection}>
               <View style={styles.qrBox}>
-                <Ionicons name="qr-code" size={140} color="#1E1B4B" />
+                <ResidentIdQr size={140} />
               </View>
 
               <Text style={styles.passBarcodeInstruction}>

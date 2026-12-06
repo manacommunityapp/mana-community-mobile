@@ -50,6 +50,7 @@ const PRIORITY_META: Record<TicketPriority, { label: string; color: string; bg: 
 const STATUS_META: Record<HelpdeskTicketDto['status'], { label: string; color: string; bg: string }> = {
   OPEN:        { label: 'Open',        color: '#4F46E5', bg: '#EEF2FF' },
   IN_PROGRESS: { label: 'In Progress', color: '#D97706', bg: '#FEF3C7' },
+  ON_HOLD:     { label: 'On Hold',     color: '#7C3AED', bg: '#EDE9FE' },
   RESOLVED:    { label: 'Resolved',    color: '#059669', bg: '#D1FAE5' },
   CLOSED:      { label: 'Closed',      color: '#64748B', bg: '#F1F5F9' },
 };

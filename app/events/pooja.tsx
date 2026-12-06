@@ -93,7 +93,7 @@ export default function EventPoojaScreen() {
         participantName: devoteeName.trim(),
         gotram: gotram.trim() || undefined,
         devoteeCount: Number(headCount) || 1,
-        poojaScheduleId: selectedSeva?.id,
+        poojaSevaId: selectedSeva?.id,
       };
       const res = await api.post('/events/pooja-registrations', payload);
       const regCode = res?.data?.regCode ? `\nBooking Reference: ${res.data.regCode}` : '';
