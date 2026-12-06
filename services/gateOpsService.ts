@@ -88,6 +88,22 @@ export interface PlateHit {
   matchedOn?: string | null;
 }
 
+export interface AmenityEntry {
+  id: number;
+  bookingNumber: string;
+  resourceName?: string | null;
+  bookedBy?: string | null;
+  flatNumber?: string | null;
+  date: string;
+  startTime: string;
+  endTime: string;
+  guests?: number | null;
+  status: string;
+  paymentStatus?: string | null;
+  mayEnter: boolean;
+  holdReason?: string | null;
+}
+
 export const UTILITY_VEHICLE_TYPES = ['WATER_TANKER', 'DIESEL_SUPPLY', 'GARBAGE', 'SEPTIC', 'GAS', 'OTHER'] as const;
 
 /** The gate desk's tools: guest codes, material passes, utility vehicles, resident identity, patrol tags. */
@@ -166,5 +182,26 @@ export const gateOpsService = {
   async searchPlate(query: string): Promise<PlateHit[]> {
     const res = await api.get<PlateHit[]>(`/v1/gate/search?q=${encodeURIComponent(query.trim())}&limit=10`);
     return Array.isArray(res.data) ? res.data : [];
+  },
+
+  /** Bookings for today at the amenities. */
+  async amenityToday(): Promise<AmenityEntry[]> {
+    const res = await api.get<AmenityEntry[]>('/resource-booking/bookings/gate/today');
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  async amenityLookup(code: string): Promise<AmenityEntry> {
+    const res = await api.get<AmenityEntry>(`/resource-booking/bookings/gate/${encodeURIComponent(code.trim())}`);
+    return res.data;
+  },
+
+  async amenityCheckIn(code: string): Promise<AmenityEntry> {
+    const res = await api.put<AmenityEntry>(`/resource-booking/bookings/gate/${encodeURIComponent(code.trim())}/check-in`, {});
+    return res.data;
+  },
+
+  async amenityCheckOut(code: string): Promise<AmenityEntry> {
+    const res = await api.put<AmenityEntry>(`/resource-booking/bookings/gate/${encodeURIComponent(code.trim())}/check-out`, {});
+    return res.data;
   },
 };

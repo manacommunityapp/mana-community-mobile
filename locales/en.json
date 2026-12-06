@@ -146,7 +146,11 @@
     "arrivedHere": "Arrived",
     "plateSearch": "Last digits of the plate",
     "search": "Search",
-    "noMatch": "No matching vehicle."
+    "noMatch": "No matching vehicle.",
+    "tabAmenity": "Amenity",
+    "noAmenity": "No bookings today.",
+    "people": "people",
+    "amenityLeft": "Checked out."
   },
   "childExit": {
     "title": "Child Exit Approvals",

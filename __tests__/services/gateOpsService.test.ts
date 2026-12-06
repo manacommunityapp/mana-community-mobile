@@ -94,4 +94,17 @@ describe('gateOpsService', () => {
     expect(get).toHaveBeenCalledWith('/v1/gate/search?q=1234&limit=10');
     expect(hits[0].vehicleNumber).toBe('KA01MJ1234');
   });
+
+  it('reads today\'s amenity bookings and lets one person in or out by booking number', async () => {
+    const get = jest.spyOn(api, 'get').mockResolvedValue({ data: [{ id: 1, bookingNumber: 'BK-1' }] } as never);
+    const put = jest.spyOn(api, 'put').mockResolvedValue({ data: { id: 1, status: 'CHECKED_IN' } } as never);
+    expect(await gateOpsService.amenityToday()).toHaveLength(1);
+    expect(get).toHaveBeenCalledWith('/resource-booking/bookings/gate/today');
+    await gateOpsService.amenityLookup(' BK 1 ');
+    expect(get).toHaveBeenLastCalledWith('/resource-booking/bookings/gate/BK%201');
+    await gateOpsService.amenityCheckIn('BK-1');
+    expect(put).toHaveBeenCalledWith('/resource-booking/bookings/gate/BK-1/check-in', {});
+    await gateOpsService.amenityCheckOut('BK-1');
+    expect(put).toHaveBeenLastCalledWith('/resource-booking/bookings/gate/BK-1/check-out', {});
+  });
 });
