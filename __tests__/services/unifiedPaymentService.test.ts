@@ -22,7 +22,7 @@ describe('unifiedPaymentService', () => {
       data: { id: 3, gateway: 'CASHFREE', gatewayOrderId: 'MANA-P3-1', paymentSessionId: 'session_abc' },
     } as never);
     const order = await unifiedPaymentService.createOrder({
-      gateway: 'CASHFREE', referenceType: 'FOOD_ORDER', referenceId: 7, amount: 500,
+      communityId: 1, gateway: 'CASHFREE', referenceType: 'FOOD_ORDER', referenceId: 7, amount: 500,
     });
     expect(order.paymentSessionId).toBe('session_abc');
     expect(order.gatewayOrderId).toBe('MANA-P3-1');
