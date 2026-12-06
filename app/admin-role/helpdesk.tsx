@@ -10,7 +10,7 @@ import { mediaService } from '@/services/mediaService';
 import { smartHelpdeskService, HelpdeskTicketDto } from '@/services/smartHelpdeskService';
 import { roleManagementService } from '@/services/roleManagementService';
 
-const statusOptions = ['ALL', 'OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] as const;
+const statusOptions = ['ALL', 'OPEN', 'IN_PROGRESS', 'ON_HOLD', 'RESOLVED', 'CLOSED'] as const;
 
 export default function AdminHelpdeskScreen() {
   const queryClient = useQueryClient();
@@ -23,6 +23,7 @@ export default function AdminHelpdeskScreen() {
   const [resolutionNotes, setResolutionNotes] = useState<Record<string, string>>({});
   const [resolutionCodes, setResolutionCodes] = useState<Record<string, string>>({});
   const [ticketUpdates, setTicketUpdates] = useState<Record<string, string>>({});
+  const [holdReasons, setHoldReasons] = useState<Record<string, string>>({});
   const [proofPhotos, setProofPhotos] = useState<Record<string, string>>({});
   const [selectedAssignees, setSelectedAssignees] = useState<Record<string, number>>({});
   const [scheduleDrafts, setScheduleDrafts] = useState<Record<string, Date>>({});
@@ -47,8 +48,12 @@ export default function AdminHelpdeskScreen() {
     onError: (e: any) => Alert.alert('Assignment failed', e?.response?.data?.message || e?.message || 'Please try again.'),
   });
   const statusMutation = useMutation({
-    mutationFn: (ticketId: string) => smartHelpdeskService.updateTicketStatus(ticketId, 'IN_PROGRESS', 'Work started by helpdesk.'),
-    onSuccess: refreshTickets,
+    mutationFn: ({ ticketId, next, note }: { ticketId: string; next: 'IN_PROGRESS' | 'ON_HOLD'; note?: string }) =>
+      smartHelpdeskService.updateTicketStatus(ticketId, next, note),
+    onSuccess: (_result, variables) => {
+      setHoldReasons((previous) => ({ ...previous, [variables.ticketId]: '' }));
+      refreshTickets();
+    },
     onError: (e: any) => Alert.alert('Could not update ticket', e?.response?.data?.message || e?.message || 'Please try again.'),
   });
   const scheduleMutation = useMutation({
@@ -194,9 +199,25 @@ export default function AdminHelpdeskScreen() {
             ><Text style={{ color: COLORS.primary, fontWeight: '800' }}>Assign</Text></TouchableOpacity>
           </View>
           {ticket.status === 'OPEN' ? (
-            <TouchableOpacity onPress={() => statusMutation.mutate(ticket.id)} style={{ backgroundColor: '#FEF3C7', padding: 11, borderRadius: RADIUS.md, alignItems: 'center' }}>
+            <TouchableOpacity onPress={() => statusMutation.mutate({ ticketId: ticket.id, next: 'IN_PROGRESS', note: 'Work started by helpdesk.' })} style={{ backgroundColor: '#FEF3C7', padding: 11, borderRadius: RADIUS.md, alignItems: 'center' }}>
               <Text style={{ color: '#92400E', fontWeight: '800' }}>Start work</Text>
             </TouchableOpacity>
+          ) : null}
+          {ticket.status === 'ON_HOLD' ? (
+            <View style={{ gap: 8, backgroundColor: '#F5F3FF', padding: 11, borderRadius: RADIUS.md }}>
+              <Text style={{ color: '#5B21B6', fontWeight: '700' }}>On hold: {ticket.holdReason || 'waiting'}</Text>
+              <TouchableOpacity disabled={statusMutation.isPending} onPress={() => statusMutation.mutate({ ticketId: ticket.id, next: 'IN_PROGRESS', note: 'Work resumed by helpdesk.' })} style={{ backgroundColor: '#7C3AED', padding: 11, borderRadius: RADIUS.md, alignItems: 'center' }}>
+                <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>Resume work</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+          {ticket.status === 'IN_PROGRESS' ? (
+            <View style={{ gap: 7, flexDirection: 'row' }}>
+              <TextInput value={holdReasons[ticket.id] || ''} onChangeText={(value) => setHoldReasons((previous) => ({ ...previous, [ticket.id]: value }))} placeholder="Why is this waiting? e.g. spare part ordered" placeholderTextColor={COLORS.textMuted} maxLength={500} style={{ flex: 1, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADIUS.md, padding: 10 }} />
+              <TouchableOpacity disabled={statusMutation.isPending || !(holdReasons[ticket.id] || '').trim()} onPress={() => statusMutation.mutate({ ticketId: ticket.id, next: 'ON_HOLD', note: (holdReasons[ticket.id] || '').trim() })} style={{ backgroundColor: '#EDE9FE', borderRadius: RADIUS.md, padding: 11, opacity: (holdReasons[ticket.id] || '').trim() ? 1 : 0.5 }}>
+                <Text style={{ color: '#5B21B6', fontWeight: '800' }}>Put on hold</Text>
+              </TouchableOpacity>
+            </View>
           ) : null}
           {['OPEN', 'IN_PROGRESS'].includes(ticket.status) ? (
             <View style={{ gap: 7 }}>
