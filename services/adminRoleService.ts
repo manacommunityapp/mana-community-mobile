@@ -1,5 +1,6 @@
 import api from './apiClient';
 import { secureLog } from '@/security';
+import { smartHelpdeskService } from './smartHelpdeskService';
 
 export type ApprovalType = 'MEMBER' | 'VENDOR' | 'POST' | 'EVENT';
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -81,18 +82,17 @@ export interface AdminDashboardStats {
 }
 
 export interface AnalyticsData {
-  monthlyRevenue: number[];
-  monthlyExpenses: number[];
-  monthLabels: string[];
-  occupancyTrend: number[];
+  occupancyRate?: number;
+  residentCount?: number;
   ticketsByCategory: { category: string; count: number }[];
-  memberGrowth: { month: string; count: number }[];
 }
 
 // ── Backend response types ──────────────────────────────────────
 
 interface AdminDashboardStatsResponse {
   totalUsers?: number;
+  totalUnits?: number;
+  occupancyRate?: number | string | null;
   pendingKycCount?: number;
   activeVisitorsCount?: number;
   expectedVisitorsTodayCount?: number;
@@ -262,6 +262,10 @@ export const adminRoleService = {
       ownerCount: Number(data.ownerCount ?? 0),
       tenantCount: Number(data.tenantCount ?? 0),
       residentCount,
+      totalUnits: Number.isFinite(Number(data.totalUnits)) ? Number(data.totalUnits) : undefined,
+      occupancyRate: data.occupancyRate == null || !Number.isFinite(Number(data.occupancyRate))
+        ? undefined
+        : Number(data.occupancyRate),
       maintenanceCollectedThisMonthAmount: Number.isFinite(maintenanceCollected) ? maintenanceCollected : 0,
       outstandingInvoiceCount: Number(data.outstandingInvoiceCount ?? 0),
       outstandingDuesAmount: Number(data.outstandingDuesAmount ?? 0),
@@ -282,18 +286,29 @@ export const adminRoleService = {
   },
 
   async getApprovals(): Promise<AdminApproval[]> {
-    try {
-      const [membersRes, reportsRes, vendorRes] = await Promise.all([
-        api.get<{ content: AdminMemberResponse[] }>('/admin/members', {
-          params: { page: 0, size: 50 },
-        }),
-        api.get<{ content: ReportResponse[] }>('/admin/reports', {
-          params: { page: 0, size: 50 },
-        }),
-        api.get<any>('/vendor/registrations', {
-          params: { page: 0, size: 20 },
-        }),
-      ]);
+    const [membersResult, reportsResult, vendorResult] = await Promise.allSettled([
+      api.get<{ content: AdminMemberResponse[] }>('/admin/members', {
+        params: { page: 0, size: 50 },
+      }),
+      api.get<{ content: ReportResponse[] }>('/admin/reports', {
+        params: { page: 0, size: 50 },
+      }),
+      api.get<any>('/vendor/registrations', {
+        params: { page: 0, size: 20 },
+      }),
+    ]);
+
+    if (membersResult.status === 'rejected') secureLog.warn('AdminRoleService: Member approvals unavailable', membersResult.reason);
+    if (reportsResult.status === 'rejected') secureLog.warn('AdminRoleService: Content approvals unavailable', reportsResult.reason);
+    if (vendorResult.status === 'rejected') secureLog.warn('AdminRoleService: Vendor approvals unavailable', vendorResult.reason);
+
+    if ([membersResult, reportsResult, vendorResult].every(result => result.status === 'rejected')) {
+      throw new Error('Approval data is unavailable. Check your community admin permissions and retry.');
+    }
+
+    const membersRes = membersResult.status === 'fulfilled' ? membersResult.value : undefined;
+    const reportsRes = reportsResult.status === 'fulfilled' ? reportsResult.value : undefined;
+    const vendorRes = vendorResult.status === 'fulfilled' ? vendorResult.value : undefined;
 
       const memberApprovals: AdminApproval[] = (membersRes?.data?.content || [])
         .filter(m => m.status === 'PENDING')
@@ -356,10 +371,6 @@ export const adminRoleService = {
       ];
 
       return combinedLive;
-    } catch (err) {
-      secureLog.warn('AdminRoleService: Live approvals API unavailable', err);
-      throw err;
-    }
   },
 
   async approveItem(id: number): Promise<void> {
@@ -557,7 +568,32 @@ export const adminRoleService = {
   },
 
   async getAnalytics(): Promise<AnalyticsData> {
-    throw new Error('Admin analytics are not fully connected to live backend data yet.');
+    const [statsResult, ticketsResult] = await Promise.allSettled([
+      this.getDashboardStats(),
+      smartHelpdeskService.getCommunityTickets(),
+    ]);
+
+    if (statsResult.status === 'rejected' && ticketsResult.status === 'rejected') {
+      throw new Error('Admin analytics are unavailable. Check your admin access and try again.');
+    }
+
+    const stats = statsResult.status === 'fulfilled' ? statsResult.value : undefined;
+    const tickets = ticketsResult.status === 'fulfilled' ? ticketsResult.value : [];
+    const categoryCounts = new Map<string, number>();
+    for (const ticket of tickets) {
+      categoryCounts.set(ticket.category, (categoryCounts.get(ticket.category) ?? 0) + 1);
+    }
+
+    const totalUnits = stats?.totalUnits;
+    const occupancyRate = stats?.occupancyRate ?? (
+      totalUnits && totalUnits > 0 ? ((stats?.totalResidents ?? 0) / totalUnits) * 100 : undefined
+    );
+
+    return {
+      occupancyRate,
+      residentCount: stats?.totalResidents,
+      ticketsByCategory: [...categoryCounts].map(([category, count]) => ({ category, count })),
+    };
   },
 };
 

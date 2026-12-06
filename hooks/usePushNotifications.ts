@@ -9,6 +9,12 @@ import { secureLog } from '@/security';
 
 let Notifications: typeof import('expo-notifications') | null = null;
 
+function isAndroidExpoGo(): boolean {
+  return Platform.OS === 'android' && (
+    Constants.appOwnership === 'expo' || Constants.expoGoConfig != null
+  );
+}
+
 try {
   if (Platform.OS !== 'web') {
     Notifications = require('expo-notifications');
@@ -25,75 +31,81 @@ try {
       }),
     });
 
-    if (Platform.OS === 'android') {
-      // 1. General & Notices
-      Notifications.setNotificationChannelAsync('default', {
-        name: 'Community Notices & Updates',
-        importance: Notifications.AndroidImportance.MAX,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#4F46E5',
-        sound: 'default',
-      });
-
-      // 2. Chat & Direct Messages
-      Notifications.setNotificationChannelAsync('chat', {
-        name: 'Chat & Direct Messages',
-        importance: Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 150],
-        lightColor: '#4F46E5',
-        sound: 'default',
-      });
-
-      // 3. Security & Gate Approvals
-      Notifications.setNotificationChannelAsync('security', {
-        name: 'Gate Approvals & Visitors',
-        importance: Notifications.AndroidImportance.MAX,
-        vibrationPattern: [0, 300, 150, 300],
-        lightColor: '#059669',
-        sound: 'default',
-      });
-
-      // 4. Emergency & SOS Alerts
-      Notifications.setNotificationChannelAsync('emergency', {
-        name: 'Emergency & SOS Broadcasts',
-        importance: Notifications.AndroidImportance.MAX,
-        vibrationPattern: [0, 500, 200, 500],
-        lightColor: '#DC2626',
-        sound: 'default',
-      });
-
-      // 5. Events & Circulars
-      Notifications.setNotificationChannelAsync('events', {
-        name: 'Events & Calendar',
-        importance: Notifications.AndroidImportance.DEFAULT,
-        sound: 'default',
-      });
-
-      // 6. Sports & Tournaments
-      Notifications.setNotificationChannelAsync('sports', {
-        name: 'Sports & Tournaments',
-        importance: Notifications.AndroidImportance.HIGH,
-        sound: 'default',
-      });
-
-      // 7. Auctions & Bidding
-      Notifications.setNotificationChannelAsync('auctions', {
-        name: 'Auctions & Live Bidding',
-        importance: Notifications.AndroidImportance.HIGH,
-        sound: 'default',
-      });
-
-      // 8. Finance & Dues
-      Notifications.setNotificationChannelAsync('finance', {
-        name: 'Maintenance Dues & Invoices',
-        importance: Notifications.AndroidImportance.HIGH,
-        sound: 'default',
-      });
+    if (Platform.OS === 'android' && !isAndroidExpoGo()) {
+      void configureAndroidNotificationChannels();
     }
   }
 } catch {
   if (!__DEV__) {
     secureLog.warn('[Push] expo-notifications not available');
+  }
+}
+
+async function configureAndroidNotificationChannels(): Promise<void> {
+  const notifs = Notifications;
+  if (!notifs || Platform.OS !== 'android') return;
+
+  const channels: Array<[string, Parameters<typeof notifs.setNotificationChannelAsync>[1]]> = [
+    ['default', {
+      name: 'Community Notices & Updates',
+      importance: notifs.AndroidImportance.MAX,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#4F46E5',
+      sound: 'default',
+    }],
+    ['chat', {
+      name: 'Chat & Direct Messages',
+      importance: notifs.AndroidImportance.HIGH,
+      vibrationPattern: [0, 150],
+      lightColor: '#4F46E5',
+      sound: 'default',
+    }],
+    ['security', {
+      name: 'Gate Approvals & Visitors',
+      importance: notifs.AndroidImportance.MAX,
+      vibrationPattern: [0, 300, 150, 300],
+      lightColor: '#059669',
+      sound: 'default',
+    }],
+    ['emergency', {
+      name: 'Emergency & SOS Alerts',
+      importance: notifs.AndroidImportance.MAX,
+      vibrationPattern: [0, 500, 200, 500],
+      lightColor: '#DC2626',
+      sound: 'default',
+    }],
+    ['events', {
+      name: 'Events & Calendar',
+      importance: notifs.AndroidImportance.DEFAULT,
+      sound: 'default',
+    }],
+    ['sports', {
+      name: 'Sports & Tournaments',
+      importance: notifs.AndroidImportance.HIGH,
+      sound: 'default',
+    }],
+    ['auctions', {
+      name: 'Auctions & Live Bidding',
+      importance: notifs.AndroidImportance.HIGH,
+      sound: 'default',
+    }],
+    ['finance', {
+      name: 'Maintenance Dues & Invoices',
+      importance: notifs.AndroidImportance.HIGH,
+      sound: 'default',
+    }],
+  ];
+
+  for (const [channelId, configuration] of channels) {
+    try {
+      await notifs.setNotificationChannelAsync(channelId, configuration);
+    } catch (err) {
+      // Channel setup is optional in runtimes with incomplete native notification support.
+      secureLog.warn('[Push] Notification channel unavailable', {
+        channelId,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
 }
 
@@ -283,6 +295,11 @@ export function usePushNotifications(isAuthenticated: boolean) {
     (async () => {
       if (!Device.isDevice) {
         secureLog.debug('[Push] Skipping — not a physical device');
+        return;
+      }
+
+      if (isAndroidExpoGo()) {
+        secureLog.debug('[Push] Remote push registration requires an Android development build');
         return;
       }
 

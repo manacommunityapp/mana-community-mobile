@@ -30,12 +30,14 @@ export interface RestaurantDto {
 export interface FoodOrderDto {
   id: string;
   restaurantId?: string;
+  providerType?: 'HOME_CHEF';
+  providerId?: number;
   restaurantName: string;
   totalAmount: number;
   status: 'PLACED' | 'PREPARING' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED';
   orderTime: string;
   deliveryAddress?: string;
-  items: Array<{ name: string; qty: number; price: number; isVeg?: boolean }>;
+  items: Array<{ itemId?: number; quantity?: number; name: string; qty: number; price: number; isVeg?: boolean }>;
 }
 
 export interface MealPlanDto {

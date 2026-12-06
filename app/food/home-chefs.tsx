@@ -191,8 +191,10 @@ export default function FoodScreen() {
   const placeOrderMutation = useMutation({
     mutationFn: (payload: {
       restaurantId?: string;
+      providerType?: 'HOME_CHEF';
+      providerId?: number;
       restaurantName: string;
-      items: Array<{ name: string; qty: number; price: number; isVeg?: boolean }>;
+      items: Array<{ itemId?: number; quantity?: number; name: string; qty: number; price: number; isVeg?: boolean }>;
       totalAmount: number;
       deliveryAddress?: string;
       deliveryInstructions?: string;
@@ -299,10 +301,12 @@ export default function FoodScreen() {
       return;
     }
     const orderItems = menuList.filter((m) => (cart[m.id] || 0) > 0).map((m) => ({
-      name: m.name, qty: cart[m.id], price: m.price, isVeg: m.isVeg,
+      itemId: Number(m.id), quantity: cart[m.id], name: m.name, qty: cart[m.id], price: m.price, isVeg: m.isVeg,
     }));
     placeOrderMutation.mutate({
       restaurantId: selectedRestaurant.id,
+      providerType: 'HOME_CHEF',
+      providerId: Number(selectedRestaurant.id),
       restaurantName: selectedRestaurant.name,
       deliveryAddress: `Tower ${user?.tower || 'A'} - Unit ${user?.flatNumber || '1204'}`,
       items: orderItems,

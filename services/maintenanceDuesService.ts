@@ -90,7 +90,7 @@ export const maintenanceDuesService = {
   },
 
   /**
-   * GET /finance/maintenance/bills/history
+   * GET /finance/maintenance/bills/statement
    */
   async getStatementCsv(filters: { fromDate?: string; toDate?: string; status?: string } = {}): Promise<string> {
     const params = new URLSearchParams();
@@ -106,6 +106,10 @@ export const maintenanceDuesService = {
     return response.data;
   },
 
+  /**
+   * GET /finance/maintenance/bills/history
+   */
+  async getPaymentHistory(): Promise<MaintenanceBillDto[]> {
     try {
       const res = await api.get<MaintenanceBillDto[]>('/finance/maintenance/bills/history');
       if (!Array.isArray(res.data)) {
@@ -161,10 +165,10 @@ export const maintenanceDuesService = {
    */
   async payWithWallet(billId: string, amount: number): Promise<{ success: boolean; newBalance: number; receiptNumber?: string }> {
     // The wallet is debited server-side only. No local balance mutation, no local receipt.
-    const res = await api.post<{ success: boolean; newBalance: number; receiptNumber?: string }>('/finance/maintenance/pay-wallet', {
-      billId,
-      amount,
-    });
+    const res = await api.post<{ success: boolean; newBalance: number; receiptNumber?: string }>(
+      `/finance/maintenance/pay-wallet/${billId}`,
+      { amount },
+    );
     if (!res.data?.success) {
       throw new Error('Wallet payment was not confirmed by the server.');
     }
