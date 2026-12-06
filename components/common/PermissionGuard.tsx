@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/hooks/useAuth';
+import { getModuleDisplayLabel } from '@/constants/modules';
 import { COLORS, FONTS, RADIUS } from '@/constants/config';
 
 interface PermissionGuardProps {
@@ -63,7 +64,7 @@ export function PermissionGuard({
         </View>
         <Text style={styles.title}>Module Unavailable</Text>
         <Text style={styles.subtitle}>
-          The {requiredModule} module is not enabled for your community. Please contact your administrator.
+          The {getModuleDisplayLabel(requiredModule)} module is not enabled for your community. Please contact your administrator.
         </Text>
         <TouchableOpacity style={styles.btnSecondary} onPress={() => router.back()}>
           <Text style={styles.btnSecondaryText}>Go Back</Text>
