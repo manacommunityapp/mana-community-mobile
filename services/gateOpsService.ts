@@ -49,6 +49,45 @@ export interface AdmittedGuest {
   recurring?: boolean;
 }
 
+export interface GroupGuestView {
+  id: number;
+  name: string;
+  vehicleNumber?: string | null;
+  checkedIn: boolean;
+  checkedInAt?: string | null;
+  hasEntryPhoto: boolean;
+}
+
+export interface GroupEntry {
+  inviteId: number;
+  title: string;
+  eventDate?: string | null;
+  status: string;
+  hostName?: string | null;
+  flatNumber?: string | null;
+  totalGuests: number;
+  checkedInCount: number;
+  guests: GroupGuestView[];
+}
+
+export interface InsideVisitor {
+  id: number;
+  visitorName: string;
+  flatNumber?: string | null;
+  vehicleNumber?: string | null;
+  checkedInAt?: string | null;
+  towerArrivedAt?: string | null;
+}
+
+export interface PlateHit {
+  id: number;
+  name: string;
+  category?: string | null;
+  vehicleNumber?: string | null;
+  flatNumber?: string | null;
+  matchedOn?: string | null;
+}
+
 export const UTILITY_VEHICLE_TYPES = ['WATER_TANKER', 'DIESEL_SUPPLY', 'GARBAGE', 'SEPTIC', 'GAS', 'OTHER'] as const;
 
 /** The gate desk's tools: guest codes, material passes, utility vehicles, resident identity, patrol tags. */
@@ -97,5 +136,35 @@ export const gateOpsService = {
   /** A patrol checkpoint is checked in by the code read from its QR or NFC tag. */
   async scanPatrolTag(tagCode: string): Promise<void> {
     await api.post('/guard/patrol/scan', { tagCode: tagCode.trim() });
+  },
+
+  /** Look up a group of guests arriving together by the code the host shared. */
+  async lookupGroup(code: string): Promise<GroupEntry> {
+    const res = await api.get<GroupEntry>(`/visitors/group-invites/gate/${encodeURIComponent(code.trim())}`);
+    return res.data;
+  },
+
+  /** Admit one member of a group, with the photo the guard took at the gate (optional). */
+  async admitGroupGuest(inviteId: number, guestId: number, photo?: string): Promise<GroupEntry> {
+    const res = await api.put<GroupEntry>(`/visitors/group-invites/${inviteId}/guests/${guestId}/check-in`, photo ? { photo } : {});
+    return res.data;
+  },
+
+  /** Visitors who are inside but not yet confirmed at the tower checkpoint. */
+  async awaitingTower(flatPrefix?: string): Promise<InsideVisitor[]> {
+    const q = flatPrefix?.trim() ? `?flatPrefix=${encodeURIComponent(flatPrefix.trim())}` : '';
+    const res = await api.get<InsideVisitor[]>(`/visitor-passes/awaiting-tower${q}`);
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  async confirmAtTower(passId: number): Promise<InsideVisitor> {
+    const res = await api.put<InsideVisitor>(`/visitor-passes/${passId}/tower-arrival`, {});
+    return res.data;
+  },
+
+  /** Fuzzy plate search: the last digits are enough. */
+  async searchPlate(query: string): Promise<PlateHit[]> {
+    const res = await api.get<PlateHit[]>(`/v1/gate/search?q=${encodeURIComponent(query.trim())}&limit=10`);
+    return Array.isArray(res.data) ? res.data : [];
   },
 };

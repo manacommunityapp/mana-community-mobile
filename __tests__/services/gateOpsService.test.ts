@@ -65,4 +65,33 @@ describe('gateOpsService', () => {
     await gateOpsService.scanPatrolTag(' PTL-ABC ');
     expect(post).toHaveBeenCalledWith('/guard/patrol/scan', { tagCode: 'PTL-ABC' });
   });
+
+  it('looks up a group by code and admits one member with a photo', async () => {
+    const get = jest.spyOn(api, 'get').mockResolvedValue({ data: { inviteId: 7, guests: [] } } as never);
+    const put = jest.spyOn(api, 'put').mockResolvedValue({ data: { inviteId: 7, checkedInCount: 1 } } as never);
+    await gateOpsService.lookupGroup(' abcd 1234 ');
+    expect(get).toHaveBeenCalledWith('/visitors/group-invites/gate/abcd%201234');
+    await gateOpsService.admitGroupGuest(7, 70, 'data:image/jpeg;base64,AAA');
+    expect(put).toHaveBeenCalledWith('/visitors/group-invites/7/guests/70/check-in', { photo: 'data:image/jpeg;base64,AAA' });
+    await gateOpsService.admitGroupGuest(7, 71);
+    expect(put).toHaveBeenLastCalledWith('/visitors/group-invites/7/guests/71/check-in', {});
+  });
+
+  it('lists visitors waiting at the tower and confirms one', async () => {
+    const get = jest.spyOn(api, 'get').mockResolvedValue({ data: [{ id: 3 }] } as never);
+    const put = jest.spyOn(api, 'put').mockResolvedValue({ data: { id: 3 } } as never);
+    expect(await gateOpsService.awaitingTower(' A- ')).toHaveLength(1);
+    expect(get).toHaveBeenCalledWith('/visitor-passes/awaiting-tower?flatPrefix=A-');
+    await gateOpsService.awaitingTower();
+    expect(get).toHaveBeenLastCalledWith('/visitor-passes/awaiting-tower');
+    await gateOpsService.confirmAtTower(3);
+    expect(put).toHaveBeenCalledWith('/visitor-passes/3/tower-arrival', {});
+  });
+
+  it('searches plates by the last digits', async () => {
+    const get = jest.spyOn(api, 'get').mockResolvedValue({ data: [{ id: 1, name: 'Ravi', vehicleNumber: 'KA01MJ1234' }] } as never);
+    const hits = await gateOpsService.searchPlate(' 1234 ');
+    expect(get).toHaveBeenCalledWith('/v1/gate/search?q=1234&limit=10');
+    expect(hits[0].vehicleNumber).toBe('KA01MJ1234');
+  });
 });
