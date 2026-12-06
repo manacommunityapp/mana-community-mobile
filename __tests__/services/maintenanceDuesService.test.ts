@@ -138,10 +138,7 @@ describe('maintenanceDuesService explicit API error handling', () => {
       newBalance: 1500,
       receiptNumber: 'RCPT-42',
     });
-    expect(postSpy).toHaveBeenCalledWith('/finance/maintenance/pay-wallet', {
-      billId: 'bill-99',
-      amount: 500,
-    });
+    expect(postSpy).toHaveBeenCalledWith('/finance/maintenance/pay-wallet/bill-99', { amount: 500 });
 
     await expect(maintenanceDuesService.payWithWallet('bill-99', 500)).rejects.toThrow(
       /not confirmed by the server/

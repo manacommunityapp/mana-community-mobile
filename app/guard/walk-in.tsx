@@ -42,7 +42,8 @@ export default function GuardWalkInScreen() {
   const [countdown, setCountdown] = useState(TIMEOUT_SECS);
   const [formError, setFormError] = useState('');
   const [pollError, setPollError] = useState('');
-  const [showCallNote, setShowCallNote] = useState(false);
+  const [callNote, setCallNote] = useState('');
+  const [calling, setCalling] = useState(false);
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -124,6 +125,24 @@ export default function GuardWalkInScreen() {
     }
   };
 
+  const handleCallResident = async () => {
+    if (!pendingId || calling) return;
+    setCalling(true);
+    try {
+      const result = await visitorApprovalService.callResident(pendingId);
+      setCallNote(result.message);
+      // A placed call usually ends in a decision, so keep watching for it.
+      if (result.placed) {
+        setPhase('waiting');
+        startPolling(pendingId);
+      }
+    } catch {
+      setCallNote(`The call could not be placed. Use the intercom for flat ${flatNumber}.`);
+    } finally {
+      setCalling(false);
+    }
+  };
+
   const handleCheckIn = async () => {
     if (!pendingId) return;
     try {
@@ -146,6 +165,7 @@ export default function GuardWalkInScreen() {
     setPendingId(null);
     setApprovalResult(null);
     setCountdown(TIMEOUT_SECS);
+    setCallNote('');
   };
 
   // ── APPROVED ──────────────────────────────────────────────────────
@@ -225,16 +245,17 @@ export default function GuardWalkInScreen() {
             <Text style={s.timeoutOptionsLabel}>What would you like to do?</Text>
             <TouchableOpacity
               style={[s.primaryBtn, { backgroundColor: '#D97706' }]}
-              onPress={() => setShowCallNote(v => !v)}
+              onPress={handleCallResident}
+              disabled={calling}
             >
               <Ionicons name="call-outline" size={18} color="#fff" />
-              <Text style={s.primaryBtnText}>Call Resident</Text>
+              <Text style={s.primaryBtnText}>{calling ? 'Calling…' : 'Call Resident'}</Text>
             </TouchableOpacity>
-            {showCallNote && (
+            {callNote ? (
               <View style={s.callNote}>
-                <Text style={s.callNoteText}>Contact flat <Text style={{ fontWeight: '800' }}>{flatNumber}</Text> directly to confirm entry.</Text>
+                <Text style={s.callNoteText}>{callNote}</Text>
               </View>
-            )}
+            ) : null}
             <TouchableOpacity style={[s.primaryBtn, { backgroundColor: COLORS.textMuted }]} onPress={resetForm}>
               <Ionicons name="refresh" size={18} color="#fff" />
               <Text style={s.primaryBtnText}>Send Again</Text>
@@ -281,7 +302,7 @@ export default function GuardWalkInScreen() {
           </Text>
           {pollError ? <Text style={s.waitHint}>{pollError}</Text> : null}
           <Text style={s.waitHint}>
-            A notification has been sent to the resident's phone.
+            {callNote || "A notification has been sent to the resident's phone."}
           </Text>
 
           {/* Countdown bar */}
