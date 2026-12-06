@@ -83,7 +83,10 @@ export default function TripsCheckoutScreen() {
       return;
     }
     try {
-      const session = new CFSession(paymentOrder.gatewayOrderId, 'undefined', CFEnvironment.PRODUCTION);
+      if (!paymentOrder.paymentSessionId) {
+        throw new Error('The payment could not be started. Please try again.');
+      }
+      const session = new CFSession(paymentOrder.paymentSessionId, paymentOrder.gatewayOrderId, CFEnvironment.PRODUCTION);
       CFPaymentGatewayService.setCallback({
         onVerify: async (_cfOrderId: string) => {
           setFlowState('verifying');
