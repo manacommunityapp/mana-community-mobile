@@ -117,7 +117,7 @@ const HOME_ACTIONS: HomeAction[] = [
   // ── Commerce & Food ───────────────────────────────────────────────────────
   { id: 'bazaar',            icon: 'basket-outline',           label: 'Bazaar',            color: '#EC4899', cat: 'Commerce & Food', badge: 'NEW', route: '/bazaar', module: 'BAZAAR' },
   { id: 'marketplace',       icon: 'storefront-outline',       label: 'Marketplace',       color: '#059669', cat: 'Commerce & Food', route: '/marketplace', module: 'MARKETPLACE' },
-  { id: 'jewellery',         icon: 'diamond-outline',          label: 'Jewellery Hub',     color: '#B45309', cat: 'Commerce & Food', badge: 'TRY-ON', route: '/jewellery', module: 'MARKETPLACE' },
+  { id: 'jewellery',         icon: 'diamond-outline',          label: 'Jewellery Hub',     color: '#B45309', cat: 'Commerce & Food', badge: 'TRY-ON', route: '/jewellery', module: 'JEWELLERY' },
   { id: 'food_os',           icon: 'restaurant-outline',       label: 'Food OS',           color: '#EA580C', cat: 'Commerce & Food', route: '/food', module: 'FOOD_OS' },
   { id: 'offers',            icon: 'pricetag-outline',         label: 'Flash Offers',      color: '#D97706', cat: 'Commerce & Food', badge: 'NEW', route: '/offers', module: 'MARKETPLACE' },
   { id: 'group_buying',      icon: 'bag-handle-outline',       label: 'Bulk Deals',        color: '#059669', cat: 'Commerce & Food', route: '/group-buying', module: 'GROUP_BUYING' },
@@ -1182,7 +1182,17 @@ const QuickActionsGrid = React.memo(function QuickActionsGrid({ onOpenSos }: { o
   const router = useRouter();
   const { user, hasModule, hasRole, hasPermission, isSuperAdmin } = useAuth();
   const { palette } = useAppTheme();
-  const [cat, setCat] = useState<HomeCat>('Safety & Help');
+  const jewelleryEnabled = hasModule('JEWELLERY');
+  const [cat, setCat] = useState<HomeCat>(() => jewelleryEnabled ? 'Commerce & Food' : 'Safety & Help');
+  const wasJewelleryEnabled = useRef(jewelleryEnabled);
+
+  React.useEffect(() => {
+    if (jewelleryEnabled && !wasJewelleryEnabled.current) {
+      setCat('Commerce & Food');
+      setShowAll(false);
+    }
+    wasJewelleryEnabled.current = jewelleryEnabled;
+  }, [jewelleryEnabled]);
   const [showAll, setShowAll] = useState(false);
 
   const filteredActions = useMemo(() => {

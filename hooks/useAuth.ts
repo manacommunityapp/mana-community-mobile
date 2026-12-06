@@ -1,68 +1,13 @@
 import { create } from 'zustand';
 import { authService } from '@/services/authService';
 import { tokenStore, setAuthExpiredHandler, setTenantContext } from '@/services/apiClient';
-import { switchActiveCommunityContext, type SwitchCommunityResponse } from '@/services/communityContextService';
+import { switchActiveCommunityContext, fetchModuleCatalog, type SwitchCommunityResponse } from '@/services/communityContextService';
 import type { UserProfileResponse, LoginRequest, RegisterRequest } from '@/types/api';
 import { ROLE_PERMISSIONS, ROLE_ALIASES, type UserRole } from '@/constants/permissions';
 import { normalizeRoles } from '@/constants/roleAliases';
+import { isModuleEnabledInList, syncModuleCatalogAliases } from '@/constants/modules';
 
 export type UserPersona = 'RESIDENT' | 'ADMIN' | 'STAFF' | 'VENDOR';
-
-const MODULE_ALIASES: Record<string, string[]> = {
-  COMMUNITY_FEED: ['COMMUNITY_FEED', 'FEED', 'FORUM', 'COMMUNITY'],
-  COMMUNITY_HIGHLIGHT: ['COMMUNITY_HIGHLIGHT', 'HIGHLIGHT_BANNER', 'HIGHLIGHTS'],
-  SPORTS: ['SPORTS', 'TOURNAMENTS', 'SPORTS_MAIN', 'SPORTS_LEAGUE'],
-  MARKETPLACE: ['MARKETPLACE', 'COMMERCE', 'AUCTIONS', 'MARKET'],
-  VISITORS: ['VISITORS', 'SECURITY', 'GATE', 'SAFETY', 'PARKING'],
-  NOTICES: ['NOTICES', 'BROADCAST', 'ANNOUNCEMENT'],
-  BOOKINGS: ['BOOKINGS', 'FACILITIES', 'AMENITIES'],
-  FACILITIES: ['BOOKINGS', 'FACILITIES', 'AMENITIES', 'INVENTORY', 'SMART_HOME', 'IOT'],
-  HELPDESK: ['HELPDESK', 'COMPLAINTS', 'ISSUES'],
-  POLLS: ['POLLS', 'VOTING'],
-  JOBS: ['JOBS', 'CPN'],
-  EVENTS: ['EVENTS', 'CALENDAR', 'EXPERIENCES'],
-  CALENDAR: ['EVENTS', 'CALENDAR'],
-  ENTERTAINMENT: ['ENTERTAINMENT', 'MOVIES'],
-  COMMUNITY_MGMT: ['COMMUNITY_MGMT', 'GOVERNANCE', 'PROJECTS'],
-  GOVERNANCE: ['COMMUNITY_MGMT', 'GOVERNANCE'],
-  PROJECTS: ['PROJECTS', 'COMMUNITY_MGMT', 'GOVERNANCE'],
-  FINANCE_MGMT: ['FINANCE_MGMT', 'PAYMENTS', 'PERSONAL_FINANCE', 'BILLING'],
-  PERSONAL_FINANCE: ['FINANCE_MGMT', 'PAYMENTS', 'PERSONAL_FINANCE', 'MY_MONEY'],
-  ADMIN_HUB: ['ADMIN_HUB', 'ADMIN'],
-  FOOD_OS: ['FOOD_OS', 'FOOD', 'FRESH_KITCHEN', 'DAILY_BASKET', 'MANA_FRESH'],
-  FOOD: ['FOOD_OS', 'FOOD'],
-  MANA_FRESH: ['FOOD_OS', 'FOOD', 'MANA_FRESH', 'FRESH_KITCHEN', 'DAILY_BASKET'],
-  VENDOR_MANAGEMENT: ['VENDOR_MANAGEMENT', 'VENDOR'],
-  GROUP_BUYING: ['GROUP_BUYING'],
-  SERVICE_PLATFORM: ['SERVICE_PLATFORM', 'HOME_SERVICES', 'SERVICES'],
-  HOME_SERVICES: ['SERVICE_PLATFORM', 'HOME_SERVICES', 'SERVICES'],
-  SERVICES: ['SERVICE_PLATFORM', 'HOME_SERVICES', 'SERVICES'],
-  EMERGENCY: ['EMERGENCY', 'SAFETY', 'SOS'],
-  TRIPS: ['TRIPS', 'COMMUTE', 'MOBILITY'],
-  COMMUTE: ['TRIPS', 'COMMUTE', 'MOBILITY'],
-  DISCOVER: ['DISCOVER'],
-  MAINTENANCE: ['MAINTENANCE', 'CPOS', 'AMC', 'ASSETS', 'FACILITIES'],
-  AMC: ['AMC', 'MAINTENANCE', 'CPOS', 'FACILITIES'],
-  INSURANCE: ['INSURANCE'],
-  COMMERCE: ['COMMERCE', 'MARKETPLACE'],
-  BAZAAR: ['BAZAAR', 'MARKETPLACE', 'COMMERCE'],
-  DOCUMENTS: ['DOCUMENTS', 'FINANCE_MGMT', 'COMMUNITY_MGMT', 'SAFETY'],
-  ACADEMY: ['ACADEMY', 'LEARNING'],
-  SAFETY: ['SAFETY', 'VISITORS', 'EMERGENCY', 'HEALTH'],
-  HEALTH: ['HEALTH', 'SAFETY', 'WELLNESS'],
-  WELLNESS: ['WELLNESS', 'HEALTH', 'SAFETY', 'FOOD_OS'],
-  PAYMENTS: ['PAYMENTS', 'MANA_PAY', 'FINANCE_MGMT', 'WALLET', 'BBPS'],
-  MANA_PAY: ['PAYMENTS', 'MANA_PAY', 'FINANCE_MGMT'],
-  CPOS: ['CPOS', 'MAINTENANCE', 'FACILITIES'],
-  PARKING: ['PARKING', 'FACILITIES', 'VISITORS'],
-  SMART_HOME: ['SMART_HOME', 'AUTOMATION', 'FACILITIES', 'IOT'],
-  AUTOMATION: ['SMART_HOME', 'AUTOMATION', 'FACILITIES', 'IOT'],
-  IOT: ['IOT', 'SUBMETERS', 'FACILITIES', 'SMART_HOME'],
-  INVENTORY: ['INVENTORY', 'FACILITIES', 'MAINTENANCE'],
-  PETS: ['PETS', 'SERVICE_PLATFORM', 'HOME_SERVICES'],
-  AI_CONCIERGE: ['AI_CONCIERGE', 'AI_CHAT', 'SAFETY'],
-  AI_CHAT: ['AI_CONCIERGE', 'AI_CHAT', 'SAFETY'],
-};
 
 interface AuthState {
   user: UserProfileResponse | null;
@@ -225,24 +170,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   hasModule: (moduleKey: string): boolean => {
     const { enabledModules, isSuperAdmin, user } = get();
     if (isSuperAdmin) return true;
-    const normalizedKey = moduleKey.trim().toUpperCase();
-
-    // Community highlight banner is hidden by default unless explicitly enabled from admin side
-    if (normalizedKey === 'COMMUNITY_HIGHLIGHT' || normalizedKey === 'HIGHLIGHT_BANNER') {
-      if (!enabledModules || enabledModules.length === 0) return false;
-      const upperMods = enabledModules.map(m => (m || '').trim().toUpperCase());
-      const aliases = MODULE_ALIASES[normalizedKey] || [normalizedKey];
-      return aliases.some(alias => upperMods.includes(alias.toUpperCase()));
-    }
-
-    // A community user with no module list must fail closed. Empty/unknown
-    // configuration must not accidentally grant every community module.
-    // Preserve the unrestricted fallback only for users with no community.
-    if (!enabledModules || enabledModules.length === 0) return user?.communityId == null;
-    const upperMods = enabledModules.map(m => (m || '').trim().toUpperCase());
-    if (upperMods.includes(normalizedKey)) return true;
-    const aliases = MODULE_ALIASES[normalizedKey] || [normalizedKey];
-    return aliases.some(alias => upperMods.includes(alias.toUpperCase()));
+    return isModuleEnabledInList(enabledModules, moduleKey, user?.communityId);
   },
 
   hasRole: (...checkRoles: string[]): boolean => {
@@ -322,6 +250,7 @@ export const useAuth = create<AuthState>((set, get) => ({
         if (!isCurrentSession()) return;
         user = await enrichUserProfile(user);
         applyUser(user, false);
+        fetchModuleCatalog().then(syncModuleCatalogAliases).catch(() => {});
       } catch (err: any) {
         if (!isCurrentSession()) return;
         const status: number | undefined = err?.response?.status;

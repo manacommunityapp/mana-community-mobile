@@ -1,4 +1,5 @@
 import { apiClient, setTenantContext, tokenStore } from './apiClient';
+import type { ModuleCatalogResponse } from '@/constants/modules';
 
 export interface CommunityRoleContext {
   communityId: number;
@@ -30,6 +31,11 @@ export interface SwitchCommunityResponse {
   role?: string;
   roles?: string[];
   enabledModules?: string[];
+}
+
+export async function fetchModuleCatalog(): Promise<ModuleCatalogResponse> {
+  const { data } = await apiClient.get<ModuleCatalogResponse>('/community-modules/catalog');
+  return data;
 }
 
 export async function fetchMyCommunities(): Promise<MultiCommunityListResponse> {
