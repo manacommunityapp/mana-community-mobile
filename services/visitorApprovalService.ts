@@ -118,6 +118,12 @@ export const visitorApprovalService = {
     }
   },
 
+  /** Asks the server to ring the resident; numbers are never sent to the device. */
+  async callResident(id: number): Promise<{ placed: boolean; message: string }> {
+    const res = await api.post<{ placed: boolean; message: string }>(`/visitors/${id}/call-resident`);
+    return res.data;
+  },
+
   async pollApprovalStatus(id: number): Promise<PendingApproval | null> {
     const res = await api.get<PendingApproval>(`/visitors/${id}/approval-status`);
     return res.data ?? null;

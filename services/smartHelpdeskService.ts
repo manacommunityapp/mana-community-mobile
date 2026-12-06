@@ -18,6 +18,7 @@ export interface HelpdeskTicketDto {
   status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
   assignedTo?: string;
+  assignedToId?: number;
   assignedPhone?: string;
   createdAt: string;
   mediaUrls?: string[];
@@ -97,6 +98,7 @@ export const smartHelpdeskService = {
       status: (status === 'REJECTED' ? 'OPEN' : status) as HelpdeskTicketDto['status'],
       priority: canonicalPriority as HelpdeskTicketDto['priority'],
       assignedTo: raw?.assignedTo || raw?.assignedToName,
+      assignedToId: raw?.assignedToId ?? undefined,
       assignedPhone: raw?.assignedPhone || raw?.assignedToPhone || raw?.assigneePhone,
       createdAt: raw?.createdAt || '',
       mediaUrls,
