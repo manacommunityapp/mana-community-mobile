@@ -367,7 +367,7 @@ export default function ProfileScreen() {
     showWellness, showHomeServices, showParking, showFood, showSmartHome,
     showNotices, showGovernance, showProcurement, showKittyCircles, showCommute,
     showPets, showOffers, showAcademy, showCpos, showJobs, showAiAssistant,
-    showHousehold, showSports, showPolls, showMarketplace,
+    showHousehold, showSports, showPolls, showMarketplace, showJewellery,
     showPersonalFinance, showFixedDeposits, showDigitalGold, showMutualFunds, showLoans,
     showSplitBill, showScanPay, showSendMoney, showUpiHistory, showPayments,
     showMovies, showVehicleCare, showCalendar, showHealthGuard,
@@ -410,6 +410,7 @@ export default function ProfileScreen() {
       showSports:         p(VIEW_SPORTS_MENU) && m('SPORTS'),
       showPolls:          p(VIEW_POLLS) && m('POLLS'),
       showMarketplace:    p(VIEW_MARKETPLACE) && m('MARKETPLACE'),
+      showJewellery:     m('JEWELLERY'),
       showPersonalFinance: _showPersonalFinance,
       showFixedDeposits:  (p(VIEW_FIXED_DEPOSITS) || _showPersonalFinance) && m('PERSONAL_FINANCE'),
       showDigitalGold:    (p(VIEW_DIGITAL_GOLD) || _showPersonalFinance) && m('PERSONAL_FINANCE'),
@@ -970,6 +971,7 @@ export default function ProfileScreen() {
           sectionStyle={styles.menuSection}
           items={[
             { key: 'marketplace', visible: showMarketplace, icon: 'storefront-outline', label: 'Resident Marketplace', sublabel: 'Buy & sell verified pre-owned items', onPress: () => router.push('/tabs/marketplace'), iconColor: '#059669', iconBg: '#D1FAE5', badge: totalListingsCount > 0 ? `${totalListingsCount} Active` : undefined },
+            { key: 'jewellery', visible: showJewellery, icon: 'diamond-outline', label: 'Jewellery Studio', sublabel: 'Browse jewellery, book consultations & virtual try-on', onPress: () => router.push('/jewellery'), iconColor: '#B45309', iconBg: '#FEF3C7', badge: 'TRY-ON', badgeBg: '#FEF3C7', badgeColor: '#B45309' },
             { key: 'group-buying', visible: showGroupBuying, icon: 'bag-handle-outline', label: 'Group Buying', sublabel: 'Wholesale bulk deals & discounts', onPress: () => router.push('/group-buying'), iconColor: '#059669', iconBg: '#ECFDF5' },
             { key: 'procurement', visible: showProcurement, icon: 'business-outline', label: 'Procurement Hub', sublabel: 'RFQs, supplier quotes & purchase orders', onPress: () => router.push('/procurement' as any), iconColor: '#2563EB', iconBg: '#EFF6FF' },
             { key: 'trips', visible: showTrips, icon: 'compass-outline', label: 'Community Trips & Treks', sublabel: 'Weekend getaways with fellow residents', onPress: () => router.push('/trips'), iconColor: '#0D9488', iconBg: '#CCFBF1' },

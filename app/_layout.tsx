@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { LogBox } from 'react-native';
+import { AppState, LogBox } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 
 // Suppress dev warning and error overlays in the mobile app UI
@@ -18,6 +18,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
+import { authService } from '@/services/authService';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useIdleTimeout } from '@/hooks/useIdleTimeout';
 import { useDeviceSecurity } from '@/hooks/useDeviceSecurity';
@@ -48,7 +49,7 @@ const queryClient = new QueryClient({
 });
 
 function AuthGuard() {
-  const { isAuthenticated, isLoading, user, loadUser, logout } = useAuth();
+  const { isAuthenticated, isLoading, user, loadUser, logout, updateUser } = useAuth();
   const router   = useRouter();
   const segments = useSegments();
 
@@ -72,6 +73,15 @@ function AuthGuard() {
   }, [isAuthenticated, user?.id]);
 
   useEffect(() => { loadUser(); }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      void authService.getProfile().then(updateUser).catch(() => undefined);
+    });
+    return () => subscription.remove();
+  }, [isAuthenticated, updateUser]);
 
   useEffect(() => {
     if (isLoading) return;
