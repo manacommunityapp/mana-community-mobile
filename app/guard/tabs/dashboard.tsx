@@ -14,6 +14,7 @@ import WorkspaceSwitcherBar from '@/components/common/WorkspaceSwitcherBar';
 import { guardService, type GuardVisitor, type GuardIncident } from '@/services/guardService';
 import { safetyService, type GuardShift } from '@/services/safetyService';
 import { visitorService } from '@/services/visitorService';
+import { t } from '@/utils/i18n';
 
 type IoniconsName = keyof typeof Ionicons.glyphMap;
 
@@ -383,6 +384,7 @@ export default function GuardDashboard() {
           <QuickBtn icon="swap-horizontal"  label="Handover"     onPress={() => router.push('/guard/tabs/handover')}   color="#0D9488" bg="#CCFBF1" />
           <QuickBtn icon="cube-outline"     label="Parcels"      onPress={() => router.push('/guard/tabs/parcels')}    color="#D97706" bg="#FEF3C7" />
           <QuickBtn icon="car-outline"      label="Vehicles"     onPress={() => router.push('/guard/tabs/vehicles')}   color="#0F766E" bg="#CCFBF1" />
+          <QuickBtn icon="key-outline"     label={t('gate.title')} onPress={() => router.push('/guard/gate-tools' as any)} color="#0891B2" bg="#CFFAFE" />
           <QuickBtn icon="videocam-outline" label="CCTV"         onPress={() => router.push('/guard/cctv')}            color="#6B7280" bg="#F3F4F6" />
         </ScrollView>
 

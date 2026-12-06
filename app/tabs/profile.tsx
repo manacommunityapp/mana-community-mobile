@@ -28,6 +28,7 @@ import { ProfileImageModal } from '@/components/common/ProfileImageModal';
 import { JoinCommunityModal } from '@/components/community/JoinCommunityModal';
 import { CommunitySwitcherModal } from '@/components/community/CommunitySwitcherModal';
 import { resolveImageUrl, resolveUserAvatar } from '@/utils/imageUrlUtils';
+import ResidentIdQr from '@/components/gate/ResidentIdQr';
 import {
   VIEW_FEED,
   VIEW_HOME_SERVICE,
@@ -1097,7 +1098,7 @@ export default function ProfileScreen() {
             {/* Pass QR Barcode Section */}
             <View style={styles.passBarcodeSection}>
               <View style={styles.qrBox}>
-                <Ionicons name="qr-code" size={140} color="#1E1B4B" />
+                <ResidentIdQr size={140} />
               </View>
 
               <Text style={styles.passBarcodeInstruction}>

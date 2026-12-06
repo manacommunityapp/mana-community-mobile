@@ -6,6 +6,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import { gateOpsService } from '@/services/gateOpsService';
 import { COLORS, SHADOWS, RADIUS, SPACING } from '@/constants/config';
 import { GUARD_COLORS } from '@/constants/guardTheme';
 import { useAuth } from '@/hooks/useAuth';
@@ -235,6 +237,28 @@ export default function GuardPatrolScreen() {
     }
   };
 
+  const [tagOpen, setTagOpen] = useState(false);
+  const [tagBusy, setTagBusy] = useState(false);
+  const [tagError, setTagError] = useState('');
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+
+  /** A checkpoint is checked in by reading the code on its QR or NFC tag. */
+  const handleTag = async (data: string) => {
+    if (tagBusy) return;
+    setTagBusy(true);
+    setTagError('');
+    try {
+      await gateOpsService.scanPatrolTag(data);
+      setTagOpen(false);
+      await loadPatrol();
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } };
+      setTagError(e?.response?.data?.message || 'This tag could not be read. Try again.');
+    } finally {
+      setTagBusy(false);
+    }
+  };
+
   const handleScan = async (cp: PatrolCheckpoint) => {
     setScanErrors(prev => { const m = new Map(prev); m.delete(cp.id); return m; });
     setScanningId(cp.id);
@@ -401,6 +425,10 @@ export default function GuardPatrolScreen() {
           </View>
         </View>
 
+        <TouchableOpacity style={{ alignSelf: 'flex-start', paddingVertical: 8 }} onPress={() => { setTagError(''); setTagOpen(true); }}>
+          <Text style={{ color: GUARD_COLORS.accentDark, fontWeight: '800' }}>Scan checkpoint tag</Text>
+        </TouchableOpacity>
+
         {/* Next checkpoint highlight */}
         {nextCp && (
           <TouchableOpacity
@@ -461,6 +489,25 @@ export default function GuardPatrolScreen() {
       </ScrollView>
 
       {/* End patrol confirm */}
+      <Modal visible={tagOpen} animationType="slide" onRequestClose={() => setTagOpen(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }}>
+          {cameraPermission?.granted ? (
+            <CameraView
+              style={{ flex: 1 }} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+              onBarcodeScanned={({ data }) => { void handleTag(data); }}
+            />
+          ) : (
+            <TouchableOpacity style={{ padding: 24 }} onPress={() => requestCameraPermission()}>
+              <Text style={{ color: '#fff', fontWeight: '800' }}>Allow camera to scan checkpoint tags</Text>
+            </TouchableOpacity>
+          )}
+          {tagError ? <Text style={{ color: '#FCA5A5', padding: 16 }}>{tagError}</Text> : null}
+          <TouchableOpacity style={{ padding: 20 }} onPress={() => setTagOpen(false)}>
+            <Text style={{ color: '#fff', fontWeight: '800', textAlign: 'center' }}>Close</Text>
+          </TouchableOpacity>
+        </SafeAreaView>
+      </Modal>
+
       <Modal
         visible={confirmEndVisible}
         transparent
