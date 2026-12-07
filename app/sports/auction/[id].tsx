@@ -303,6 +303,15 @@ export default function SportsAuctionDetailScreen() {
         </View>
       )}
 
+      {/* Active Config Rules Banner */}
+      {config && (
+        <View style={{ backgroundColor: '#FFFBEB', borderBottomWidth: 1, borderColor: '#FDE68A', paddingHorizontal: 14, paddingVertical: 6 }}>
+          <Text style={{ fontSize: 10, color: '#92400E', fontWeight: '600' }} numberOfLines={2}>
+            Purse {formatBudgetAmount(config.budgetPerTeam)}/team · Base ₹{(config.basePrice ?? 0).toLocaleString()} · +₹{(config.bidIncrementDefault ?? 0).toLocaleString()} (≥₹{(config.bidIncrementThreshold ?? 0).toLocaleString()} → +₹{(config.bidIncrementAbove ?? 0).toLocaleString()}) · {config.bidTimerSeconds}s · {config.rtmEnabled ? 'RTM On' : 'RTM Off'}
+          </Text>
+        </View>
+      )}
+
       {/* Tabs */}
       <View style={s.tabRow}>
         {(['live', 'players', 'teams'] as Tab[]).map((t) => (
@@ -581,7 +590,7 @@ function LiveTab({
               <Text style={s.captainRoleText}>Captain: {activeTeam.teamName}</Text>
             </View>
             <Text style={{ fontSize: 11, color: COLORS.textMuted }}>
-              Purse: ₹{(activeTeam.remainingBudget ?? 0).toLocaleString()}
+              Purse: ₹{(activeTeam.availableBudget ?? Math.max(0, (activeTeam.remainingBudget ?? 0) - (activeTeam.reservedBudget ?? 0))).toLocaleString()}
             </Text>
           </View>
         )}
@@ -799,7 +808,7 @@ function TeamsTab({ teams, budgetPerTeam }: { teams: SportsAuctionTeamResponse[]
             <View style={s.budgetBar}>
               <View style={[s.budgetFill, { width: `${Math.min(usedPct, 100)}%`, backgroundColor: t.colorHex ?? COLORS.primary }]} />
             </View>
-            <Text style={s.budgetMeta}>Spent ₹{t.spent.toLocaleString()} of ₹{budgetPerTeam.toLocaleString()}</Text>
+            <Text style={s.budgetMeta}>Spent ₹{t.spent.toLocaleString()} of ₹{(t.totalBudget ?? budgetPerTeam).toLocaleString()}</Text>
           </View>
         );
       }}
