@@ -673,6 +673,18 @@ export default function MaintenanceDuesScreen() {
             </View>
 
             <TouchableOpacity
+              onPress={() => {
+                setIsPayModal(false);
+                router.push({
+                  pathname: '/finance/offline-payment',
+                  params: { invoiceId: String(activeBill?.id ?? ''), due: String(activeBill?.dueAmount ?? activeBill?.totalAmount ?? ''), bill: activeBill?.billNumber ?? '' },
+                } as any);
+              }}
+              style={{ alignItems: 'center', paddingVertical: 10 }}
+            >
+              <Text style={{ color: THEME.brand, fontWeight: '700', fontSize: 13 }}>Already paid by cash, cheque or bank transfer? Tell the office</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
               style={s.modalConfirmBtn}
               onPress={handleConfirmPay}
               disabled={initiatePaymentMutation.isPending || payWalletMutation.isPending}
