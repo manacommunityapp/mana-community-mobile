@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { t } from '@/utils/i18n';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   ScrollView, ActivityIndicator, RefreshControl, Modal,
@@ -57,12 +58,12 @@ function fmtDateLabel(dateStr: string) {
 }
 
 const STATUS_META: Record<string, { label: string; color: string; bg: string; icon: keyof typeof Ionicons.glyphMap }> = {
-  SCHEDULED:   { label: 'Scheduled',   color: '#6B7280', bg: '#F3F4F6', icon: 'calendar-outline' },
-  IN_PROGRESS: { label: 'On Duty',     color: '#059669', bg: '#D1FAE5', icon: 'radio-button-on' },
-  COMPLETED:   { label: 'Completed',   color: '#2563EB', bg: '#DBEAFE', icon: 'checkmark-circle' },
-  ABSENT:      { label: 'Absent',      color: '#DC2626', bg: '#FEE2E2', icon: 'close-circle' },
-  LATE:        { label: 'Late',        color: '#D97706', bg: '#FEF3C7', icon: 'alert-circle' },
-  EARLY_OUT:   { label: 'Early Out',   color: '#D97706', bg: '#FEF3C7', icon: 'exit-outline' },
+  SCHEDULED:   { label: 'guardAttendance.scheduled',   color: '#6B7280', bg: '#F3F4F6', icon: 'calendar-outline' },
+  IN_PROGRESS: { label: 'guardAttendance.onDuty',     color: '#059669', bg: '#D1FAE5', icon: 'radio-button-on' },
+  COMPLETED:   { label: 'guardAttendance.completed',   color: '#2563EB', bg: '#DBEAFE', icon: 'checkmark-circle' },
+  ABSENT:      { label: 'guardAttendance.absent',      color: '#DC2626', bg: '#FEE2E2', icon: 'close-circle' },
+  LATE:        { label: 'guardAttendance.late',        color: '#D97706', bg: '#FEF3C7', icon: 'alert-circle' },
+  EARLY_OUT:   { label: 'guardAttendance.earlyOut',   color: '#D97706', bg: '#FEF3C7', icon: 'exit-outline' },
 };
 
 function statusMeta(s: string) {
@@ -181,7 +182,7 @@ export default function GuardAttendanceScreen() {
       {/* Header */}
       <View style={s.header}>
         <View>
-          <Text style={s.headerTitle}>Attendance</Text>
+          <Text style={s.headerTitle}>{t('guardAttendance.title')}</Text>
           <Text style={s.headerSub}>
             {new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}
           </Text>
@@ -216,7 +217,7 @@ export default function GuardAttendanceScreen() {
               <View style={s.heroTop}>
                 <View style={[s.statusPill, { backgroundColor: todayMeta!.bg }]}>
                   <Ionicons name={todayMeta!.icon} size={13} color={todayMeta!.color} />
-                  <Text style={[s.statusPillText, { color: todayMeta!.color }]}>{todayMeta!.label}</Text>
+                  <Text style={[s.statusPillText, { color: todayMeta!.color }]}>{t(todayMeta!.label)}</Text>
                 </View>
                 {todayShift.gate && (
                   <View style={s.gatePill}>
@@ -230,13 +231,13 @@ export default function GuardAttendanceScreen() {
               <Text style={s.shiftWindow}>
                 {todayShift.startTime} – {todayShift.endTime}
               </Text>
-              <Text style={s.shiftDate}>Today's Shift</Text>
+              <Text style={s.shiftDate}>{t('guardAttendance.todaysShift')}</Text>
 
               {/* Live timer or timestamps */}
               {todayShift.status === 'IN_PROGRESS' && (
                 <View style={s.timerBlock}>
                   <View style={s.timerDot} />
-                  <Text style={s.timerLabel}>On duty for</Text>
+                  <Text style={s.timerLabel}>{t('guardAttendance.onDutyFor')}</Text>
                   <Text style={s.timerValue}>{fmtDuration(elapsed)}</Text>
                 </View>
               )}
@@ -245,14 +246,14 @@ export default function GuardAttendanceScreen() {
               <View style={s.timestampRow}>
                 <TimestampCell
                   icon="enter-outline"
-                  label="Checked In"
+                  label={t('guardAttendance.checkedIn')}
                   value={fmtTime(todayShift.checkInTime)}
                   active={!!todayShift.checkInTime}
                 />
                 <View style={s.timestampDivider} />
                 <TimestampCell
                   icon="exit-outline"
-                  label="Checked Out"
+                  label={t('guardAttendance.checkedOut')}
                   value={fmtTime(todayShift.checkOutTime)}
                   active={!!todayShift.checkOutTime}
                 />
@@ -261,7 +262,7 @@ export default function GuardAttendanceScreen() {
                     <View style={s.timestampDivider} />
                     <TimestampCell
                       icon="time-outline"
-                      label="Duration"
+                      label={t('guardAttendance.duration')}
                       value={fmtHM(shiftDurationMins(todayShift))}
                       active
                     />
@@ -281,7 +282,7 @@ export default function GuardAttendanceScreen() {
                     ? <ActivityIndicator size="small" color="#fff" />
                     : <>
                         <Ionicons name="enter" size={20} color="#fff" />
-                        <Text style={s.ctaBtnText}>Check In for Shift</Text>
+                        <Text style={s.ctaBtnText}>{t('guardAttendance.checkInShift')}</Text>
                       </>
                   }
                 </TouchableOpacity>
@@ -297,7 +298,7 @@ export default function GuardAttendanceScreen() {
                     ? <ActivityIndicator size="small" color={GUARD_COLORS.accent} />
                     : <>
                         <Ionicons name="exit-outline" size={20} color={GUARD_COLORS.accent} />
-                        <Text style={[s.ctaBtnText, { color: GUARD_COLORS.accent }]}>Check Out</Text>
+                        <Text style={[s.ctaBtnText, { color: GUARD_COLORS.accent }]}>{t('guardAttendance.checkOut')}</Text>
                       </>
                   }
                 </TouchableOpacity>
@@ -305,7 +306,7 @@ export default function GuardAttendanceScreen() {
               {todayShift.status === 'COMPLETED' && (
                 <View style={s.completedNote}>
                   <Ionicons name="checkmark-circle" size={16} color="#059669" />
-                  <Text style={s.completedNoteText}>Shift complete — good work!</Text>
+                  <Text style={s.completedNoteText}>{t('guardAttendance.shiftComplete')}</Text>
                 </View>
               )}
 
@@ -326,22 +327,22 @@ export default function GuardAttendanceScreen() {
           ) : (
             <View style={s.noShiftCard}>
               <Ionicons name="calendar-outline" size={44} color={COLORS.textMuted} />
-              <Text style={s.noShiftTitle}>No shift scheduled today</Text>
-              <Text style={s.noShiftSub}>Contact your supervisor if this is incorrect.</Text>
+              <Text style={s.noShiftTitle}>{t('guardAttendance.noShift')}</Text>
+              <Text style={s.noShiftSub}>{t('guardAttendance.noShiftSub')}</Text>
             </View>
           )}
 
           {/* ── Weekly summary ── */}
           <View style={s.summaryRow}>
-            <SummaryCell icon="calendar" label="Days Worked" value={String(daysWorked)} color={GUARD_COLORS.accent} />
-            <SummaryCell icon="time-outline" label="Total Hours" value={fmtHM(totalMins)} color="#059669" />
-            <SummaryCell icon="checkmark-circle-outline" label="Shifts Done" value={String(workedShifts.length)} color="#2563EB" />
+            <SummaryCell icon="calendar" label={t('guardAttendance.daysWorked')} value={String(daysWorked)} color={GUARD_COLORS.accent} />
+            <SummaryCell icon="time-outline" label={t('guardAttendance.totalHours')} value={fmtHM(totalMins)} color="#059669" />
+            <SummaryCell icon="checkmark-circle-outline" label={t('guardAttendance.shiftsDone')} value={String(workedShifts.length)} color="#2563EB" />
           </View>
 
           {/* ── History ── */}
           {history.length > 0 && (
             <View style={s.historyBlock}>
-              <Text style={s.sectionTitle}>Recent Shifts</Text>
+              <Text style={s.sectionTitle}>{t('guardAttendance.recentShifts')}</Text>
               {history.map(shift => {
                 const meta = statusMeta(shift.status);
                 const dur = shiftDurationMins(shift);
@@ -356,7 +357,7 @@ export default function GuardAttendanceScreen() {
                     </View>
                     <View style={{ alignItems: 'flex-end', gap: 3 }}>
                       <View style={[s.historyStatusPill, { backgroundColor: meta.bg }]}>
-                        <Text style={[s.historyStatusText, { color: meta.color }]}>{meta.label}</Text>
+                        <Text style={[s.historyStatusText, { color: meta.color }]}>{t(meta.label)}</Text>
                       </View>
                       {dur > 0 && <Text style={s.historyDur}>{fmtHM(dur)}</Text>}
                     </View>
@@ -388,7 +389,7 @@ export default function GuardAttendanceScreen() {
             <Text style={s.confirmBtnText}>{confirmAction === 'checkIn' ? 'Check In' : 'Check Out'}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={s.confirmCancelBtn} onPress={() => setConfirmAction(null)}>
-            <Text style={s.confirmCancelBtnText}>Cancel</Text>
+            <Text style={s.confirmCancelBtnText}>{t('guardAttendance.cancel')}</Text>
           </TouchableOpacity>
         </View>
       </Modal>

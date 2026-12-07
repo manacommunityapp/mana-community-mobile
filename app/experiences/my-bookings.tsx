@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View, Text, ScrollView, TouchableOpacity, ActivityIndicator,
   Alert, Platform, StatusBar, Modal, TextInput,
@@ -669,6 +670,7 @@ export default function MyBookingsScreen() {
       {reviewBooking && (
         <ReviewModal booking={reviewBooking} onClose={() => setReviewBooking(null)} />
       )}
+      <ScreenLoadError keys={['my-bookings']} />
     </View>
   );
 }

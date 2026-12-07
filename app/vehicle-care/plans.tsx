@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   Alert, Modal, ActivityIndicator, StatusBar,
@@ -184,6 +185,7 @@ export default function PlansScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
+      <ScreenLoadError keys={['vc-my-plans', 'vc-plan-catalog', 'vc-vehicles']} />
       <StatusBar barStyle="dark-content" />
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
@@ -249,6 +251,7 @@ export default function PlansScreen() {
       <Modal visible={!!subscribeModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSubscribeModal(null)}>
         {subscribeModal && (
           <SafeAreaView style={styles.modalRoot} edges={['top', 'bottom']}>
+            <ScreenLoadError keys={['vc-my-plans', 'vc-plan-catalog', 'vc-vehicles']} />
             <View style={styles.modalHeader}>
               <TouchableOpacity onPress={() => setSubscribeModal(null)}>
                 <Ionicons name="close" size={24} color={COLORS.text} />

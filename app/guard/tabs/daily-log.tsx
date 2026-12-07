@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef } from 'react';
+import { t } from '@/utils/i18n';
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
   ScrollView, ActivityIndicator, KeyboardAvoidingView,
@@ -25,18 +26,18 @@ interface Category {
 }
 
 const CATEGORIES: Category[] = [
-  { key: 'Observation',  label: 'Observation',  icon: 'eye-outline',          color: '#2563EB', bg: '#DBEAFE' },
-  { key: 'Incident',     label: 'Incident',     icon: 'warning-outline',      color: '#DC2626', bg: '#FEE2E2' },
-  { key: 'Maintenance',  label: 'Maintenance',  icon: 'construct-outline',    color: '#D97706', bg: '#FEF3C7' },
-  { key: 'Visitor',      label: 'Visitor',      icon: 'person-outline',       color: '#059669', bg: '#D1FAE5' },
-  { key: 'Patrol',       label: 'Patrol',       icon: 'walk-outline',         color: '#7C3AED', bg: '#EDE9FE' },
-  { key: 'Other',        label: 'Other',        icon: 'ellipsis-horizontal',  color: '#6B7280', bg: '#F3F4F6' },
+  { key: 'Observation',  label: 'guardLog.observation',  icon: 'eye-outline',          color: '#2563EB', bg: '#DBEAFE' },
+  { key: 'Incident',     label: 'guardLog.incident',     icon: 'warning-outline',      color: '#DC2626', bg: '#FEE2E2' },
+  { key: 'Maintenance',  label: 'guardLog.maintenance',  icon: 'construct-outline',    color: '#D97706', bg: '#FEF3C7' },
+  { key: 'Visitor',      label: 'guardLog.visitor',      icon: 'person-outline',       color: '#059669', bg: '#D1FAE5' },
+  { key: 'Patrol',       label: 'guardLog.patrol',       icon: 'walk-outline',         color: '#7C3AED', bg: '#EDE9FE' },
+  { key: 'Other',        label: 'guardLog.other',        icon: 'ellipsis-horizontal',  color: '#6B7280', bg: '#F3F4F6' },
 ];
 
 const PRIORITY_OPTS = [
-  { key: 'LOW',    label: 'Low',    color: '#059669' },
-  { key: 'MEDIUM', label: 'Medium', color: '#D97706' },
-  { key: 'HIGH',   label: 'High',   color: '#DC2626' },
+  { key: 'LOW',    label: 'guardLog.low',    color: '#059669' },
+  { key: 'MEDIUM', label: 'guardLog.medium', color: '#D97706' },
+  { key: 'HIGH',   label: 'guardLog.high',   color: '#DC2626' },
 ] as const;
 type Priority = 'LOW' | 'MEDIUM' | 'HIGH';
 
@@ -64,7 +65,7 @@ function daysAgo(n: number) {
 function fmtDateLabel(s: string) {
   const today = isoDate();
   const yesterday = isoDate(daysAgo(1));
-  if (s === today) return 'Today';
+  if (s === today) return t('guardLog.today');
   if (s === yesterday) return 'Yesterday';
   return new Date(s + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 }
@@ -208,8 +209,8 @@ export default function GuardDailyLogScreen() {
       {/* Header */}
       <View style={s.header}>
         <View>
-          <Text style={s.headerTitle}>Daily Log</Text>
-          <Text style={s.headerSub}>Patrol notes, incidents &amp; observations</Text>
+          <Text style={s.headerTitle}>{t('guardLog.title')}</Text>
+          <Text style={s.headerSub}>{t('guardLog.subtitle')}</Text>
         </View>
         <TouchableOpacity style={s.addBtn} onPress={openSheet}>
           <Ionicons name="add" size={20} color="#fff" />
@@ -227,7 +228,7 @@ export default function GuardDailyLogScreen() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.statsRow}>
             <View style={s.statChipTotal}>
               <Text style={s.statChipNum}>{todayLogs.length}</Text>
-              <Text style={s.statChipLabel}>Today</Text>
+              <Text style={s.statChipLabel}>{t('guardLog.today')}</Text>
             </View>
             {CATEGORIES.filter(c => todayCounts[c.key] > 0).map(c => (
               <TouchableOpacity
@@ -237,7 +238,7 @@ export default function GuardDailyLogScreen() {
               >
                 <Ionicons name={c.icon} size={12} color={c.color} />
                 <Text style={[s.statChipNum, { color: c.color }]}>{todayCounts[c.key]}</Text>
-                <Text style={[s.statChipLabel, catFilter === c.key && { color: c.color }]}>{c.label}</Text>
+                <Text style={[s.statChipLabel, catFilter === c.key && { color: c.color }]}>{t(c.label)}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -277,7 +278,7 @@ export default function GuardDailyLogScreen() {
             <Ionicons name="search-outline" size={15} color={COLORS.textMuted} />
             <TextInput
               style={s.searchInput}
-              placeholder="Search entries…"
+              placeholder={t('guardLog.searchPlaceholder')}
               placeholderTextColor={COLORS.textMuted}
               value={search}
               onChangeText={setSearch}
@@ -296,7 +297,7 @@ export default function GuardDailyLogScreen() {
             style={[s.filterChip, catFilter === null && s.filterChipActive]}
             onPress={() => setCatFilter(null)}
           >
-            <Text style={[s.filterChipText, catFilter === null && s.filterChipTextActive]}>All</Text>
+            <Text style={[s.filterChipText, catFilter === null && s.filterChipTextActive]}>{t('guardLog.all')}</Text>
           </TouchableOpacity>
           {CATEGORIES.map(c => (
             <TouchableOpacity
@@ -306,7 +307,7 @@ export default function GuardDailyLogScreen() {
             >
               <Ionicons name={c.icon} size={12} color={catFilter === c.key ? c.color : COLORS.textMuted} />
               <Text style={[s.filterChipText, catFilter === c.key && { color: c.color, fontWeight: '700' }]}>
-                {c.label}
+                {t(c.label)}
               </Text>
             </TouchableOpacity>
           ))}
@@ -331,7 +332,7 @@ export default function GuardDailyLogScreen() {
             {!search && !catFilter && (
               <TouchableOpacity style={s.emptyBtn} onPress={openSheet}>
                 <Ionicons name="add" size={16} color="#fff" />
-                <Text style={s.emptyBtnText}>Add Entry</Text>
+                <Text style={s.emptyBtnText}>{t('guardLog.addEntry')}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -359,10 +360,10 @@ export default function GuardDailyLogScreen() {
                         <View style={[s.catIconWrap, { backgroundColor: meta.bg }]}>
                           <Ionicons name={meta.icon} size={14} color={meta.color} />
                         </View>
-                        <Text style={[s.catLabel, { color: meta.color }]}>{meta.label}</Text>
+                        <Text style={[s.catLabel, { color: meta.color }]}>{t(meta.label)}</Text>
                         {pri && pri.key !== 'LOW' && (
                           <View style={[s.priBadge, { borderColor: pri.color, backgroundColor: pri.color + '18' }]}>
-                            <Text style={[s.priBadgeText, { color: pri.color }]}>{pri.label}</Text>
+                            <Text style={[s.priBadgeText, { color: pri.color }]}>{t(pri.label)}</Text>
                           </View>
                         )}
                       </View>
@@ -399,7 +400,7 @@ export default function GuardDailyLogScreen() {
             {/* Sheet handle */}
             <View style={s.sheetHandle} />
             <View style={s.sheetHeader}>
-              <Text style={s.sheetTitle}>New Log Entry</Text>
+              <Text style={s.sheetTitle}>{t('guardLog.newEntry')}</Text>
               <TouchableOpacity onPress={() => setSheetOpen(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                 <Ionicons name="close" size={22} color={COLORS.textMuted} />
               </TouchableOpacity>
@@ -407,7 +408,7 @@ export default function GuardDailyLogScreen() {
 
             <ScrollView contentContainerStyle={s.sheetScroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               {/* Category */}
-              <Text style={s.formLabel}>Category</Text>
+              <Text style={s.formLabel}>{t('guardLog.category')}</Text>
               <View style={s.catGrid}>
                 {CATEGORIES.map(c => {
                   const sel = formCat === c.key;
@@ -419,7 +420,7 @@ export default function GuardDailyLogScreen() {
                     >
                       <Ionicons name={c.icon} size={14} color={sel ? c.color : COLORS.textMuted} />
                       <Text style={[s.catChipText, sel && { color: c.color, fontWeight: '700' }]}>
-                        {c.label}
+                        {t(c.label)}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -427,7 +428,7 @@ export default function GuardDailyLogScreen() {
               </View>
 
               {/* Priority */}
-              <Text style={[s.formLabel, { marginTop: SPACING.md }]}>Priority</Text>
+              <Text style={[s.formLabel, { marginTop: SPACING.md }]}>{t('guardLog.priority')}</Text>
               <View style={s.priorityRow}>
                 {PRIORITY_OPTS.map(p => {
                   const sel = formPriority === p.key;
@@ -439,7 +440,7 @@ export default function GuardDailyLogScreen() {
                     >
                       <View style={[s.priDot, { backgroundColor: sel ? p.color : COLORS.border }]} />
                       <Text style={[s.priChipText, sel && { color: p.color, fontWeight: '700' }]}>
-                        {p.label}
+                        {t(p.label)}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -447,7 +448,7 @@ export default function GuardDailyLogScreen() {
               </View>
 
               {/* Location */}
-              <Text style={[s.formLabel, { marginTop: SPACING.md }]}>Location</Text>
+              <Text style={[s.formLabel, { marginTop: SPACING.md }]}>{t('guardLog.location')}</Text>
               <ScrollView
                 horizontal showsHorizontalScrollIndicator={false}
                 contentContainerStyle={s.locChipRow}
@@ -469,13 +470,13 @@ export default function GuardDailyLogScreen() {
                   onPress={() => setFormLoc(formLoc === '__custom__' ? '' : '__custom__')}
                 >
                   <Ionicons name="pencil-outline" size={11} color={formLoc === '__custom__' ? '#fff' : COLORS.textMuted} />
-                  <Text style={[s.locChipText, formLoc === '__custom__' && s.locChipTextActive]}>Other</Text>
+                  <Text style={[s.locChipText, formLoc === '__custom__' && s.locChipTextActive]}>{t('guardLog.other')}</Text>
                 </TouchableOpacity>
               </ScrollView>
               {formLoc === '__custom__' && (
                 <TextInput
                   style={s.customLocInput}
-                  placeholder="Enter location…"
+                  placeholder={t('guardLog.enterLocation')}
                   placeholderTextColor={COLORS.textMuted}
                   value={formCustomLoc}
                   onChangeText={setFormCustomLoc}
@@ -517,7 +518,7 @@ export default function GuardDailyLogScreen() {
               {/* Actions */}
               <View style={s.formActions}>
                 <TouchableOpacity style={s.cancelBtn} onPress={() => setSheetOpen(false)}>
-                  <Text style={s.cancelBtnText}>Cancel</Text>
+                  <Text style={s.cancelBtnText}>{t('guardLog.cancel')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[s.saveBtn, (!formNotes.trim() || saving) && { opacity: 0.55 }]}
@@ -529,7 +530,7 @@ export default function GuardDailyLogScreen() {
                   ) : (
                     <>
                       <Ionicons name="checkmark" size={18} color="#fff" />
-                      <Text style={s.saveBtnText}>Save Entry</Text>
+                      <Text style={s.saveBtnText}>{t('guardLog.saveEntry')}</Text>
                     </>
                   )}
                 </TouchableOpacity>

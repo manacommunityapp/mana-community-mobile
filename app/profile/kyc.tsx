@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
   ActivityIndicator, Modal, TextInput,
@@ -57,7 +58,7 @@ export default function KycScreen() {
   const [formError, setFormError] = useState('');
   const [modalSuccess, setModalSuccess] = useState('');
 
-  const { data: kyc, isLoading } = useQuery<KycSummary>({
+  const { data: kyc, isLoading, isError, refetch } = useQuery<KycSummary>({
     queryKey: ['kyc', 'status'],
     queryFn: () => kycService.getKycStatus(),
     staleTime: 60_000,
@@ -128,7 +129,9 @@ export default function KycScreen() {
         <View style={{ width: 38 }} />
       </View>
 
-      {isLoading ? (
+      {isError ? (
+        <LoadFailed onRetry={() => { void refetch(); }} />
+      ) : isLoading ? (
         <View style={s.loading}><ActivityIndicator size="large" color="#059669" /></View>
       ) : (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.scroll}>

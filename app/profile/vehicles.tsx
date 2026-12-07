@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
   ActivityIndicator, Switch, Modal, TextInput, ScrollView,
@@ -42,7 +43,7 @@ export default function VehiclesScreen() {
   const [mutErr, setMutErr] = useState('');
   const [regSuccess, setRegSuccess] = useState('');
 
-  const { data: raw, isLoading } = useQuery<VehicleRegistration[]>({
+  const { data: raw, isLoading, isError, refetch } = useQuery<VehicleRegistration[]>({
     queryKey: ['vehicles', 'my-vehicles'],
     queryFn: () => vehicleRegistrationService.getMyVehicles(),
     staleTime: 30_000,
@@ -173,7 +174,7 @@ export default function VehiclesScreen() {
           renderItem={renderItem}
           contentContainerStyle={s.listContent}
           showsVerticalScrollIndicator={false}
-          ListEmptyComponent={
+          ListEmptyComponent={isError ? <LoadFailed onRetry={() => { void refetch(); }} /> : 
             <View style={s.empty}>
               <Ionicons name="car-outline" size={52} color={COLORS.textMuted} />
               <Text style={s.emptyTitle}>No vehicles registered</Text>

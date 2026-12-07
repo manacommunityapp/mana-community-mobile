@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View, Text, ScrollView, TouchableOpacity,
   StyleSheet, StatusBar, RefreshControl, Dimensions, Alert,
@@ -128,6 +129,7 @@ export default function VehicleCareHubScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
+      <ScreenLoadError keys={['vc-catalog', 'vc-my-bookings', 'vc-my-plans']} />
       <StatusBar barStyle="light-content" />
 
       {/* Header */}

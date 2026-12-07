@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
   ActivityIndicator, Modal, TextInput, ScrollView, Switch,
@@ -37,7 +38,7 @@ export default function FamilyScreen() {
   const [formErr, setFormErr] = useState('');
   const [mutErr, setMutErr] = useState('');
 
-  const { data: raw, isLoading } = useQuery<FamilyMember[]>({
+  const { data: raw, isLoading, isError, refetch } = useQuery<FamilyMember[]>({
     queryKey: ['family', 'members'],
     queryFn: () => familyService.getMyFamily(),
     staleTime: 30_000,
@@ -137,7 +138,7 @@ export default function FamilyScreen() {
           renderItem={renderItem}
           contentContainerStyle={s.list}
           showsVerticalScrollIndicator={false}
-          ListEmptyComponent={
+          ListEmptyComponent={isError ? <LoadFailed onRetry={() => { void refetch(); }} /> : 
             <View style={s.empty}>
               <Ionicons name="people-outline" size={56} color={COLORS.textMuted} />
               <Text style={s.emptyTitle}>No family members added</Text>

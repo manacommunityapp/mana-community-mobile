@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   View,
   Text,
@@ -25,6 +26,7 @@ import {
 export default function GeneratorMaintenanceScreen() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [generators, setGenerators] = useState<GeneratorAsset[]>([]);
   const [selectedGenId, setSelectedGenId] = useState<number>(1);
@@ -66,8 +68,9 @@ export default function GeneratorMaintenanceScreen() {
       if (genList.length > 0 && !selectedGenId) {
         setSelectedGenId(genList[0].id);
       }
+      setLoadFailed(false);
     } catch {
-      // fallback handled by service
+      setLoadFailed(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -188,6 +191,8 @@ export default function GeneratorMaintenanceScreen() {
           <ActivityIndicator size="large" color={COLORS.primary} />
           <Text style={styles.loadingText}>Loading generator data...</Text>
         </View>
+      ) : loadFailed ? (
+        <LoadFailed onRetry={() => { void loadData(); }} />
       ) : (
         <ScrollView
           contentContainerStyle={styles.scrollContent}

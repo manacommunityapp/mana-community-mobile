@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { t } from '@/utils/i18n';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   ScrollView, ActivityIndicator, Modal,
@@ -170,7 +171,7 @@ export default function GuardProfileScreen() {
           <View style={s.heroTagRow}>
             <View style={s.heroTag}>
               <Ionicons name="shield" size={11} color="rgba(255,255,255,0.85)" />
-              <Text style={s.heroTagText}>Security Guard</Text>
+              <Text style={s.heroTagText}>{t('guardProfile.securityGuard')}</Text>
             </View>
             {todayShift?.gate && (
               <View style={s.heroTag}>
@@ -197,7 +198,7 @@ export default function GuardProfileScreen() {
               <View style={[s.shiftCardIcon, { backgroundColor: GUARD_COLORS.accentLight }]}>
                 <Ionicons name="time" size={16} color={GUARD_COLORS.accent} />
               </View>
-              <Text style={s.shiftCardTitle}>Today's Shift</Text>
+              <Text style={s.shiftCardTitle}>{t('guardProfile.todaysShift')}</Text>
             </View>
             {todayShift && (
               <View style={[
@@ -226,7 +227,7 @@ export default function GuardProfileScreen() {
             <>
               <View style={s.shiftTimeRow}>
                 <View style={s.shiftTimeBlock}>
-                  <Text style={s.shiftTimeLabel}>Start</Text>
+                  <Text style={s.shiftTimeLabel}>{t('guardProfile.start')}</Text>
                   <Text style={s.shiftTimeValue}>{fmtTime(todayShift.startTime)}</Text>
                 </View>
                 <View style={s.shiftTimeDivider}>
@@ -235,7 +236,7 @@ export default function GuardProfileScreen() {
                   <View style={s.shiftTimeLine} />
                 </View>
                 <View style={s.shiftTimeBlock}>
-                  <Text style={s.shiftTimeLabel}>Duration</Text>
+                  <Text style={s.shiftTimeLabel}>{t('guardProfile.duration')}</Text>
                   <Text style={s.shiftTimeValue}>{fmtMins(shiftDurationMins(todayShift))}</Text>
                 </View>
                 <View style={s.shiftTimeDivider}>
@@ -244,7 +245,7 @@ export default function GuardProfileScreen() {
                   <View style={s.shiftTimeLine} />
                 </View>
                 <View style={s.shiftTimeBlock}>
-                  <Text style={s.shiftTimeLabel}>End</Text>
+                  <Text style={s.shiftTimeLabel}>{t('guardProfile.end')}</Text>
                   <Text style={s.shiftTimeValue}>{fmtTime(todayShift.endTime)}</Text>
                 </View>
               </View>
@@ -252,7 +253,7 @@ export default function GuardProfileScreen() {
               {todayShift.status === 'IN_PROGRESS' && (
                 <View style={s.liveTimerRow}>
                   <Ionicons name="radio-outline" size={14} color="#16A34A" />
-                  <Text style={s.liveTimerText}>Elapsed</Text>
+                  <Text style={s.liveTimerText}>{t('guardProfile.elapsed')}</Text>
                   <Text style={s.liveTimerValue}>{elapsed}</Text>
                 </View>
               )}
@@ -278,7 +279,7 @@ export default function GuardProfileScreen() {
           ) : (
             <View style={s.noShiftRow}>
               <Ionicons name="calendar-outline" size={18} color={COLORS.textMuted} />
-              <Text style={s.noShiftText}>No shift scheduled for today</Text>
+              <Text style={s.noShiftText}>{t('guardProfile.noShift')}</Text>
             </View>
           )}
         </View>
@@ -306,73 +307,73 @@ export default function GuardProfileScreen() {
         </View>
 
         {/* ── Quick actions ── */}
-        <Text style={s.sectionHeader}>Quick Actions</Text>
+        <Text style={s.sectionHeader}>{t('guardProfile.quickActions')}</Text>
         <View style={s.quickRow}>
-          <QuickAction icon="scan-outline"     label="Scan Pass"   onPress={() => router.push('/guard/tabs/scan')}       color="#2563EB" bg="#DBEAFE" />
-          <QuickAction icon="journal-outline"  label="Daily Log"   onPress={() => router.push('/guard/tabs/daily-log')}  color="#059669" bg="#D1FAE5" />
-          <QuickAction icon="finger-print"     label="Attendance"  onPress={() => router.push('/guard/tabs/attendance')} color={GUARD_COLORS.accent} bg={GUARD_COLORS.accentLight} />
-          <QuickAction icon="swap-horizontal"  label="Handover"    onPress={() => router.push('/guard/tabs/handover')}   color="#D97706" bg="#FEF3C7" />
+          <QuickAction icon="scan-outline"     label={t('guardProfile.scanPass')}   onPress={() => router.push('/guard/tabs/scan')}       color="#2563EB" bg="#DBEAFE" />
+          <QuickAction icon="journal-outline"  label={t('guardProfile.dailyLog')}   onPress={() => router.push('/guard/tabs/daily-log')}  color="#059669" bg="#D1FAE5" />
+          <QuickAction icon="finger-print"     label={t('guardProfile.attendance')}  onPress={() => router.push('/guard/tabs/attendance')} color={GUARD_COLORS.accent} bg={GUARD_COLORS.accentLight} />
+          <QuickAction icon="swap-horizontal"  label={t('guardProfile.handover')}    onPress={() => router.push('/guard/tabs/handover')}   color="#D97706" bg="#FEF3C7" />
         </View>
 
         {/* ── Shift section ── */}
-        <Text style={s.sectionHeader}>Shift &amp; Gate</Text>
+        <Text style={s.sectionHeader}>{t('guardProfile.shiftGate')}</Text>
         <View style={s.menuSection}>
           <MenuItem
-            icon="time-outline" label="Shift Schedule"
+            icon="time-outline" label={t('guardProfile.shiftSchedule')}
             sublabel={todayShift ? `${fmtTime(todayShift.startTime)} – ${fmtTime(todayShift.endTime)}` : 'View schedule'}
             onPress={() => router.push('/guard/tabs/attendance')}
             iconColor={GUARD_COLORS.accent} iconBg={GUARD_COLORS.accentLight}
           />
           <MenuItem
-            icon="location-outline" label="Gate Assignment"
+            icon="location-outline" label={t('guardProfile.gateAssignment')}
             sublabel={todayShift?.gate ?? 'No gate assigned today'}
             onPress={() => router.push('/guard/tabs/attendance')}
             iconColor="#4F46E5" iconBg="#EEF2FF"
           />
           <MenuItem
-            icon="people-outline" label="Visitor Log"
+            icon="people-outline" label={t('guardProfile.visitorLog')}
             onPress={() => router.push('/guard/tabs/visitors')}
             iconColor="#0D9488" iconBg="#CCFBF1"
           />
           <MenuItem
-            icon="walk-outline" label="Patrol Log"
+            icon="walk-outline" label={t('guardProfile.patrolLog')}
             onPress={() => router.push('/guard/tabs/patrol')}
             iconColor="#7C3AED" iconBg="#EDE9FE"
           />
         </View>
 
         {/* ── Incidents & safety ── */}
-        <Text style={s.sectionHeader}>Incidents &amp; Safety</Text>
+        <Text style={s.sectionHeader}>{t('guardProfile.incidentsSafety')}</Text>
         <View style={s.menuSection}>
           <MenuItem
-            icon="warning-outline" label="Incidents"
+            icon="warning-outline" label={t('guardProfile.incidents')}
             onPress={() => router.push('/guard/tabs/incidents')}
             iconColor="#DC2626" iconBg="#FEE2E2"
           />
           <MenuItem
-            icon="alert-circle-outline" label="Emergency SOS"
+            icon="alert-circle-outline" label={t('guardProfile.emergencySos')}
             onPress={() => router.push('/guard/tabs/sos')}
             iconColor="#F97316" iconBg="#FFEDD5"
           />
           <MenuItem
-            icon="videocam-outline" label="CCTV"
+            icon="videocam-outline" label={t('guardProfile.cctv')}
             onPress={() => router.push('/guard/cctv')}
             iconColor="#6B7280" iconBg="#F3F4F6"
           />
         </View>
 
         {/* ── Account ── */}
-        <Text style={s.sectionHeader}>Account</Text>
+        <Text style={s.sectionHeader}>{t('guardProfile.account')}</Text>
         <View style={s.menuSection}>
-          <MenuItem icon="person-outline"        label="My Profile"        sublabel={user?.email} onPress={() => router.push('/profile/edit')} iconColor={GUARD_COLORS.accent} iconBg={GUARD_COLORS.accentLight} />
-          <MenuItem icon="notifications-outline" label="Notifications"     onPress={() => router.push('/notifications')} />
-          <MenuItem icon="lock-closed-outline"   label="Change Password"   onPress={() => router.push('/settings/password')} />
-          <MenuItem icon="settings-outline"      label="App Settings"      onPress={() => router.push('/settings')} />
+          <MenuItem icon="person-outline"        label={t('guardProfile.myProfile')}        sublabel={user?.email} onPress={() => router.push('/profile/edit')} iconColor={GUARD_COLORS.accent} iconBg={GUARD_COLORS.accentLight} />
+          <MenuItem icon="notifications-outline" label={t('guardProfile.notifications')}     onPress={() => router.push('/notifications')} />
+          <MenuItem icon="lock-closed-outline"   label={t('guardProfile.changePassword')}   onPress={() => router.push('/settings/password')} />
+          <MenuItem icon="settings-outline"      label={t('guardProfile.appSettings')}      onPress={() => router.push('/settings')} />
         </View>
 
         {/* ── Sign out ── */}
         <View style={[s.menuSection, { marginTop: 8 }]}>
-          <MenuItem icon="log-out-outline" label="Sign Out" onPress={handleLogout} danger iconBg={COLORS.errorLight} />
+          <MenuItem icon="log-out-outline" label={t('guardProfile.signOut')} onPress={handleLogout} danger iconBg={COLORS.errorLight} />
         </View>
 
         <Text style={s.version}>Mana Community · Guard v1.0</Text>
@@ -388,16 +389,16 @@ export default function GuardProfileScreen() {
         <TouchableOpacity style={s.modalOverlay} onPress={() => setConfirmLogout(false)} activeOpacity={1} />
         <View style={s.confirmSheet}>
           <View style={s.sheetHandle} />
-          <Text style={s.confirmTitle}>Sign Out</Text>
-          <Text style={s.confirmMsg}>Are you sure you want to sign out?</Text>
+          <Text style={s.confirmTitle}>{t('guardProfile.signOut')}</Text>
+          <Text style={s.confirmMsg}>{t('guardProfile.signOutQ')}</Text>
           <TouchableOpacity
             style={s.confirmDangerBtn}
             onPress={async () => { setConfirmLogout(false); await logout(); }}
           >
-            <Text style={s.confirmDangerBtnText}>Sign Out</Text>
+            <Text style={s.confirmDangerBtnText}>{t('guardProfile.signOut')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={s.confirmCancelBtn} onPress={() => setConfirmLogout(false)}>
-            <Text style={s.confirmCancelBtnText}>Cancel</Text>
+            <Text style={s.confirmCancelBtnText}>{t('guardProfile.cancel')}</Text>
           </TouchableOpacity>
         </View>
       </Modal>

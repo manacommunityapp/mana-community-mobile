@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
   ActivityIndicator, TextInput, FlatList, Modal,
@@ -69,7 +70,7 @@ export default function BroadcastScreen() {
   const [formErr, setFormErr] = useState('');
   const [sendSuccess, setSendSuccess] = useState('');
 
-  const { data: rawHistory, isLoading } = useQuery<Broadcast[]>({
+  const { data: rawHistory, isLoading, isError, refetch } = useQuery<Broadcast[]>({
     queryKey: ['admin', 'broadcasts'],
     queryFn: () => broadcastService.getBroadcastHistory(),
     staleTime: 30_000,
@@ -275,7 +276,9 @@ export default function BroadcastScreen() {
         {/* History */}
         <View style={s.histSection}>
           <Text style={s.histSectionTitle}>Recent Broadcasts</Text>
-          {isLoading ? (
+          {isError ? (
+        <LoadFailed onRetry={() => { void refetch(); }} />
+      ) : isLoading ? (
             <ActivityIndicator size="small" color={COLORS.primary} style={{ marginVertical: SPACING.lg }} />
           ) : (
             history.map(item => (

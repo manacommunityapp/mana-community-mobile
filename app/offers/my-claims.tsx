@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View,
   Text,
@@ -294,6 +295,7 @@ export default function MyClaimsScreen() {
           </View>
         </View>
       </Modal>
+      <ScreenLoadError keys={['myClaims']} />
     </View>
   );
 }

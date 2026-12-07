@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { LoadFailed } from "@/components/common/LoadFailed";
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, TextInput,
 } from "react-native";
@@ -38,12 +39,18 @@ export default function ProjectsScreen() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<string>("ALL");
   const [search, setSearch] = useState("");
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
+  const load = () => {
+    setLoading(true);
+    setFailed(false);
     Promise.all([getProjects(), getProjectMetrics()])
       .then(([p, m]) => { setProjects(p); setMetrics(m); })
+      .catch(() => setFailed(true))
       .finally(() => setLoading(false));
-  }, []);
+  };
+
+  useEffect(load, []);
 
   const displayed = projects.filter(p => {
     const matchFilter = filter === "ALL" || p.status === filter;
@@ -52,6 +59,7 @@ export default function ProjectsScreen() {
   });
 
   if (loading) return <ActivityIndicator style={{ flex: 1 }} size="large" color="#4F46E5" />;
+  if (failed) return <LoadFailed onRetry={load} />;
 
   return (
     <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View, Text, ScrollView, TouchableOpacity, ActivityIndicator,
   Platform, StatusBar, FlatList,
@@ -344,6 +345,7 @@ export default function OrganizerScreen() {
           </View>
         </ScrollView>
       )}
+      <ScreenLoadError keys={['my-organized', 'organizer-report']} />
     </View>
   );
 }

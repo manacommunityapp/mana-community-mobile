@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   Alert, ActivityIndicator, StatusBar, Dimensions,
@@ -147,6 +148,7 @@ export default function BookingFlowScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
+      <ScreenLoadError keys={['vc-catalog', 'vc-my-bookings', 'vc-slots', 'vc-vehicles']} />
       <StatusBar barStyle="dark-content" />
       <View style={styles.header}>
         <TouchableOpacity onPress={goBack} style={styles.backBtn}>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   Alert, Modal, TextInput, StatusBar,
@@ -117,6 +118,7 @@ export default function VehiclesScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
+      <ScreenLoadError keys={['vc-vehicles']} />
       <StatusBar barStyle="dark-content" />
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
@@ -181,6 +183,7 @@ export default function VehiclesScreen() {
       {/* Add / Edit Modal */}
       <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={closeModal}>
         <SafeAreaView style={styles.modalRoot} edges={['top', 'bottom']}>
+          <ScreenLoadError keys={['vc-vehicles']} />
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={closeModal}>
               <Ionicons name="close" size={24} color={COLORS.text} />

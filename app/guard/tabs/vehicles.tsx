@@ -1,6 +1,8 @@
 import { useState, useCallback, useRef } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
+import { t } from '@/utils/i18n';
 import {
-  View, Text, StyleSheet, TouchableOpacity, TextInput,
+  Alert, View, Text, StyleSheet, TouchableOpacity, TextInput,
   ScrollView, RefreshControl, ActivityIndicator, Modal, Platform,
   KeyboardAvoidingView,
 } from 'react-native';
@@ -26,12 +28,6 @@ interface VehicleLog {
   purpose?: string;
   loggedAt: string;
 }
-
-const MOCK_LOGS: VehicleLog[] = [
-  { id: 1, plateNumber: 'KA-04-MN-7788', direction: 'ENTRY', vehicleType: 'CAR', driverName: 'Rajesh Kumar', flatNumber: '302', purpose: 'Resident', loggedAt: new Date(Date.now() - 12 * 60000).toISOString() },
-  { id: 2, plateNumber: 'MH-12-AB-3344', direction: 'ENTRY', vehicleType: 'CAR', driverName: 'Delivery Agent', purpose: 'Delivery', loggedAt: new Date(Date.now() - 30 * 60000).toISOString() },
-  { id: 3, plateNumber: 'KA-04-MN-7788', direction: 'EXIT', vehicleType: 'CAR', driverName: 'Rajesh Kumar', flatNumber: '302', loggedAt: new Date(Date.now() - 5 * 60000).toISOString() },
-];
 
 function timeAgo(iso: string) {
   const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
@@ -183,20 +179,20 @@ function LogModal({ visible, direction, plate, checkState, flaggedEntries, onClo
 
           <View style={st.modalFields}>
             <View style={st.field}>
-              <Text style={st.fieldLabel}>Driver / Visitor Name</Text>
+              <Text style={st.fieldLabel}>{t('guardVehicles.driverName')}</Text>
               <TextInput
                 style={st.fieldInput}
-                placeholder="Enter name"
+                placeholder={t('guardVehicles.enterName')}
                 placeholderTextColor={COLORS.textMuted}
                 value={driverName}
                 onChangeText={setDriverName}
               />
             </View>
             <View style={st.field}>
-              <Text style={st.fieldLabel}>Flat Number (if resident)</Text>
+              <Text style={st.fieldLabel}>{t('guardVehicles.flatIfResident')}</Text>
               <TextInput
                 style={st.fieldInput}
-                placeholder="e.g. A-1204"
+                placeholder={t('guardVehicles.flatPlaceholder')}
                 placeholderTextColor={COLORS.textMuted}
                 value={flatNumber}
                 onChangeText={setFlatNumber}
@@ -204,10 +200,10 @@ function LogModal({ visible, direction, plate, checkState, flaggedEntries, onClo
               />
             </View>
             <View style={st.field}>
-              <Text style={st.fieldLabel}>Purpose</Text>
+              <Text style={st.fieldLabel}>{t('guardVehicles.purpose')}</Text>
               <TextInput
                 style={st.fieldInput}
-                placeholder="e.g. Resident, Delivery, Guest"
+                placeholder={t('guardVehicles.purposePlaceholder')}
                 placeholderTextColor={COLORS.textMuted}
                 value={purpose}
                 onChangeText={setPurpose}
@@ -217,7 +213,7 @@ function LogModal({ visible, direction, plate, checkState, flaggedEntries, onClo
 
           <View style={st.modalActions}>
             <TouchableOpacity style={st.cancelBtn} onPress={onClose} disabled={saving}>
-              <Text style={st.cancelBtnText}>Cancel</Text>
+              <Text style={st.cancelBtnText}>{t('guardVehicles.cancel')}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[
@@ -251,7 +247,8 @@ export default function GuardVehiclesScreen() {
   const [plate, setPlate] = useState('');
   const [checkState, setCheckState] = useState<CheckState>('idle');
   const [flaggedEntries, setFlaggedEntries] = useState<WatchlistEntry[]>([]);
-  const [logs, setLogs] = useState<VehicleLog[]>(MOCK_LOGS);
+  const [logs, setLogs] = useState<VehicleLog[]>([]);
+  const [logsFailed, setLogsFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
 
@@ -261,9 +258,10 @@ export default function GuardVehiclesScreen() {
   const loadLogs = useCallback(async () => {
     try {
       const res = await api.get<VehicleLog[]>('/vehicles/entry-log');
-      if (res.data?.length) setLogs(res.data);
+      setLogs(res.data ?? []);
+      setLogsFailed(false);
     } catch {
-      // keep mock
+      setLogsFailed(true);
     }
   }, []);
 
@@ -336,7 +334,9 @@ export default function GuardVehiclesScreen() {
         flagged: checkState === 'flagged',
       });
     } catch {
-      // optimistic update below
+      // Not saved: keep the form open so the guard can send it again.
+      Alert.alert(t('guardVehicles.notSaved'));
+      return;
     }
     setLogs(prev => [newLog, ...prev]);
     setPlate('');
@@ -356,8 +356,8 @@ export default function GuardVehiclesScreen() {
             <Ionicons name="car" size={20} color={GUARD_COLORS.accent} />
           </View>
           <View>
-            <Text style={st.headerTitle}>Vehicle Gate</Text>
-            <Text style={st.headerSub}>Entry / Exit log &amp; blacklist check</Text>
+            <Text style={st.headerTitle}>{t('guardVehicles.title')}</Text>
+            <Text style={st.headerSub}>{t('guardVehicles.subtitle')}</Text>
           </View>
         </View>
       </View>
@@ -400,7 +400,7 @@ export default function GuardVehiclesScreen() {
               {checkState === 'checking' ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
-                <Text style={st.checkBtnText}>Check</Text>
+                <Text style={st.checkBtnText}>{t('guardVehicles.check')}</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -409,14 +409,14 @@ export default function GuardVehiclesScreen() {
           {checkState === 'clear' && (
             <View style={st.resultBanner}>
               <Ionicons name="checkmark-circle" size={18} color="#059669" />
-              <Text style={[st.resultText, { color: '#059669' }]}>Plate is clear — not on any blacklist</Text>
+              <Text style={[st.resultText, { color: '#059669' }]}>{t('guardVehicles.plateClear')}</Text>
             </View>
           )}
           {checkState === 'flagged' && (
             <View style={[st.resultBanner, st.resultBannerFlagged]}>
               <Ionicons name="alert-circle" size={18} color="#DC2626" />
               <Text style={[st.resultText, { color: '#DC2626' }]}>
-                FLAGGED — {flaggedEntries.length} blacklist match{flaggedEntries.length > 1 ? 'es' : ''}
+                {t('guardVehicles.flagged')} — {flaggedEntries.length} {flaggedEntries.length > 1 ? t('guardVehicles.blacklistMatches') : t('guardVehicles.blacklistMatch')}
               </Text>
             </View>
           )}
@@ -459,7 +459,9 @@ export default function GuardVehiclesScreen() {
         </View>
 
         <View style={st.listCard}>
+          {logsFailed ? <LoadFailed onRetry={() => { void loadLogs(); }} /> : null}
           {filteredLogs.length === 0 ? (
+            logsFailed ? null :
             <View style={st.emptyRow}>
               <Ionicons name="car-outline" size={24} color={COLORS.textMuted} />
               <Text style={st.emptyText}>No {activeTab === 'ENTRY' ? 'entries' : 'exits'} logged yet</Text>

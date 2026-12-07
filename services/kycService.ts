@@ -92,21 +92,10 @@ export async function buildSubmitKycRequest(
   };
 }
 
-const MOCK_KYC: KycSummary = {
-  overallStatus: 'PENDING_REVIEW',
-  submittedAt: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString(),
-  documents: [
-    { id: 1, documentType: 'AADHAAR', idNumberLast4: '4521', status: 'PENDING_REVIEW', submittedAt: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString() },
-  ],
-};
-
 export const kycService = {
   async getKycStatus(): Promise<KycSummary> {
-    try {
-      const res = await api.get<KycSummary>('/kyc/status');
-      if (res.data) return res.data;
-    } catch {}
-    return MOCK_KYC;
+    const res = await api.get<KycSummary>('/kyc/status');
+    return res.data;
   },
 
   async submitDocument(data: SubmitKycRequest): Promise<KycDocument> {

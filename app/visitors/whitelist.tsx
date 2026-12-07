@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
   Modal, TextInput, ActivityIndicator, ScrollView,
@@ -42,7 +43,7 @@ export default function WhitelistScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [form, setForm] = useState<AddWhitelistRequest>({ visitorName: '', category: 'FAMILY', visitorPhone: '', vehicleNumber: '', notes: '' });
 
-  const { data: rawList, isLoading, refetch } = useQuery<WhitelistEntry[]>({
+  const { data: rawList, isLoading, isError, refetch } = useQuery<WhitelistEntry[]>({
     queryKey: ['visitors', 'whitelist'],
     queryFn: () => whitelistService.getMyWhitelist(),
     staleTime: 30_000,
@@ -160,7 +161,7 @@ export default function WhitelistScreen() {
         contentContainerStyle={s.listContent}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.primary} colors={[COLORS.primary]} />}
-        ListEmptyComponent={
+        ListEmptyComponent={isError ? <LoadFailed onRetry={() => { void refetch(); }} /> : 
           isLoading ? (
             <View style={s.empty}><ActivityIndicator size="large" color={COLORS.primary} /></View>
           ) : (

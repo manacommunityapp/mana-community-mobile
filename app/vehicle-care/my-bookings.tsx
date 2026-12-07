@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   Alert, Modal, TextInput, ActivityIndicator, StatusBar, RefreshControl,
@@ -106,6 +107,7 @@ export default function MyBookingsScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
+      <ScreenLoadError keys={['vc-my-bookings']} />
       <StatusBar barStyle="dark-content" />
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
@@ -214,6 +216,7 @@ export default function MyBookingsScreen() {
       <Modal visible={!!ratingModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setRatingModal(null)}>
         {ratingModal && (
           <SafeAreaView style={styles.modalRoot} edges={['top', 'bottom']}>
+            <ScreenLoadError keys={['vc-my-bookings']} />
             <View style={styles.modalHeader}>
               <TouchableOpacity onPress={() => setRatingModal(null)}>
                 <Ionicons name="close" size={24} color={COLORS.text} />

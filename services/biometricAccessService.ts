@@ -41,19 +41,6 @@ export interface KioskAttendanceResult extends FaceVerificationResult {
   autoAssignedShift?: boolean;
 }
 
-export interface ContractorCrewWorker {
-  id: number;
-  agencyId: number;
-  agencyName: string;
-  fullName: string;
-  workerCode: string;
-  category: string;
-  shiftName: string;
-  status: 'PRESENT' | 'ABSENT' | 'SUBSTITUTED';
-  photoUrl?: string;
-  lastPunchTime?: string;
-}
-
 export interface TurnstileDto {
   id: number;
   societyId: number;

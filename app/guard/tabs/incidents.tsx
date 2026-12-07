@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
+import { t } from '@/utils/i18n';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   FlatList, RefreshControl, TextInput, ActivityIndicator,
@@ -25,18 +26,18 @@ type FilterKey = 'ALL' | 'OPEN' | 'ESCALATED' | 'RESOLVED';
 const PRIORITY_META: Record<IncidentPriority, {
   label: string; color: string; bg: string; border: string; icon: IoniconsName;
 }> = {
-  LOW:      { label: 'Low',      color: '#6B7280', bg: '#F3F4F6', border: '#D1D5DB', icon: 'arrow-down-outline' },
-  MEDIUM:   { label: 'Medium',   color: '#D97706', bg: '#FFFBEB', border: '#FCD34D', icon: 'remove-outline' },
-  HIGH:     { label: 'High',     color: '#EA580C', bg: '#FFF7ED', border: '#FDBA74', icon: 'arrow-up-outline' },
-  CRITICAL: { label: 'Critical', color: '#DC2626', bg: '#FEF2F2', border: '#FCA5A5', icon: 'alert-circle-outline' },
+  LOW:      { label: 'guardIncidents.priorityLow',      color: '#6B7280', bg: '#F3F4F6', border: '#D1D5DB', icon: 'arrow-down-outline' },
+  MEDIUM:   { label: 'guardIncidents.priorityMedium',   color: '#D97706', bg: '#FFFBEB', border: '#FCD34D', icon: 'remove-outline' },
+  HIGH:     { label: 'guardIncidents.priorityHigh',     color: '#EA580C', bg: '#FFF7ED', border: '#FDBA74', icon: 'arrow-up-outline' },
+  CRITICAL: { label: 'guardIncidents.priorityCritical', color: '#DC2626', bg: '#FEF2F2', border: '#FCA5A5', icon: 'alert-circle-outline' },
 };
 
 const STATUS_META: Record<IncidentStatus, {
   label: string; color: string; bg: string; next: IncidentStatus; nextLabel: string;
 }> = {
-  OPEN:      { label: 'Open',      color: '#DC2626', bg: '#FEF2F2', next: 'ESCALATED', nextLabel: 'Escalate' },
-  ESCALATED: { label: 'Escalated', color: '#D97706', bg: '#FFFBEB', next: 'RESOLVED',  nextLabel: 'Resolve' },
-  RESOLVED:  { label: 'Resolved',  color: '#059669', bg: '#ECFDF5', next: 'OPEN',      nextLabel: 'Re-open' },
+  OPEN:      { label: 'guardIncidents.statusOpen',      color: '#DC2626', bg: '#FEF2F2', next: 'ESCALATED', nextLabel: 'guardIncidents.actionEscalate' },
+  ESCALATED: { label: 'guardIncidents.statusEscalated', color: '#D97706', bg: '#FFFBEB', next: 'RESOLVED',  nextLabel: 'guardIncidents.actionResolve' },
+  RESOLVED:  { label: 'guardIncidents.statusResolved',  color: '#059669', bg: '#ECFDF5', next: 'OPEN',      nextLabel: 'guardIncidents.actionReopen' },
 };
 
 const LOCATION_CHIPS = [
@@ -45,10 +46,10 @@ const LOCATION_CHIPS = [
 ];
 
 const FILTERS: { key: FilterKey; label: string }[] = [
-  { key: 'ALL',       label: 'All' },
-  { key: 'OPEN',      label: 'Open' },
-  { key: 'ESCALATED', label: 'Escalated' },
-  { key: 'RESOLVED',  label: 'Resolved' },
+  { key: 'ALL',       label: 'guardIncidents.filterAll' },
+  { key: 'OPEN',      label: 'guardIncidents.statusOpen' },
+  { key: 'ESCALATED', label: 'guardIncidents.statusEscalated' },
+  { key: 'RESOLVED',  label: 'guardIncidents.statusResolved' },
 ];
 
 // ─────────────── Helpers ───────────────
@@ -107,7 +108,7 @@ function IncidentCard({ item, loadingId, onStatusPress }: IncidentCardProps) {
       <View style={c.cardFooter}>
         <View style={[c.priorityBadge, { backgroundColor: pm.bg, borderColor: pm.border }]}>
           <Ionicons name={pm.icon} size={10} color={pm.color} />
-          <Text style={[c.priorityText, { color: pm.color }]}>{pm.label}</Text>
+          <Text style={[c.priorityText, { color: pm.color }]}>{t(pm.label)}</Text>
         </View>
 
         <View style={c.footerRight}>
@@ -128,7 +129,7 @@ function IncidentCard({ item, loadingId, onStatusPress }: IncidentCardProps) {
             {isLoading ? (
               <ActivityIndicator size="small" color={sm.color} style={{ marginHorizontal: 8 }} />
             ) : (
-              <Text style={[c.statusText, { color: sm.color }]}>{sm.label} ▾</Text>
+              <Text style={[c.statusText, { color: sm.color }]}>{t(sm.label)} ▾</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -253,7 +254,7 @@ export default function GuardIncidentsScreen() {
       {/* Header */}
       <View style={s.header}>
         <View>
-          <Text style={s.headerTitle}>Incidents</Text>
+          <Text style={s.headerTitle}>{t('guardIncidents.title')}</Text>
           <Text style={s.headerSub}>
             {loading ? 'Loading…' : `${counts.OPEN + counts.ESCALATED} active · ${counts.RESOLVED} resolved`}
           </Text>
@@ -267,9 +268,9 @@ export default function GuardIncidentsScreen() {
       {!loading && incidents.length > 0 && (
         <View style={s.statsStrip}>
           {[
-            { key: 'OPEN' as FilterKey,      val: counts.OPEN,      label: 'Open',      color: '#DC2626' },
-            { key: 'ESCALATED' as FilterKey, val: counts.ESCALATED, label: 'Escalated', color: '#D97706' },
-            { key: 'RESOLVED' as FilterKey,  val: counts.RESOLVED,  label: 'Resolved',  color: '#059669' },
+            { key: 'OPEN' as FilterKey,      val: counts.OPEN,      label: t('guardIncidents.statusOpen'),      color: '#DC2626' },
+            { key: 'ESCALATED' as FilterKey, val: counts.ESCALATED, label: t('guardIncidents.statusEscalated'), color: '#D97706' },
+            { key: 'RESOLVED' as FilterKey,  val: counts.RESOLVED,  label: t('guardIncidents.statusResolved'),  color: '#059669' },
           ].map((cell, i) => (
             <TouchableOpacity
               key={cell.key}
@@ -288,7 +289,7 @@ export default function GuardIncidentsScreen() {
         <Ionicons name="search-outline" size={16} color={COLORS.textMuted} />
         <TextInput
           style={s.searchInput}
-          placeholder="Search incidents…"
+          placeholder={t('guardIncidents.searchPlaceholder')}
           placeholderTextColor={COLORS.textMuted}
           value={search}
           onChangeText={setSearch}
@@ -312,7 +313,7 @@ export default function GuardIncidentsScreen() {
             style={[s.filterChip, filter === f.key && s.filterChipActive]}
             onPress={() => setFilter(f.key)}
           >
-            <Text style={[s.filterText, filter === f.key && s.filterTextActive]}>{f.label}</Text>
+            <Text style={[s.filterText, filter === f.key && s.filterTextActive]}>{t(f.label)}</Text>
             {counts[f.key] > 0 && (
               <View style={[s.filterBadge, filter === f.key && s.filterBadgeActive]}>
                 <Text style={[s.filterBadgeText, filter === f.key && s.filterBadgeTextActive]}>
@@ -351,16 +352,16 @@ export default function GuardIncidentsScreen() {
                 name={search ? 'search-outline' : 'checkmark-circle-outline'}
                 size={52} color={COLORS.textMuted}
               />
-              <Text style={s.emptyTitle}>{search ? 'No results' : 'All clear'}</Text>
+              <Text style={s.emptyTitle}>{search ? t('guardIncidents.noResults') : t('guardIncidents.allClear')}</Text>
               <Text style={s.emptyDesc}>
                 {search
-                  ? `No incidents matching "${search}"`
-                  : `No ${filter === 'ALL' ? '' : filter.toLowerCase() + ' '}incidents`}
+                  ? `${t('guardIncidents.noMatching')} "${search}"`
+                  : `${t('guardIncidents.noIncidents')}${filter === 'ALL' ? '' : ' · ' + t(FILTERS.find(f => f.key === filter)?.label ?? 'guardIncidents.filterAll')}`}
               </Text>
               {filter === 'ALL' && !search && (
                 <TouchableOpacity style={s.emptyBtn} onPress={openCreate}>
                   <Ionicons name="add" size={16} color="#fff" />
-                  <Text style={s.emptyBtnText}>Report Incident</Text>
+                  <Text style={s.emptyBtnText}>{t('guardIncidents.reportIncident')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -376,12 +377,12 @@ export default function GuardIncidentsScreen() {
             <View style={s.sheetHandle} />
             <View style={s.sheetHeaderRow}>
               <View style={{ flex: 1 }}>
-                <Text style={s.sheetTitle}>Update Status</Text>
+                <Text style={s.sheetTitle}>{t('guardIncidents.updateStatus')}</Text>
                 {statusSheet && (
                   <Text style={s.sheetSub} numberOfLines={2}>
                     Move to{' '}
                     <Text style={{ fontWeight: '800', color: STATUS_META[statusSheet.next].color }}>
-                      {STATUS_META[statusSheet.next].label}
+                      {t(STATUS_META[statusSheet.next].label)}
                     </Text>
                   </Text>
                 )}
@@ -407,10 +408,10 @@ export default function GuardIncidentsScreen() {
 
               {statusSheet?.next === 'RESOLVED' && (
                 <>
-                  <Text style={s.fieldLabel}>Resolution Note (optional)</Text>
+                  <Text style={s.fieldLabel}>{t('guardIncidents.resolutionNote')}</Text>
                   <TextInput
                     style={[s.textInput, { height: 80, textAlignVertical: 'top' }]}
-                    placeholder="Describe how the incident was resolved…"
+                    placeholder={t('guardIncidents.resolutionPlaceholder')}
                     placeholderTextColor={COLORS.textMuted}
                     multiline
                     value={resolveNote}
@@ -422,7 +423,7 @@ export default function GuardIncidentsScreen() {
 
               <View style={s.sheetBtns}>
                 <TouchableOpacity style={s.cancelBtn} onPress={() => setStatusSheet(null)}>
-                  <Text style={s.cancelBtnText}>Cancel</Text>
+                  <Text style={s.cancelBtnText}>{t('guardIncidents.cancel')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[
@@ -437,7 +438,7 @@ export default function GuardIncidentsScreen() {
                     <ActivityIndicator size="small" color="#fff" />
                   ) : (
                     <Text style={s.confirmBtnText}>
-                      {statusSheet ? STATUS_META[statusSheet.next].nextLabel : 'Confirm'}
+                      {statusSheet ? t(STATUS_META[statusSheet.next].nextLabel) : t('guardIncidents.confirm')}
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -457,7 +458,7 @@ export default function GuardIncidentsScreen() {
           <View style={[s.bottomSheet, { maxHeight: '92%' }]}>
             <View style={s.sheetHandle} />
             <View style={s.sheetHeaderRow}>
-              <Text style={s.sheetTitle}>Report Incident</Text>
+              <Text style={s.sheetTitle}>{t('guardIncidents.reportIncident')}</Text>
               <TouchableOpacity onPress={() => setCreateVisible(false)}>
                 <Ionicons name="close" size={22} color={COLORS.textMuted} />
               </TouchableOpacity>
@@ -466,10 +467,10 @@ export default function GuardIncidentsScreen() {
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <View style={s.sheetBody}>
                 {/* Title */}
-                <Text style={s.fieldLabel}>Incident Title *</Text>
+                <Text style={s.fieldLabel}>{t('guardIncidents.incidentTitle')}</Text>
                 <TextInput
                   style={s.textInput}
-                  placeholder="e.g. Blocked Emergency Exit, Noise Complaint"
+                  placeholder={t('guardIncidents.titlePlaceholder')}
                   placeholderTextColor={COLORS.textMuted}
                   value={formTitle}
                   onChangeText={t => { setFormTitle(t); setFormError(''); }}
@@ -477,7 +478,7 @@ export default function GuardIncidentsScreen() {
                 />
 
                 {/* Location */}
-                <Text style={s.fieldLabel}>Location *</Text>
+                <Text style={s.fieldLabel}>{t('guardIncidents.location')}</Text>
                 <ScrollView
                   horizontal showsHorizontalScrollIndicator={false}
                   contentContainerStyle={s.chipRow}
@@ -496,14 +497,14 @@ export default function GuardIncidentsScreen() {
                 </ScrollView>
                 <TextInput
                   style={[s.textInput, { marginTop: 8 }]}
-                  placeholder="Or type a custom location"
+                  placeholder={t('guardIncidents.customLocation')}
                   placeholderTextColor={COLORS.textMuted}
                   value={LOCATION_CHIPS.includes(formLocation) ? '' : formLocation}
                   onChangeText={v => { setFormLocation(v); setFormError(''); }}
                 />
 
                 {/* Priority */}
-                <Text style={s.fieldLabel}>Priority</Text>
+                <Text style={s.fieldLabel}>{t('guardIncidents.priority')}</Text>
                 <View style={s.priorityRow}>
                   {(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as IncidentPriority[]).map(p => {
                     const pm = PRIORITY_META[p];
@@ -516,7 +517,7 @@ export default function GuardIncidentsScreen() {
                       >
                         <Ionicons name={pm.icon} size={12} color={sel ? pm.color : COLORS.textMuted} />
                         <Text style={[s.priorityChipText, sel && { color: pm.color, fontWeight: '700' }]}>
-                          {pm.label}
+                          {t(pm.label)}
                         </Text>
                       </TouchableOpacity>
                     );
@@ -524,10 +525,10 @@ export default function GuardIncidentsScreen() {
                 </View>
 
                 {/* Details */}
-                <Text style={s.fieldLabel}>Details</Text>
+                <Text style={s.fieldLabel}>{t('guardIncidents.details')}</Text>
                 <TextInput
                   style={[s.textInput, { height: 80, textAlignVertical: 'top' }]}
-                  placeholder="Describe the incident, immediate actions taken…"
+                  placeholder={t('guardIncidents.detailsPlaceholder')}
                   placeholderTextColor={COLORS.textMuted}
                   multiline
                   value={formDesc}
@@ -545,7 +546,7 @@ export default function GuardIncidentsScreen() {
                 {/* Actions */}
                 <View style={[s.sheetBtns, { marginBottom: 8 }]}>
                   <TouchableOpacity style={s.cancelBtn} onPress={() => setCreateVisible(false)}>
-                    <Text style={s.cancelBtnText}>Cancel</Text>
+                    <Text style={s.cancelBtnText}>{t('guardIncidents.cancel')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[s.confirmBtn, { backgroundColor: GUARD_COLORS.accent }, submitting && { opacity: 0.7 }]}
@@ -557,7 +558,7 @@ export default function GuardIncidentsScreen() {
                     ) : (
                       <>
                         <Ionicons name="send-outline" size={15} color="#fff" />
-                        <Text style={s.confirmBtnText}>Submit Report</Text>
+                        <Text style={s.confirmBtnText}>{t('guardIncidents.submitReport')}</Text>
                       </>
                     )}
                   </TouchableOpacity>
