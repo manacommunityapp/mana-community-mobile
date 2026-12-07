@@ -1701,6 +1701,8 @@ export interface SportsAuctionTeamResponse {
   colorHex?: string;
   totalBudget: number;
   remainingBudget: number;
+  reservedBudget?: number;
+  availableBudget?: number;
   spent: number;
   captainNomination?: boolean;
   captainConfirmation?: boolean;

@@ -27,7 +27,14 @@ export const sportsAuctionService = {
     }
   },
 
-  async getConfig(id: number): Promise<SportsAuctionConfigResponse> {
+  async getConfig(id: number, byEvent?: boolean): Promise<SportsAuctionConfigResponse> {
+    if (byEvent) {
+      try {
+        const all = await sportsAuctionService.getMyConfigs();
+        const eventMatch = all.find((c) => c.eventId === id) ?? all.find((c) => c.id === id);
+        if (eventMatch) return eventMatch;
+      } catch {}
+    }
     try {
       const res = await api.get<SportsAuctionConfigResponse>(`${BASE}/config/${id}`);
       if (res.data) return res.data;
@@ -39,6 +46,16 @@ export const sportsAuctionService = {
       if (match) return match;
     } catch {}
     throw new Error('Auction configuration not found');
+  },
+
+  async updateStatus(configId: number, status: string): Promise<SportsAuctionConfigResponse> {
+    try {
+      const res = await api.put<SportsAuctionConfigResponse>(`${BASE}/config/${configId}/status?status=${encodeURIComponent(status)}`);
+      return res.data;
+    } catch (err: any) {
+      secureLog.warn('[sportsAuction] updateStatus error', err?.message);
+      throw new Error(err?.response?.data?.message || `Failed to update status to ${status}`);
+    }
   },
 
   async getStats(configId: number): Promise<SportsAuctionStatsResponse | null> {
@@ -79,16 +96,27 @@ export const sportsAuctionService = {
     }
   },
 
-  async markSold(configId: number, playerId: number, teamId: number): Promise<SportsAuctionPlayerResponse> {
+  async markSold(configId: number, playerId: number, teamId: number, rtmUsed?: boolean): Promise<SportsAuctionPlayerResponse> {
     try {
       const res = await api.post<SportsAuctionPlayerResponse>(`${BASE}/live/sold`, {
         playerId,
         teamId,
+        rtmUsed: Boolean(rtmUsed),
       });
       return res.data;
     } catch (err: any) {
       secureLog.warn('[sportsAuction] markSold error', err?.message);
       throw new Error(err?.response?.data?.message || 'Failed to mark player as sold');
+    }
+  },
+
+  async requeueUnsold(configId: number): Promise<{ requeuedCount: number }> {
+    try {
+      const res = await api.post<{ requeuedCount: number }>(`${BASE}/live/${configId}/requeue-unsold`, {});
+      return res.data;
+    } catch (err: any) {
+      secureLog.warn('[sportsAuction] requeueUnsold error', err?.message);
+      throw new Error(err?.response?.data?.message || 'Failed to re-queue unsold players');
     }
   },
 
