@@ -3,7 +3,8 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { healthService, SEED_LAB_PACKAGES, SEED_EMERGENCY_CONTACTS } from "@/services/healthService";
+import { LoadFailed } from "@/components/common/LoadFailed";
+import { healthService } from "@/services/healthService";
 import { DoctorDto, HealthAppointmentDto } from "@/types/health";
 import { COLORS, SHADOWS, RADIUS, FONTS, THEMES } from "@/constants/config";
 
@@ -12,12 +13,15 @@ export default function HealthHubScreen() {
   const [doctors, setDoctors] = useState<DoctorDto[]>([]);
   const [appointments, setAppointments] = useState<HealthAppointmentDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     loadData();
   }, []);
 
   const loadData = async () => {
+    setLoading(true);
+    setFailed(false);
     try {
       const [d, a] = await Promise.all([
         healthService.getDoctors(),
@@ -25,11 +29,11 @@ export default function HealthHubScreen() {
       ]);
       setDoctors(d);
       setAppointments(a);
-    } catch (e) {
-      console.error(e);
+    } catch {
+      setFailed(true);
     } finally {
       setLoading(false);
-    };
+    }
   };
 
   return (
@@ -176,7 +180,11 @@ export default function HealthHubScreen() {
               <Text style={styles.seeAllText}>See All →</Text>
             </TouchableOpacity>
           </View>
-          {doctors.slice(0, 2).map(doc => (
+          {loading ? (
+            <ActivityIndicator color="#0D9488" />
+          ) : failed ? (
+            <LoadFailed onRetry={loadData} />
+          ) : doctors.slice(0, 2).map(doc => (
             <TouchableOpacity
               key={doc.id}
               style={styles.doctorCard}

@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING, RADIUS, SHADOWS } from '@/constants/config';
 import { healthGuardService } from '@/services/healthGuardService';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import type { WearableDeviceDto, WearableHealthEventDto, WearableEventType } from '@/types/healthguard';
 
 const DEVICE_ICONS: Record<string, string> = {
@@ -44,67 +45,41 @@ const EVENT_LABEL: Record<WearableEventType, string> = {
 
 const CRITICAL_EVENTS: WearableEventType[] = ['FALL_DETECTED', 'LOW_SPO2'];
 
-// Simulated "live" metrics for demo (wearable SDKs not available in Expo)
-function useSimulatedMetrics() {
-  const [bpm, setBpm] = useState(72);
-  const [spo2, setSpo2] = useState(98);
-  const [steps, setSteps] = useState(3400);
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      setBpm(b => Math.max(55, Math.min(110, b + Math.round((Math.random() - 0.5) * 4))));
-      setSpo2(s => Math.max(94, Math.min(100, s + Math.round((Math.random() - 0.5) * 1))));
-      setSteps(s => s + Math.floor(Math.random() * 3));
-    }, 3000);
-    return () => clearInterval(id);
-  }, []);
-
-  return { bpm, spo2, steps };
-}
-
 export default function WearableScreen() {
   const router = useRouter();
-  const { bpm, spo2, steps } = useSimulatedMetrics();
   const [devices, setDevices] = useState<WearableDeviceDto[]>([]);
   const [events, setEvents] = useState<WearableHealthEventDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState<WearableEventType | null>(null);
 
   const load = useCallback(async () => {
-    const [d, e] = await Promise.all([
-      healthGuardService.getWearableDevices(),
-      healthGuardService.getRecentWearableEvents(),
-    ]);
-    setDevices(d);
-    setEvents(e);
-    setLoading(false);
-    setRefreshing(false);
+    setFailed(false);
+    try {
+      const [d, e] = await Promise.all([
+        healthGuardService.getWearableDevices(),
+        healthGuardService.getRecentWearableEvents(),
+      ]);
+      setDevices(d);
+      setEvents(e);
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
 
   useEffect(() => { load(); }, [load]);
 
-  const connectDemo = () => {
+  const latestBpm = events.find(e => typeof e.heartRateBpm === 'number')?.heartRateBpm;
+  const latestSpo2 = events.find(e => typeof e.spo2Percent === 'number')?.spo2Percent;
+
+  const connectDevice = () => {
     Alert.alert(
-      'Connect Wearable',
-      'In production, this opens your wearable\'s pairing flow (Bluetooth). For demo, we\'ll register a simulated device.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Register Demo Device', onPress: async () => {
-            try {
-              await healthGuardService.registerWearableDevice({
-                deviceIdentifier: `demo-${Date.now()}`,
-                deviceType: 'GENERIC_BLUETOOTH',
-                deviceName: 'Demo Health Band',
-              });
-              load();
-            } catch (e) {
-              Alert.alert('Error', 'Could not register device.');
-            }
-          },
-        },
-      ],
+      'Wearable Pairing',
+      'Bluetooth wearable pairing is enabled once your community HealthGuard bridge pairs a physical health band.',
     );
   };
 
@@ -144,9 +119,9 @@ export default function WearableScreen() {
       const dto: WearableHealthEventDto = {
         eventType,
         heartRateBpm: ['HIGH_HEART_RATE', 'LOW_HEART_RATE', 'IRREGULAR_HEART_RATE'].includes(eventType)
-          ? (eventType === 'HIGH_HEART_RATE' ? 185 : eventType === 'LOW_HEART_RATE' ? 33 : bpm)
+          ? (eventType === 'HIGH_HEART_RATE' ? 185 : eventType === 'LOW_HEART_RATE' ? 33 : latestBpm)
           : undefined,
-        spo2Percent: eventType === 'LOW_SPO2' ? 88 : spo2,
+        spo2Percent: eventType === 'LOW_SPO2' ? 88 : latestSpo2,
         deviceId: devices[0]?.id,
       };
       const result = await healthGuardService.submitWearableEvent(dto);
@@ -170,6 +145,9 @@ export default function WearableScreen() {
       </View>
     );
   }
+  if (failed) {
+    return <LoadFailed onRetry={load} message="Could not load wearable devices and vitals." />;
+  }
 
   return (
     <ScrollView
@@ -188,11 +166,11 @@ export default function WearableScreen() {
 
       {/* Live Metrics */}
       <View style={styles.metricsRow}>
-        <MetricTile icon="❤️" label="Heart Rate" value={`${bpm}`} unit="bpm"
-          color={bpm > 130 || bpm < 50 ? '#ef4444' : bpm > 100 ? '#f59e0b' : '#22c55e'} />
-        <MetricTile icon="💧" label="SpO₂" value={`${spo2}`} unit="%"
-          color={spo2 < 94 ? '#ef4444' : spo2 < 96 ? '#f59e0b' : '#22c55e'} />
-        <MetricTile icon="👣" label="Steps" value={steps >= 1000 ? `${(steps / 1000).toFixed(1)}k` : `${steps}`} unit="today"
+        <MetricTile icon="❤️" label="Heart Rate" value={latestBpm != null ? `${latestBpm}` : '—'} unit="bpm"
+          color={latestBpm == null ? COLORS.textMuted : latestBpm > 130 || latestBpm < 50 ? '#ef4444' : latestBpm > 100 ? '#f59e0b' : '#22c55e'} />
+        <MetricTile icon="💧" label="SpO₂" value={latestSpo2 != null ? `${latestSpo2}` : '—'} unit="%"
+          color={latestSpo2 == null ? COLORS.textMuted : latestSpo2 < 94 ? '#ef4444' : latestSpo2 < 96 ? '#f59e0b' : '#22c55e'} />
+        <MetricTile icon="📡" label="Events" value={`${events.length}`} unit="24h"
           color={COLORS.primary} />
       </View>
 
@@ -200,7 +178,7 @@ export default function WearableScreen() {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Connected Devices</Text>
-          <TouchableOpacity onPress={connectDemo} style={styles.addBtn}>
+          <TouchableOpacity onPress={connectDevice} style={styles.addBtn}>
             <Ionicons name="add" size={18} color="#fff" />
             <Text style={styles.addBtnText}>Add</Text>
           </TouchableOpacity>
@@ -211,7 +189,7 @@ export default function WearableScreen() {
             <Text style={styles.emptyIcon}>⌚</Text>
             <Text style={styles.emptyText}>No wearable connected</Text>
             <Text style={styles.emptySub}>Connect a device to enable automatic health monitoring</Text>
-            <TouchableOpacity style={styles.connectBtn} onPress={connectDemo}>
+            <TouchableOpacity style={styles.connectBtn} onPress={connectDevice}>
               <Text style={styles.connectBtnText}>Connect Device</Text>
             </TouchableOpacity>
           </View>

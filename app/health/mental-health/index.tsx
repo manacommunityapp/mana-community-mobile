@@ -1,11 +1,14 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
-  View, Text, ScrollView, StyleSheet, TouchableOpacity, Modal,
-  TextInput, Alert
+  View, Text, ScrollView, StyleSheet, TouchableOpacity,
+  TextInput, Alert, ActivityIndicator
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
+import { healthService } from "@/services/healthService";
+import { LoadFailed } from "@/components/common/LoadFailed";
+import { DoctorDto } from "@/types/health";
 
 type Tab = "home" | "consult" | "programs" | "crisis";
 type Mood = 1 | 2 | 3 | 4 | 5;
@@ -18,28 +21,37 @@ const MOODS: { score: Mood; label: string; emoji: string; color: string }[] = [
   { score: 5, label: "Great", emoji: "😄", color: "#059669" },
 ];
 
-const THERAPISTS = [
-  { id: "t1", name: "Dr. Priya Sharma", specialty: "Clinical Psychologist", exp: "12 yrs", fee: 1200, modes: ["Video", "Phone"], next: "Today 5:00 PM", rating: 4.9 },
-  { id: "t2", name: "Dr. Rajan Menon", specialty: "Psychiatrist", exp: "18 yrs", fee: 1800, modes: ["Video"], next: "Today 7:00 PM", rating: 4.8 },
-  { id: "t3", name: "Dr. Sonal Verma", specialty: "Psychotherapist", exp: "8 yrs", fee: 900, modes: ["Video", "Phone", "Chat"], next: "Tomorrow 10:00 AM", rating: 4.7 },
-  { id: "t4", name: "Dr. Amit Krishnan", specialty: "Counselling Psychologist", exp: "6 yrs", fee: 700, modes: ["Chat", "Phone"], next: "Today 3:30 PM", rating: 4.6 },
-];
-
-const PROGRAMS = [
-  { id: "p1", title: "Stress & Anxiety Relief", sessions: 8, duration: "4 weeks", icon: "leaf", color: "#059669", bg: "#D1FAE5", desc: "CBT-based techniques to manage daily anxiety" },
-  { id: "p2", title: "Sleep Improvement", sessions: 6, duration: "3 weeks", icon: "moon", color: "#7C3AED", bg: "#EDE9FE", desc: "Science-backed methods for better sleep hygiene" },
-  { id: "p3", title: "Mindfulness & Meditation", sessions: 12, duration: "6 weeks", icon: "body", color: "#2563EB", bg: "#DBEAFE", desc: "Daily mindfulness practices with guided sessions" },
-  { id: "p4", title: "Relationship Wellness", sessions: 6, duration: "3 weeks", icon: "heart", color: "#DB2777", bg: "#FCE7F3", desc: "Communication and emotional connection skills" },
-  { id: "p5", title: "Work Burnout Recovery", sessions: 8, duration: "4 weeks", icon: "briefcase", color: "#D97706", bg: "#FEF3C7", desc: "Identify and address professional burnout triggers" },
-];
-
 export default function MentalHealthScreen() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<Tab>("home");
   const [selectedMood, setSelectedMood] = useState<Mood | null>(null);
   const [moodNote, setMoodNote] = useState("");
   const [moodLogged, setMoodLogged] = useState(false);
-  const [programModal, setProgramModal] = useState<typeof PROGRAMS[0] | null>(null);
+  const [specialists, setSpecialists] = useState<DoctorDto[]>([]);
+  const [loadingDocs, setLoadingDocs] = useState(true);
+  const [failedDocs, setFailedDocs] = useState(false);
+
+  const loadDoctors = useCallback(async () => {
+    setLoadingDocs(true);
+    setFailedDocs(false);
+    try {
+      const docs = await healthService.getDoctors();
+      setSpecialists(
+        docs.filter(d => {
+          const sp = `${d.specialty} ${d.about ?? ""}`.toLowerCase();
+          return sp.includes("psych") || sp.includes("mental") || sp.includes("therap") || sp.includes("counsel");
+        })
+      );
+    } catch {
+      setFailedDocs(true);
+    } finally {
+      setLoadingDocs(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDoctors();
+  }, [loadDoctors]);
 
   const tabs: { id: Tab; label: string; icon: string }[] = [
     { id: "home", label: "Home", icon: "home" },
@@ -153,12 +165,12 @@ export default function MentalHealthScreen() {
               </View>
             </View>
 
-            {/* Mood Streak */}
+            {/* Mood Check-in Status */}
             <View style={styles.streakCard}>
               <Ionicons name="flame" size={24} color="#F97316" />
               <View style={{ flex: 1 }}>
-                <Text style={styles.streakTitle}>3-Day Check-in Streak 🔥</Text>
-                <Text style={styles.streakSub}>Keep logging daily to build your wellness profile</Text>
+                <Text style={styles.streakTitle}>{moodLogged ? "Checked in today ✓" : "Daily Mood Check-In"}</Text>
+                <Text style={styles.streakSub}>Keep logging daily to track your emotional wellness</Text>
               </View>
             </View>
           </>
@@ -168,7 +180,16 @@ export default function MentalHealthScreen() {
           <>
             <Text style={styles.sectionLabel}>Mental Health Specialists</Text>
             <Text style={styles.sectionSub}>50-minute sessions with licensed therapists & psychiatrists</Text>
-            {THERAPISTS.map(t => (
+            {loadingDocs ? (
+              <ActivityIndicator size="large" color="#7C3AED" style={{ marginTop: 24 }} />
+            ) : failedDocs ? (
+              <LoadFailed onRetry={loadDoctors} message="Could not load mental health specialists." />
+            ) : specialists.length === 0 ? (
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>No specialists available right now</Text>
+                <Text style={styles.cardSub}>Browse all doctors from the main Health Hub.</Text>
+              </View>
+            ) : specialists.map(t => (
               <View key={t.id} style={styles.therapistCard}>
                 <View style={styles.therapistHeader}>
                   <View style={styles.therapistAvatar}>
@@ -176,19 +197,19 @@ export default function MentalHealthScreen() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.therapistName}>{t.name}</Text>
-                    <Text style={styles.therapistSpec}>{t.specialty} • {t.exp}</Text>
+                    <Text style={styles.therapistSpec}>{t.specialty} • {t.experienceYears} yrs</Text>
                     <View style={styles.ratingRow}>
                       <Ionicons name="star" size={12} color="#F59E0B" />
                       <Text style={styles.ratingText}>{t.rating}</Text>
                     </View>
                   </View>
                   <View style={{ alignItems: "flex-end" }}>
-                    <Text style={styles.therapistFee}>₹{t.fee}</Text>
+                    <Text style={styles.therapistFee}>₹{t.consultationFee}</Text>
                     <Text style={styles.therapistFeeLabel}>/ session</Text>
                   </View>
                 </View>
                 <View style={styles.therapistModes}>
-                  {t.modes.map(m => (
+                  {(t.consultationModes || ["VIDEO"]).map(m => (
                     <View key={m} style={styles.modeChip}>
                       <Text style={styles.modeChipText}>{m}</Text>
                     </View>
@@ -197,11 +218,11 @@ export default function MentalHealthScreen() {
                 <View style={styles.therapistFooter}>
                   <View style={styles.nextSlotRow}>
                     <Ionicons name="time" size={13} color="#6B7280" />
-                    <Text style={styles.nextSlotText}>{t.next}</Text>
+                    <Text style={styles.nextSlotText}>{t.availableSlots?.[0] || "Check slots in Health Hub"}</Text>
                   </View>
                   <TouchableOpacity
                     style={styles.bookTherapistBtn}
-                    onPress={() => Alert.alert("Session Booked", `50-min session with ${t.name} booked!\nYou'll receive a confirmation & meeting link.`)}
+                    onPress={() => router.push(`/health/book/${t.id}` as any)}
                   >
                     <Text style={styles.bookTherapistBtnText}>Book Session</Text>
                   </TouchableOpacity>
@@ -215,23 +236,10 @@ export default function MentalHealthScreen() {
           <>
             <Text style={styles.sectionLabel}>Wellness Programs</Text>
             <Text style={styles.sectionSub}>Structured multi-session programs with certified coaches</Text>
-            {PROGRAMS.map(p => (
-              <TouchableOpacity key={p.id} style={styles.programCard} onPress={() => setProgramModal(p)}>
-                <View style={[styles.programIcon, { backgroundColor: p.bg }]}>
-                  <Ionicons name={p.icon as any} size={22} color={p.color} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.programTitle}>{p.title}</Text>
-                  <Text style={styles.programDesc}>{p.desc}</Text>
-                  <View style={styles.programMeta}>
-                    <Text style={styles.programMetaText}>{p.sessions} sessions</Text>
-                    <Text style={styles.programMetaDot}>·</Text>
-                    <Text style={styles.programMetaText}>{p.duration}</Text>
-                  </View>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
-              </TouchableOpacity>
-            ))}
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>No wellness programs published yet</Text>
+              <Text style={styles.cardSub}>Community mental wellness programs will appear here once scheduled.</Text>
+            </View>
           </>
         )}
 
@@ -288,50 +296,6 @@ export default function MentalHealthScreen() {
           </>
         )}
       </ScrollView>
-
-      {/* Program Detail Modal */}
-      <Modal visible={!!programModal} transparent animationType="slide" onRequestClose={() => setProgramModal(null)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            {programModal && (
-              <>
-                <View style={styles.modalHandle} />
-                <View style={[styles.programIcon, { backgroundColor: programModal.bg, alignSelf: "center", marginBottom: 12 }]}>
-                  <Ionicons name={programModal.icon as any} size={28} color={programModal.color} />
-                </View>
-                <Text style={styles.modalTitle}>{programModal.title}</Text>
-                <Text style={styles.modalDesc}>{programModal.desc}</Text>
-                <View style={styles.modalMeta}>
-                  <View style={styles.modalMetaItem}>
-                    <Ionicons name="calendar" size={16} color="#6B7280" />
-                    <Text style={styles.modalMetaText}>{programModal.sessions} sessions</Text>
-                  </View>
-                  <View style={styles.modalMetaItem}>
-                    <Ionicons name="time" size={16} color="#6B7280" />
-                    <Text style={styles.modalMetaText}>{programModal.duration}</Text>
-                  </View>
-                  <View style={styles.modalMetaItem}>
-                    <Ionicons name="videocam" size={16} color="#6B7280" />
-                    <Text style={styles.modalMetaText}>Live video sessions</Text>
-                  </View>
-                </View>
-                <TouchableOpacity
-                  style={[styles.modalEnrollBtn, { backgroundColor: programModal.color }]}
-                  onPress={() => {
-                    setProgramModal(null);
-                    Alert.alert("Enrolled!", `You've enrolled in "${programModal.title}". A coach will reach out within 24 hours.`);
-                  }}
-                >
-                  <Text style={styles.modalEnrollBtnText}>Enrol in Program</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setProgramModal(null)}>
-                  <Text style={styles.modalCancelText}>Cancel</Text>
-                </TouchableOpacity>
-              </>
-            )}
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }

@@ -10,6 +10,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { eventDonationService } from '@/services/eventDonationService';
 import { useAppBack } from '@/hooks/useAppBack';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import { useAuth } from '@/hooks/useAuth';
 
 const QUICK_AMOUNTS = [500, 1000, 2500, 5000, 10000];
@@ -70,6 +71,7 @@ export default function EventDonationsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={s.content}>
+        <ScreenLoadError keys={['event-donations']} />
         {/* Total Raised Banner */}
         <View style={s.statsCard}>
           <Text style={s.statsLabel}>TOTAL FUNDS RAISED</Text>

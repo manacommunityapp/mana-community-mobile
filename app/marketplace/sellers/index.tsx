@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 import { COLORS, SHADOWS, RADIUS, SPACING } from '@/constants/config';
 import { useAuth } from '@/hooks/useAuth';
 import { sellerService, SellerProfile, SellerType } from '@/services/sellerService';
+import { LoadFailed } from '@/components/common/LoadFailed';
 
 type FilterKey = 'ALL' | SellerType;
 
@@ -82,7 +83,7 @@ export default function SellerDiscoveryScreen() {
     }, [router])
   );
 
-  const { data: sellers = [], isLoading, refetch, isRefetching } = useQuery({
+  const { data: sellers = [], isLoading, isError, refetch, isRefetching } = useQuery({
     queryKey: ['community-sellers', communityId, filter],
     queryFn: () => sellerService.getCommunityListings(
       communityId,
@@ -127,6 +128,8 @@ export default function SellerDiscoveryScreen() {
       {/* Sellers list */}
       {isLoading ? (
         <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 60 }} />
+      ) : isError ? (
+        <LoadFailed onRetry={() => void refetch()} message="Could not load community sellers." />
       ) : (
         <FlatList
           data={sellers}

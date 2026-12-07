@@ -1,70 +1,27 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  FlatList, RefreshControl, Alert
+  FlatList, RefreshControl, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { SHADOWS } from '@/constants/config';
-
-interface DonationItem {
-  id: string;
-  title: string;
-  category: string;
-  condition: string;
-  donorName: string;
-  tower: string;
-  description: string;
-  status: 'AVAILABLE' | 'CLAIMED';
-}
-
-const DONATION_ITEMS: DonationItem[] = [
-  {
-    id: 'DON-1',
-    title: 'Wooden Study Table & Chair Set',
-    category: 'Furniture',
-    condition: 'Gently Used',
-    donorName: 'Anil Gupta',
-    tower: 'Tower B - 1102',
-    description: 'Solid pine wood study desk with 2 drawers. Perfect for kids study room. Self pickup from Tower B.',
-    status: 'AVAILABLE',
-  },
-  {
-    id: 'DON-2',
-    title: 'CBSE Class 10 & 11 Reference Books',
-    category: 'Books & Education',
-    condition: 'Like New',
-    donorName: 'Sneha R.',
-    tower: 'Tower A - 504',
-    description: 'RD Sharma, NCERT Exemplars and HC Verma Physics books. Free for any student in need.',
-    status: 'AVAILABLE',
-  },
-  {
-    id: 'DON-3',
-    title: 'Baby Stroller / Pram (Chicco)',
-    category: 'Baby & Kids',
-    condition: 'Good',
-    donorName: 'Priya & Vikram',
-    tower: 'Tower D - 302',
-    description: 'Foldable stroller, thoroughly sanitized. All wheels and brakes fully functional.',
-    status: 'CLAIMED',
-  },
-  {
-    id: 'DON-4',
-    title: 'Indoor Ceramic Planters (Set of 4)',
-    category: 'Home & Garden',
-    condition: 'New',
-    donorName: 'Radhika S.',
-    tower: 'Tower C - 701',
-    description: 'White ceramic pots with drainage plates. Great for balcony plants or succulents.',
-    status: 'AVAILABLE',
-  },
-];
+import { useQuery } from '@tanstack/react-query';
+import { COLORS, SHADOWS } from '@/constants/config';
+import { marketplaceService } from '@/services/marketplaceService';
+import { LoadFailed } from '@/components/common/LoadFailed';
+import type { MarketplaceListingDto } from '@/types/api';
 
 export default function DonationsScreen() {
   const router = useRouter();
-  const [items, setItems] = useState<DonationItem[]>(DONATION_ITEMS);
+
+  const { data, isLoading, isError, refetch, isRefetching } = useQuery({
+    queryKey: ['marketplace-donations'],
+    queryFn: () => marketplaceService.getListings({ freeOnly: true }),
+    staleTime: 60_000,
+  });
+
+  const items: MarketplaceListingDto[] = data?.content ?? [];
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -88,10 +45,13 @@ export default function DonationsScreen() {
 
       <FlatList
         data={items}
-        keyExtractor={item => item.id}
+        keyExtractor={item => String(item.id)}
         contentContainerStyle={styles.listContent}
+        refreshControl={
+          <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={COLORS.primary} />
+        }
         renderItem={({ item }) => {
-          const isClaimed = item.status === 'CLAIMED';
+          const isClaimed = item.status === 'SOLD' || item.status === 'EXPIRED';
 
           return (
             <View style={[styles.card, isClaimed && { opacity: 0.6 }]}>
@@ -101,31 +61,32 @@ export default function DonationsScreen() {
                 </View>
                 <View style={[styles.statusBadge, isClaimed ? styles.claimedBadge : styles.availBadge]}>
                   <Text style={[styles.statusBadgeText, isClaimed ? styles.claimedText : styles.availText]}>
-                    {item.status}
+                    {isClaimed ? 'CLAIMED' : 'AVAILABLE'}
                   </Text>
                 </View>
               </View>
 
               <Text style={styles.itemTitle}>{item.title}</Text>
-              <Text style={styles.itemCategory}>{item.category} • {item.condition}</Text>
-              <Text style={styles.itemDesc}>{item.description}</Text>
+              <Text style={styles.itemCategory}>
+                {item.category}{item.condition ? ` • ${item.condition}` : ''}
+              </Text>
+              {!!item.description && <Text style={styles.itemDesc}>{item.description}</Text>}
 
               <View style={styles.cardFooter}>
                 <View>
-                  <Text style={styles.donorText}>Donor: {item.donorName}</Text>
-                  <Text style={styles.towerText}>Pickup: {item.tower}</Text>
+                  <Text style={styles.donorText}>Donor: {item.sellerName || 'Neighbor'}</Text>
+                  <Text style={styles.towerText}>
+                    Pickup: {item.sellerFlat || 'Community Pickup'}
+                  </Text>
                 </View>
 
                 {!isClaimed && (
                   <TouchableOpacity
                     style={styles.claimBtn}
-                    onPress={() => Alert.alert('Claim Item', `Would you like to request "${item.title}" from ${item.donorName}?`, [
-                      { text: 'Cancel' },
-                      { text: 'Claim Giveaway', onPress: () => Alert.alert('Success', 'Claim request sent to the donor!') }
-                    ])}
+                    onPress={() => router.push(`/marketplace/${item.id}` as any)}
                   >
                     <Ionicons name="gift-outline" size={14} color="#FFFFFF" />
-                    <Text style={styles.claimBtnText}>Claim Item</Text>
+                    <Text style={styles.claimBtnText}>View & Claim</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -133,10 +94,18 @@ export default function DonationsScreen() {
           );
         }}
         ListEmptyComponent={
-          <View style={styles.emptyBox}>
-            <Text style={styles.emptyTitle}>No giveaways available right now</Text>
-            <Text style={styles.emptySub}>Post a donation item to help a neighbor</Text>
-          </View>
+          isLoading ? (
+            <View style={styles.emptyBox}>
+              <ActivityIndicator size="large" color={COLORS.primary} />
+            </View>
+          ) : isError ? (
+            <LoadFailed onRetry={() => void refetch()} message="Could not load community giveaways." />
+          ) : (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyTitle}>No giveaways available right now</Text>
+              <Text style={styles.emptySub}>Post a donation item to help a neighbor</Text>
+            </View>
+          )
         }
       />
     </SafeAreaView>

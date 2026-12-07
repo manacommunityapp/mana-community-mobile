@@ -2,7 +2,7 @@ import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   FlatList, BackHandler, Modal, TextInput, Share,
-  RefreshControl, ActivityIndicator, ScrollView,
+  RefreshControl, ActivityIndicator, ScrollView, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -16,6 +16,7 @@ import { visitorApprovalService } from '@/services/visitorApprovalService';
 import { expressDeliveryService } from '@/services/expressDeliveryService';
 import { offlineSyncService } from '@/services/offlineSyncService';
 import GatePassQR from '@/components/common/GatePassQR';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import { getBrandIconForText } from '@/components/common/BrandIcon';
 
 type VisitorStatus = 'EXPECTED' | 'CHECKED_IN' | 'CHECKED_OUT' | 'DENIED';
@@ -47,61 +48,6 @@ const STATUS_META: Record<VisitorStatus, { label: string; color: string; bg: str
   CHECKED_OUT: { label: 'Departed',   color: '#64748B', bg: '#F1F5F9' },
   DENIED:      { label: 'Denied Entry',color: '#EF4444', bg: '#FEE2E2' },
 };
-
-const INITIAL_VISITORS: VisitorEntry[] = [
-  {
-    id: 1,
-    name: 'Suresh Verma',
-    type: 'GUEST',
-    purpose: 'Family Weekend Dinner',
-    vehicleNumber: 'KA-01-MJ-9821',
-    expectedAt: 'Today, 07:30 PM',
-    status: 'EXPECTED',
-    flat: 'Tower A - Unit 1204',
-    passCode: 'MANA-7821',
-  },
-  {
-    id: 2,
-    name: 'Amazon Courier',
-    type: 'DELIVERY',
-    purpose: 'Electronics Package',
-    expectedAt: 'Today, 02:15 PM',
-    status: 'CHECKED_IN',
-    flat: 'Tower A - Unit 1204',
-    passCode: 'MANA-4412',
-  },
-  {
-    id: 3,
-    name: 'Ola Cab (MH-02-EE-3291)',
-    type: 'CAB',
-    purpose: 'Airport Pickup',
-    vehicleNumber: 'MH-02-EE-3291',
-    expectedAt: 'Today, 09:00 PM',
-    status: 'EXPECTED',
-    flat: 'Tower A - Unit 1204',
-    passCode: 'MANA-9903',
-  },
-  {
-    id: 4,
-    name: 'Urban Company Plumber',
-    type: 'SERVICE',
-    purpose: 'Kitchen Sink Fixture',
-    expectedAt: 'Yesterday, 11:00 AM',
-    status: 'CHECKED_OUT',
-    flat: 'Tower A - Unit 1204',
-    passCode: 'MANA-1082',
-  },
-  {
-    id: 5,
-    name: 'Unverified Sales Rep',
-    type: 'GUEST',
-    purpose: 'Cold Call Promotion',
-    expectedAt: 'Sep 24, 04:30 PM',
-    status: 'DENIED',
-    flat: 'Tower A - Unit 1204',
-    passCode: 'MANA-0021',
-  },
-];
 
 export default function VisitorsScreen() {
   const router = useRouter();
@@ -262,6 +208,7 @@ export default function VisitorsScreen() {
   const {
     data: rawVisitors,
     isLoading,
+    isError,
     refetch,
   } = useQuery<VisitorDto[]>({
     queryKey: ['visitors', 'my-visitors'],
@@ -280,16 +227,10 @@ export default function VisitorsScreen() {
 
   // Merge live API visitors with passes created during this session.
   const visitors: VisitorEntry[] = useMemo(() => {
-    if (rawVisitors && rawVisitors.length > 0) {
-      const live = rawVisitors.map(mapDtoToEntry);
-      const liveIds = new Set(live.map(v => v.id));
-      const nonOverlappingLocal = localVisitors.filter(v => !liveIds.has(v.id));
-      return [...nonOverlappingLocal, ...live];
-    }
-    if (localVisitors.length > 0) {
-      return [...localVisitors, ...INITIAL_VISITORS];
-    }
-    return INITIAL_VISITORS;
+    const live = rawVisitors && rawVisitors.length > 0 ? rawVisitors.map(mapDtoToEntry) : [];
+    const liveIds = new Set(live.map(v => v.id));
+    const nonOverlappingLocal = localVisitors.filter(v => !liveIds.has(v.id));
+    return [...nonOverlappingLocal, ...live];
   }, [rawVisitors, localVisitors, mapDtoToEntry]);
 
   // ── 2. Optimistic Pre-Approve Visitor Mutation with Snapshot Rollback ───────
@@ -341,33 +282,16 @@ export default function VisitorsScreen() {
       setGuestValidFrom(''); setGuestValidUntil('');
       setSelectedPass(newEntry);
     },
-    onError: (err, req, context) => {
+    onError: (err, _req, context) => {
       // 4. Deterministic cache rollback on rejection/error
       queryClient.setQueryData(['visitors', 'my-visitors'], context?.previousVisitors);
 
-      if (!offlineSyncService.isOnline) {
-        // Explicit deep-offline mode fallback: keep pending local entry
-        const offlineCode = `MANA-${Math.floor(1000 + Math.random() * 9000)}`;
-        const fallbackEntry: VisitorEntry = {
-          id: Date.now(),
-          name: req.visitorName,
-          type: guestType,
-          purpose: req.purpose || `${VISITOR_TYPE_CONFIG[guestType].label} Entry`,
-          vehicleNumber: req.vehicleNumber,
-          expectedAt: 'Today (Offline)',
-          status: 'EXPECTED',
-          flat: req.flatNumber || `Tower ${user?.tower || 'A'} - Unit ${user?.flatNumber || '1204'}`,
-          passCode: offlineCode,
-        };
-        setLocalVisitors(prev => [fallbackEntry, ...prev]);
-        setGuestName(''); setGuestPhone(''); setGuestVehicle(''); setGuestPurpose('');
-        setGuestValidFrom(''); setGuestValidUntil('');
-        setSelectedPass(fallbackEntry);
-        return;
-      }
-
-      // Online rejection (e.g., 409 / validation) -> roll back UI & restore modal with clear error
-      setCreateError(err?.message || 'Could not create visitor pass. Rolled back.');
+      // Roll back UI & restore modal with clear error (never synthesize unverified local passes)
+      setCreateError(
+        !offlineSyncService.isOnline
+          ? 'You appear to be offline. Connect to the internet to create a verified gate pass.'
+          : err?.message || 'Could not create visitor pass. Rolled back.'
+      );
       setIsPreApproveModal(true);
     },
     onSettled: () => {
@@ -407,24 +331,30 @@ export default function VisitorsScreen() {
     try {
       await visitorService.checkIn(id);
       queryClient.invalidateQueries({ queryKey: ['visitors'] });
-    } catch {}
-    setLocalVisitors(prev => prev.map(v => v.id === id ? { ...v, status: 'CHECKED_IN' as VisitorStatus } : v));
+      setLocalVisitors(prev => prev.map(v => v.id === id ? { ...v, status: 'CHECKED_IN' as VisitorStatus } : v));
+    } catch (err: any) {
+      Alert.alert('Action Failed', err?.message || 'Unable to check in visitor.');
+    }
   };
 
   const handleDenyEntry = async (id: number) => {
     try {
       await visitorService.denyEntry(id);
       queryClient.invalidateQueries({ queryKey: ['visitors'] });
-    } catch {}
-    setLocalVisitors(prev => prev.map(v => v.id === id ? { ...v, status: 'DENIED' as VisitorStatus } : v));
+      setLocalVisitors(prev => prev.map(v => v.id === id ? { ...v, status: 'DENIED' as VisitorStatus } : v));
+    } catch (err: any) {
+      Alert.alert('Action Failed', err?.message || 'Unable to deny visitor.');
+    }
   };
 
   const handleCheckOut = async (id: number) => {
     try {
       await visitorService.checkOut(id);
       queryClient.invalidateQueries({ queryKey: ['visitors'] });
-    } catch {}
-    setLocalVisitors(prev => prev.map(v => v.id === id ? { ...v, status: 'CHECKED_OUT' as VisitorStatus } : v));
+      setLocalVisitors(prev => prev.map(v => v.id === id ? { ...v, status: 'CHECKED_OUT' as VisitorStatus } : v));
+    } catch (err: any) {
+      Alert.alert('Action Failed', err?.message || 'Unable to check out visitor.');
+    }
   };
 
   const filtered = useMemo(() => {
@@ -728,6 +658,8 @@ export default function VisitorsScreen() {
               <ActivityIndicator size="large" color={COLORS.primary} />
               <Text style={[s.emptySub, { marginTop: 12 }]}>Loading visitor logs...</Text>
             </View>
+          ) : isError ? (
+            <LoadFailed onRetry={() => void refetch()} message="Could not load visitor passes." />
           ) : (
             <View style={s.emptyState}>
               <Ionicons name="shield-outline" size={48} color={COLORS.textMuted} />

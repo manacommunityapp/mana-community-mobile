@@ -6,7 +6,7 @@ import {
 import { useRouter } from 'expo-router';
 import * as Contacts from 'expo-contacts';
 import { THEME, FONTS, SHADOWS } from '@/constants/config';
-import { sendMoneyService, RecentContact, RECENT_CONTACTS, SendPayload } from '@/services/sendMoneyService';
+import { sendMoneyService, SendPayload } from '@/services/sendMoneyService';
 
 const QUICK_AMOUNTS = ['100', '200', '500', '1000', '2000', '5000'];
 const UPI_VPA_REGEX = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9]+$/;
@@ -75,19 +75,6 @@ export default function SendMoneyScreen() {
         c.phoneNumbers?.some(p => p.number?.replace(/\D/g, '').includes(search.replace(/\D/g, '')))
       ).slice(0, 30)
     : deviceContacts.slice(0, 50);
-
-  const filteredRecent = search.trim()
-    ? RECENT_CONTACTS.filter(c =>
-        c.name.toLowerCase().includes(search.toLowerCase()) ||
-        c.upi_id.toLowerCase().includes(search.toLowerCase())
-      )
-    : RECENT_CONTACTS;
-
-  function pickRecent(c: RecentContact) {
-    setPicked({ name: c.name, initials: c.initials, avatar_color: c.avatar_color, upi_id: c.upi_id });
-    setUpiId(c.upi_id);
-    setStep('PAY');
-  }
 
   function pickDevice(c: DeviceContact) {
     const name = c.name || 'Unknown';
@@ -167,24 +154,6 @@ export default function SendMoneyScreen() {
               </View>
               <Text style={{ color: '#7C3AED', fontSize: 18 }}>›</Text>
             </TouchableOpacity>
-
-            {/* Recent contacts */}
-            {filteredRecent.length > 0 && (
-              <>
-                <Text style={{ fontFamily: FONTS.semiBold, fontSize: 13, color: THEME.muted, marginBottom: 10 }}>Recent Payments</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 20 }}>
-                  <View style={{ flexDirection: 'row', gap: 12 }}>
-                    {filteredRecent.map(c => (
-                      <TouchableOpacity key={c.id} onPress={() => pickRecent(c)} style={{ alignItems: 'center', width: 68, gap: 6 }}>
-                        <Avatar initials={c.initials} color={c.avatar_color} size={52} />
-                        <Text style={{ fontFamily: FONTS.semiBold, fontSize: 10, color: THEME.text, textAlign: 'center' }} numberOfLines={2}>{c.name}</Text>
-                        {c.last_amount && <Text style={{ fontFamily: FONTS.regular, fontSize: 9, color: THEME.muted }}>₹{c.last_amount}</Text>}
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </ScrollView>
-              </>
-            )}
 
             {/* Device contacts */}
             {loadingContacts ? (

@@ -18,6 +18,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { COLORS, SHADOWS, RADIUS, SPACING } from '@/constants/config';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import { useAuth } from '@/hooks/useAuth';
 import {
   inventoryService,
@@ -476,6 +477,7 @@ export default function InventoryScreen() {
       </View>
 
       {/* ── Tabs ── */}
+      <ScreenLoadError keys={['inventory']} />
       <View style={s.tabBar}>
         {([
           { key: 'assets' as TabKey, label: 'Assets', icon: 'cube' as const, count: stats.total },

@@ -3,7 +3,7 @@ import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SHADOWS } from '@/constants/config';
 import { freshVendorService } from '@/services/freshVendorService';
@@ -18,6 +18,9 @@ interface CheckItem {
 
 export default function FreshQualityCheckScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ batchCode?: string; recipeName?: string }>();
+  const batchCode = params.batchCode || '';
+  const recipeName = params.recipeName || 'Fresh Kitchen Batch';
   const [coreTemp, setCoreTemp] = useState('3.2°C');
   const [checks, setChecks] = useState<CheckItem[]>([
     { id: '1', name: 'Core Temperature', spec: '2.0°C – 4.0°C', measured: '3.2°C', passed: true },
@@ -31,26 +34,30 @@ export default function FreshQualityCheckScreen() {
   };
 
   const handleRelease = async (decision: 'RELEASE' | 'QUARANTINE') => {
+    if (!batchCode) {
+      Alert.alert('Missing Batch', 'Open Quality Gate Check from a specific production batch.');
+      return;
+    }
     try {
-      await freshVendorService.releaseBatchQc('BATCH-20261104-01', {
+      await freshVendorService.releaseBatchQc(batchCode, {
         inspectorName: 'Quality Lead',
         coreTemperature: parseFloat(coreTemp) || 3.2,
         sensoryCheckPassed: checks.every(c => c.passed),
         sealCheckPassed: true,
         decision,
       });
-    } catch {
-      // Offline fallback
-    }
 
-    if (decision === 'RELEASE') {
-      Alert.alert('Batch Released', 'Quality Gate cleared. Batch moved to Ready for Dispatch.', [
-        { text: 'OK', onPress: () => router.back() }
-      ]);
-    } else {
-      Alert.alert('Batch Quarantined', 'Quality Alert raised. Investigation required before scrap/rework.', [
-        { text: 'OK', onPress: () => router.back() }
-      ]);
+      if (decision === 'RELEASE') {
+        Alert.alert('Batch Released', 'Quality Gate cleared. Batch moved to Ready for Dispatch.', [
+          { text: 'OK', onPress: () => router.back() }
+        ]);
+      } else {
+        Alert.alert('Batch Quarantined', 'Quality Alert raised. Investigation required before scrap/rework.', [
+          { text: 'OK', onPress: () => router.back() }
+        ]);
+      }
+    } catch (err: any) {
+      Alert.alert('QC Submission Failed', err?.message || 'Unable to submit quality gate decision.');
     }
   };
 
@@ -66,8 +73,8 @@ export default function FreshQualityCheckScreen() {
 
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
         <View style={styles.batchInfo}>
-          <Text style={styles.infoTitle}>BATCH-20261104-01</Text>
-          <Text style={styles.infoSub}>Standard Idli Batter (1L) • 92 Units Finished</Text>
+          <Text style={styles.infoTitle}>{batchCode || 'No Batch Selected'}</Text>
+          <Text style={styles.infoSub}>{recipeName}</Text>
         </View>
 
         <View style={styles.tempCard}>

@@ -12,8 +12,9 @@ import {
 } from 'react-native';
 import { useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import { COLORS, SPACING, RADIUS, SHADOWS } from '@/constants/config';
-import { freshKitchenService, SEED_FRESH_PRODUCTS } from '@/services/freshKitchenService';
+import { freshKitchenService } from '@/services/freshKitchenService';
 import type { FreshFoodProduct, FreshFoodProductCategory } from '@/types/freshKitchen';
 
 const CATEGORIES: { key: FreshFoodProductCategory; label: string; icon: string }[] = [
@@ -28,8 +29,9 @@ export default function FreshKitchenScreen() {
   const router = useRouter();
   const [activeCategory, setActiveCategory] = useState<FreshFoodProductCategory>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [products, setProducts] = useState<FreshFoodProduct[]>(SEED_FRESH_PRODUCTS);
-  const [loading, setLoading] = useState(false);
+  const [products, setProducts] = useState<FreshFoodProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     loadProducts();
@@ -37,11 +39,13 @@ export default function FreshKitchenScreen() {
 
   const loadProducts = async () => {
     setLoading(true);
+    setFailed(false);
     try {
       const data = await freshKitchenService.getProducts(activeCategory);
       setProducts(data);
     } catch {
-      setProducts(SEED_FRESH_PRODUCTS);
+      setProducts([]);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -155,6 +159,8 @@ export default function FreshKitchenScreen() {
           <ActivityIndicator size="large" color={COLORS.primary} />
           <Text style={styles.loadingText}>Fetching fresh morning kitchen items...</Text>
         </View>
+      ) : failed ? (
+        <LoadFailed onRetry={loadProducts} />
       ) : (
         <ScrollView contentContainerStyle={styles.productsList}>
           {filteredProducts.map((product) => (

@@ -10,73 +10,20 @@ import type {
 
 const BASE = '/api/healthguard';
 
-// Seed data for offline/demo mode
-const SEED_PROFILE: HealthProfileDto = {
-  id: 1,
-  userId: 1,
-  bloodGroup: 'O_POSITIVE',
-  allergies: 'Penicillin',
-  medicalConditions: 'None',
-  emergencyNotes: 'Carry EpiPen',
-  heightCm: 170,
-  weightKg: 70,
-  organDonorConsent: false,
-  physicianName: 'Dr. Sharma',
-  physicianPhone: '+91-9876543210',
-};
-
-const SEED_CONTACTS: EmergencyContactDto[] = [
-  { id: 1, name: 'Priya Sharma', phone: '+91-9876543210', relationship: 'SPOUSE', priority: 1, notifyOnSos: true, notifyOnAlert: true, consentGiven: true, isActive: true },
-  { id: 2, name: 'Raj Kumar', phone: '+91-9765432109', relationship: 'PARENT', priority: 2, notifyOnSos: true, notifyOnAlert: false, consentGiven: true, isActive: true },
-];
-
-const SEED_INCIDENTS: EmergencyIncidentDto[] = [
-  {
-    id: 1,
-    incidentUuid: 'demo-uuid-001',
-    severity: 'LEVEL_3_POSSIBLE_EMERGENCY',
-    status: 'RESOLVED',
-    description: 'Chest pain reported',
-    triggerType: 'MANUAL_SOS',
-    triggeredAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-    resolvedAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000 + 3600000).toISOString(),
-    alertsSent: 2,
-  },
-];
-
-// In-memory state for seed mode
-let profileState: HealthProfileDto = { ...SEED_PROFILE };
-let contactsState: EmergencyContactDto[] = [...SEED_CONTACTS];
-let incidentsState: EmergencyIncidentDto[] = [...SEED_INCIDENTS];
-let activeIncident: EmergencyIncidentDto | null = null;
-
 export const healthGuardService = {
-  async getProfile(): Promise<HealthProfileDto> {
-    try {
-      const res = await apiClient.get<HealthProfileDto>(`${BASE}/profile`);
-      return res.data;
-    } catch {
-      return profileState;
-    }
+  async getProfile(): Promise<HealthProfileDto | null> {
+    const res = await apiClient.get<HealthProfileDto>(`${BASE}/profile`);
+    return res.status === 204 ? null : (res.data ?? null);
   },
 
   async saveProfile(dto: HealthProfileDto): Promise<HealthProfileDto> {
-    try {
-      const res = await apiClient.put<HealthProfileDto>(`${BASE}/profile`, dto);
-      return res.data;
-    } catch {
-      profileState = { ...profileState, ...dto };
-      return profileState;
-    }
+    const res = await apiClient.put<HealthProfileDto>(`${BASE}/profile`, dto);
+    return res.data;
   },
 
   async getContacts(): Promise<EmergencyContactDto[]> {
-    try {
-      const res = await apiClient.get<EmergencyContactDto[]>(`${BASE}/contacts`);
-      return res.data;
-    } catch {
-      return contactsState.filter(c => c.isActive !== false);
-    }
+    const res = await apiClient.get<EmergencyContactDto[]>(`${BASE}/contacts`);
+    return Array.isArray(res.data) ? res.data : [];
   },
 
   async addContact(dto: EmergencyContactDto): Promise<EmergencyContactDto> {
@@ -103,21 +50,13 @@ export const healthGuardService = {
   },
 
   async getActiveIncident(): Promise<EmergencyIncidentDto | null> {
-    try {
-      const res = await apiClient.get<EmergencyIncidentDto>(`${BASE}/incidents/active`);
-      return res.status === 204 ? null : res.data;
-    } catch {
-      return activeIncident;
-    }
+    const res = await apiClient.get<EmergencyIncidentDto>(`${BASE}/incidents/active`);
+    return res.status === 204 ? null : (res.data ?? null);
   },
 
   async getIncidentHistory(): Promise<EmergencyIncidentDto[]> {
-    try {
-      const res = await apiClient.get<EmergencyIncidentDto[]>(`${BASE}/incidents`);
-      return res.data;
-    } catch {
-      return incidentsState;
-    }
+    const res = await apiClient.get<EmergencyIncidentDto[]>(`${BASE}/incidents`);
+    return Array.isArray(res.data) ? res.data : [];
   },
 
   async resolveIncident(id: number, notes?: string): Promise<EmergencyIncidentDto> {

@@ -10,8 +10,9 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import { COLORS, SPACING, RADIUS, SHADOWS } from '@/constants/config';
-import { freshKitchenService, SEED_BREAKFAST_COMBOS } from '@/services/freshKitchenService';
+import { freshKitchenService } from '@/services/freshKitchenService';
 import type { BreakfastCombo } from '@/types/freshKitchen';
 
 export default function ComboDetailScreen() {
@@ -20,6 +21,7 @@ export default function ComboDetailScreen() {
 
   const [combo, setCombo] = useState<BreakfastCombo | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
   const [quantity, setQuantity] = useState(1);
 
@@ -29,12 +31,14 @@ export default function ComboDetailScreen() {
 
   const loadCombo = async () => {
     setLoading(true);
+    setFailed(false);
     try {
       const combos = await freshKitchenService.getBreakfastCombos();
-      const match = combos.find((c) => c.id === id) || SEED_BREAKFAST_COMBOS[0];
+      const match = combos.find((c) => c.id === id) || null;
       setCombo(match);
     } catch {
-      setCombo(SEED_BREAKFAST_COMBOS[0]);
+      setCombo(null);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -85,6 +89,14 @@ export default function ComboDetailScreen() {
     return (
       <View style={styles.centered}>
         <ActivityIndicator size="large" color={COLORS.primary} />
+      </View>
+    );
+  }
+
+  if (failed) {
+    return (
+      <View style={styles.centered}>
+        <LoadFailed onRetry={loadCombo} />
       </View>
     );
   }

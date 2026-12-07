@@ -3,6 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Alert,
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS, SHADOWS, FONTS } from "@/constants/config";
+import { healthGuardService } from "@/services/healthGuardService";
 import { AmbulanceVehicleType, AmbulanceBookingDto } from "@/types/health";
 
 const VEHICLES: { type: AmbulanceVehicleType; title: string; desc: string; icon: string; color: string; bg: string; eta: string }[] = [
@@ -38,24 +39,32 @@ export default function AmbulanceBookingScreen() {
     }
     setLoading(true);
     try {
-      await new Promise(r => setTimeout(r, 800));
-      const fakeBooking: AmbulanceBookingDto = {
-        id: String(Date.now()),
-        bookingUuid: crypto.randomUUID?.() ?? "amb-uuid",
+      const res = await healthGuardService.bookAmbulance({
+        pickupAddress: pickupAddress.trim(),
+        destinationAddress: destinationAddress.trim() || "Nearest Hospital",
+        patientName: patientName.trim(),
+        patientPhone: contactPhone.trim(),
+        emergencyDescription: emergencyNote.trim() || `${selectedVehicle} Ambulance requested`,
+      });
+      if (!res?.id) {
+        throw new Error("Dispatch server did not return a booking confirmation.");
+      }
+      setBooking({
+        id: String(res.id),
+        bookingUuid: String(res.bookingUuid || res.id),
         vehicleType: selectedVehicle,
-        status: "DISPATCHED",
-        pickupAddress,
-        destinationAddress,
-        driverName: "Suresh Kumar",
-        driverPhone: "+91-9800012345",
-        vehicleNumber: "WB-01-AB-1234",
-        estimatedMinutes: selectedVehicle === "BASIC" ? 10 : selectedVehicle === "ADVANCED" ? 13 : 16,
-        requestedAt: new Date().toISOString(),
-        dispatchedAt: new Date().toISOString(),
-      };
-      setBooking(fakeBooking);
-    } catch {
-      Alert.alert("Error", "Could not dispatch ambulance. Call 112 immediately.");
+        status: res.status || "REQUESTED",
+        pickupAddress: res.pickupAddress || pickupAddress.trim(),
+        destinationAddress: res.destinationAddress || destinationAddress.trim(),
+        driverName: res.driverName || "Assigning dispatch driver",
+        driverPhone: res.driverPhone || "108",
+        vehicleNumber: res.vehicleNumber || "Pending allocation",
+        estimatedMinutes: res.estimatedMinutes ?? 12,
+        requestedAt: res.requestedAt || new Date().toISOString(),
+        dispatchedAt: res.dispatchedAt,
+      });
+    } catch (err: any) {
+      Alert.alert("Error", err?.message || "Could not dispatch ambulance. Call 112 immediately.");
     } finally {
       setLoading(false);
     }

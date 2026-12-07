@@ -26,28 +26,15 @@ export interface DeliveryAssignment {
   status: string;
 }
 
-const FALLBACK_EVENTS: FulfillmentEvent[] = [
-  { id: 1, orderId: 'unknown', eventType: 'PLACED',    occurredAt: new Date(Date.now() - 900000).toISOString() },
-  { id: 2, orderId: 'unknown', eventType: 'CONFIRMED', occurredAt: new Date(Date.now() - 600000).toISOString() },
-];
-
 export const fulfillmentService = {
   async getTimeline(orderId: string): Promise<FulfillmentEvent[]> {
-    try {
-      const res = await api.get<FulfillmentEvent[]>(`/orders/${orderId}/timeline`);
-      return res.data ?? FALLBACK_EVENTS.map(e => ({ ...e, orderId }));
-    } catch {
-      return FALLBACK_EVENTS.map(e => ({ ...e, orderId }));
-    }
+    const res = await api.get<FulfillmentEvent[]>(`/orders/${orderId}/timeline`);
+    return Array.isArray(res.data) ? res.data : [];
   },
 
   async getCurrentStatus(orderId: string): Promise<FulfillmentEventType> {
-    try {
-      const res = await api.get<{ status: FulfillmentEventType }>(`/orders/${orderId}/status`);
-      return res.data?.status ?? 'PLACED';
-    } catch {
-      return 'PLACED';
-    }
+    const res = await api.get<{ status: FulfillmentEventType }>(`/orders/${orderId}/status`);
+    return res.data?.status ?? 'PLACED';
   },
 
   async getDeliveryAssignment(orderId: string): Promise<DeliveryAssignment | null> {

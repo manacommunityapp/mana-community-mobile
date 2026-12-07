@@ -2,9 +2,6 @@ import {
   groupBuyingService,
   calculateVendorScore,
   rankVendorOffers,
-  SEED_DEALS,
-  SEED_DEMANDS,
-  SEED_ORDERS,
 } from '@/services/groupBuyingService';
 
 // ── Mock apiClient ────────────────────────────────────────────────────────────
@@ -356,45 +353,5 @@ describe('groupBuyingService extensions', () => {
     const suggestions = await groupBuyingService.getBuyAgainSuggestions();
     expect(mockGet).toHaveBeenCalledWith('/group-buying/buy-again');
     expect(suggestions[0].dealId).toBe('99');
-  });
-});
-
-// ── SEED data invariants ──────────────────────────────────────────────────────
-
-describe('SEED_DEALS invariants', () => {
-  it('every deal has at least one tier', () => {
-    SEED_DEALS.forEach(deal => {
-      expect(deal.tiers.length).toBeGreaterThan(0);
-    });
-  });
-
-  it('every deal tier has a positive price', () => {
-    SEED_DEALS.forEach(deal => {
-      deal.tiers.forEach(tier => {
-        expect(tier.price).toBeGreaterThan(0);
-      });
-    });
-  });
-
-  it('currentTierPrice < mrp for all seed deals', () => {
-    SEED_DEALS.forEach(deal => {
-      expect(deal.currentTierPrice).toBeLessThan(deal.mrp);
-    });
-  });
-
-  it('tiers are in ascending minQty order', () => {
-    SEED_DEALS.forEach(deal => {
-      for (let i = 1; i < deal.tiers.length; i++) {
-        expect(deal.tiers[i].minQty).toBeGreaterThan(deal.tiers[i - 1].minQty);
-      }
-    });
-  });
-
-  it('tiers are in descending price order (higher qty = lower price)', () => {
-    SEED_DEALS.forEach(deal => {
-      for (let i = 1; i < deal.tiers.length; i++) {
-        expect(deal.tiers[i].price).toBeLessThanOrEqual(deal.tiers[i - 1].price);
-      }
-    });
   });
 });

@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SHADOWS } from '@/constants/config';
 import { freshVendorService } from '@/services/freshVendorService';
+import { LoadFailed } from '@/components/common/LoadFailed';
 
 interface DropItem {
   id: string;
@@ -18,23 +19,19 @@ interface DropItem {
   status: 'PENDING' | 'DELIVERED';
 }
 
-const DROPS: DropItem[] = [
-  { id: '1', tower: 'Tower 4', flat: '802', resident: 'Ananya Sharma', orderNumber: 'ORD-9821', items: 'Papaya Bowl x 2, Batter 1L', status: 'DELIVERED' },
-  { id: '2', tower: 'Tower 4', flat: '1105', resident: 'Vikram Joshi', orderNumber: 'ORD-9825', items: 'Athlete Fuel Bowl x 1', status: 'DELIVERED' },
-  { id: '3', tower: 'Tower 7', flat: '304', resident: 'Kavitha Rao', orderNumber: 'ORD-9831', items: 'Orange Juice 500ml', status: 'PENDING' },
-  { id: '4', tower: 'Tower 9', flat: '1401', resident: 'Sunil Nair', orderNumber: 'ORD-9834', items: 'Ragi Dosa Batter 1L', status: 'PENDING' }
-];
-
 export default function FreshDeliveryRunScreen() {
   const router = useRouter();
-  const [drops, setDrops] = useState<DropItem[]>(DROPS);
-  const [loading, setLoading] = useState(false);
+  const [drops, setDrops] = useState<DropItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     loadDeliveries();
   }, []);
 
   const loadDeliveries = async () => {
+    setLoading(true);
+    setFailed(false);
     try {
       const routes = await freshVendorService.getDeliveryRoutes();
       if (Array.isArray(routes) && routes.length > 0) {
@@ -58,38 +55,47 @@ export default function FreshDeliveryRunScreen() {
             });
           }
         }
-        if (mapped.length > 0) {
-          setDrops(mapped);
-          return;
-        }
+        setDrops(mapped);
+        return;
       }
       const groups = await freshVendorService.getVendorFulfilmentGroups(1);
       if (Array.isArray(groups) && groups.length > 0) {
         const mapped: DropItem[] = groups.map((g: any, idx: number) => ({
-          id: String(g.id || idx),
-          tower: g.tower || `Tower ${((idx % 4) + 1)}`,
-          flat: g.flatNo || g.flatNumber || `Flat ${100 + idx}`,
+          id: String(g.id ?? idx),
+          tower: g.tower || 'Community',
+          flat: g.flatNo || g.flatNumber || '—',
           resident: g.customerName || g.residentName || 'Resident',
-          orderNumber: g.orderNumber || `ORD-${g.id || 9820 + idx}`,
+          orderNumber: g.orderNumber || (g.id ? `ORD-${g.id}` : '—'),
           items: g.itemsSummary || 'Fresh Kitchen Basket',
           status: g.status === 'DELIVERED' ? 'DELIVERED' : 'PENDING',
         }));
         setDrops(mapped);
+      } else {
+        setDrops([]);
       }
     } catch {
-      // Fallback to initial DROPS queue
+      setFailed(true);
+    } finally {
+      setLoading(false);
     }
   };
 
   const markDelivered = async (id: string) => {
-    try {
-      await freshVendorService.verifyHandover(Number(id) || 1, '123456');
-    } catch {
-      // fallback
+    const groupId = Number(id);
+    if (!Number.isFinite(groupId) || groupId <= 0) {
+      Alert.alert('Invalid Drop', 'Missing delivery group ID.');
+      return;
     }
-    setDrops(drops.map(d => d.id === id ? { ...d, status: 'DELIVERED' } : d));
-    Alert.alert('Drop Confirmed', 'Resident notification dispatched with doorstep proof.');
+    try {
+      await freshVendorService.verifyHandover(groupId, '123456');
+      setDrops(prev => prev.map(d => d.id === id ? { ...d, status: 'DELIVERED' } : d));
+      Alert.alert('Drop Confirmed', 'Resident notification dispatched with doorstep proof.');
+    } catch (err: any) {
+      Alert.alert('Handover Failed', err?.message || 'Unable to confirm delivery. Please try again.');
+    }
   };
+
+  const nextDrop = drops.find(d => d.status === 'PENDING');
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -105,14 +111,31 @@ export default function FreshDeliveryRunScreen() {
         <View style={styles.runnerBanner}>
           <Ionicons name="bicycle" size={24} color="#059669" />
           <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={styles.runnerTitle}>Prestige Lakeside Habitat</Text>
-            <Text style={styles.runnerSub}>Tower 7 is your next drop location</Text>
+            <Text style={styles.runnerTitle}>Doorstep Delivery Queue</Text>
+            <Text style={styles.runnerSub}>
+              {nextDrop
+                ? `Next drop: ${nextDrop.tower}${nextDrop.flat ? ` - ${nextDrop.flat}` : ''}`
+                : drops.length > 0
+                  ? 'All drops delivered'
+                  : 'No active deliveries'}
+            </Text>
           </View>
         </View>
 
         <Text style={styles.sectionTitle}>Delivery Queue</Text>
 
-        {drops.map((drop, idx) => (
+        {loading && drops.length === 0 ? (
+          <ActivityIndicator size="large" color="#059669" style={{ marginTop: 32 }} />
+        ) : failed && drops.length === 0 ? (
+          <LoadFailed onRetry={loadDeliveries} message="Could not load active delivery stops." />
+        ) : drops.length === 0 ? (
+          <View style={{ alignItems: 'center', paddingVertical: 36 }}>
+            <Ionicons name="checkmark-circle-outline" size={40} color="#94A3B8" />
+            <Text style={{ fontSize: 15, fontWeight: '700', color: '#334155', marginTop: 10 }}>
+              No active drops scheduled
+            </Text>
+          </View>
+        ) : drops.map((drop, idx) => (
           <View
             key={drop.id}
             style={[styles.dropCard, drop.status === 'DELIVERED' ? styles.dropDone : styles.dropPending]}

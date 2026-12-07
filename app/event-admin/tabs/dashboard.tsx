@@ -15,6 +15,7 @@ import {
   type EventAdminDashboardStats,
   type EventSummary,
 } from '@/services/eventAdminService';
+import { LoadFailed } from '@/components/common/LoadFailed';
 
 type IoniconsName = keyof typeof Ionicons.glyphMap;
 
@@ -45,15 +46,21 @@ export default function EventAdminDashboardScreen() {
   const { user } = useAuth();
   const [stats, setStats] = useState<EventAdminDashboardStats | null>(null);
   const [events, setEvents] = useState<EventSummary[]>([]);
+  const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = async () => {
-    const [st, ev] = await Promise.all([
-      eventAdminService.getDashboardStats(),
-      eventAdminService.getEvents(),
-    ]);
-    setStats(st);
-    setEvents(ev.slice(0, 5));
+    setFailed(false);
+    try {
+      const [st, ev] = await Promise.all([
+        eventAdminService.getDashboardStats(),
+        eventAdminService.getEvents(),
+      ]);
+      setStats(st);
+      setEvents(ev.slice(0, 5));
+    } catch {
+      setFailed(true);
+    }
   };
 
   useEffect(() => { load(); }, []);
@@ -101,6 +108,11 @@ export default function EventAdminDashboardScreen() {
         </View>
 
         <View style={s.statsGrid}>
+          {failed && (
+            <View style={{ width: '100%' }}>
+              <LoadFailed onRetry={load} message="Could not load event dashboard." />
+            </View>
+          )}
           <StatCard icon="calendar" label="Total Events" value={String(stats?.totalEvents ?? 0)} color={EVENT_ADMIN_COLORS.accent} bg={EVENT_ADMIN_COLORS.accentLight} sub={`${stats?.publishedEvents ?? 0} published`} />
           <StatCard icon="time" label="Upcoming" value={String(stats?.upcomingEvents ?? 0)} color="#4F46E5" bg="#EEF2FF" sub="scheduled" />
           <StatCard icon="ticket" label="Registrations" value={String(stats?.totalRegistrations ?? 0)} color="#D97706" bg="#FEF3C7" sub="total" />

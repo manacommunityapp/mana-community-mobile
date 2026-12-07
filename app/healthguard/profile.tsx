@@ -26,7 +26,11 @@ export default function HealthProfileScreen() {
   const [editing, setEditing] = useState(false);
 
   useEffect(() => {
-    healthGuardService.getProfile().then(p => { setProfile(p); setLoading(false); });
+    healthGuardService
+      .getProfile()
+      .then(p => { if (p) setProfile(p); })
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, []);
 
   const set = (key: keyof HealthProfileDto, value: any) =>

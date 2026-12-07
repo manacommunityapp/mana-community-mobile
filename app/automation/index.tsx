@@ -16,6 +16,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   automationService,
   AutomationRuleDto,
@@ -132,10 +133,12 @@ export default function AutomationHomeScreen() {
         refreshControl={<RefreshControl refreshing={rulesLoading || logsLoading} onRefresh={onRefresh} />}
         contentContainerStyle={{ paddingBottom: 40 }}
       >
+        <ScreenLoadError keys={['automationMetrics', 'automationRules', 'automationDelayedTasks', 'automationLogs']} />
+
         {/* Metrics Grid */}
         <View style={styles.metricsRow}>
           <View style={styles.metricCard}>
-            <Text style={styles.metricVal}>{metrics?.activeRulesCount || 4}</Text>
+            <Text style={styles.metricVal}>{metrics?.activeRulesCount ?? 0}</Text>
             <Text style={styles.metricLabel}>Active Rules</Text>
           </View>
           <View style={styles.metricCard}>
@@ -143,11 +146,11 @@ export default function AutomationHomeScreen() {
             <Text style={styles.metricLabel}>Pending Delay</Text>
           </View>
           <View style={styles.metricCard}>
-            <Text style={[styles.metricVal, { color: '#2563EB' }]}>{metrics?.totalExecutionsMonth || 178}</Text>
+            <Text style={[styles.metricVal, { color: '#2563EB' }]}>{metrics?.totalExecutionsMonth ?? 0}</Text>
             <Text style={styles.metricLabel}>Executions</Text>
           </View>
           <View style={styles.metricCard}>
-            <Text style={[styles.metricVal, { color: '#059669' }]}>{metrics?.successRatePercentage || 99.4}%</Text>
+            <Text style={[styles.metricVal, { color: '#059669' }]}>{metrics?.successRatePercentage ?? 0}%</Text>
             <Text style={styles.metricLabel}>Success Rate</Text>
           </View>
         </View>

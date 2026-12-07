@@ -6,6 +6,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { loanService, LoanOffer } from '@/services/loanService';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import { THEME, FONTS, SHADOWS } from '@/constants/config';
 
 const TENURES = [3, 6, 12, 18, 24, 36, 48, 60, 84];
@@ -205,6 +206,7 @@ export default function LoansScreen() {
         </View>
       ) : (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+          <ScreenLoadError keys={['loan-offers', 'my-loans']} />
           {tab === 'offers' && offers.map(o => <OfferCard key={o.id} offer={o} onApply={() => setApplyOffer(o)} />)}
 
           {tab === 'my-loans' && (

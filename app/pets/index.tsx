@@ -17,6 +17,7 @@ import {
   PetServiceDto,
   LostFoundPetDto,
 } from '@/services/petService';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 
 type PetFilter = 'REGISTRY' | 'SERVICES' | 'LOST_FOUND';
 
@@ -209,6 +210,8 @@ export default function PetsScreen() {
           </TouchableOpacity>
         ))}
       </View>
+
+      <ScreenLoadError keys={['pets']} />
 
       {tab === 'REGISTRY' && (
         <FlatList

@@ -17,9 +17,40 @@ import { offersService } from '@/services/offersService';
 import { vehicleCareService } from '@/services/vehicleCareService';
 import { experiencesService } from '@/services/experiencesService';
 import { getProjects } from '@/services/projectsService';
+import { fdService } from '@/services/fdService';
+import { loanService } from '@/services/loanService';
+import { goldService } from '@/services/goldService';
+import { mutualFundService } from '@/services/mutualFundService';
+import { insuranceService } from '@/services/insuranceService';
+import { splitBillService } from '@/services/splitBillService';
+import { cposService } from '@/services/cposService';
+import { eventAdminService } from '@/services/eventAdminService';
+import { inventoryService } from '@/services/inventoryService';
+import { tripsService } from '@/services/tripsService';
+import { freshKitchenService } from '@/services/freshKitchenService';
+import { wellnessBasketService } from '@/services/wellnessBasketService';
+import { wellnessService } from '@/services/wellnessService';
+import { healthService } from '@/services/healthService';
+import { healthGuardService } from '@/services/healthGuardService';
+import { petService } from '@/services/petService';
+import { sellerService } from '@/services/sellerService';
+import { movieService } from '@/services/movieService';
+import { fulfillmentService } from '@/services/fulfillmentService';
+import { automationService } from '@/services/automationService';
+import { personalFinanceService } from '@/services/personalFinanceService';
+import { eventSponsorService } from '@/services/eventSponsorService';
+import { eventDonationService } from '@/services/eventDonationService';
+import { eventExpenseService } from '@/services/eventExpenseService';
+import { visitorService } from '@/services/visitorService';
 
 jest.mock('@/services/apiClient', () => {
-  const client = { get: jest.fn(), post: jest.fn(), put: jest.fn() };
+  const client = {
+    get: jest.fn(),
+    post: jest.fn(),
+    put: jest.fn(),
+    patch: jest.fn(),
+    delete: jest.fn(),
+  };
   return { __esModule: true, default: client, apiClient: client };
 });
 
@@ -48,6 +79,41 @@ const lists: Array<[string, () => Promise<unknown>]> = [
   ['coaching session', () => experiencesService.getCoachingSessions()],
   ['interest match', () => experiencesService.getInterestMatches()],
   ['project', () => getProjects()],
+  ['FD product', () => fdService.getProducts()],
+  ['active FD', () => fdService.getMyFDs()],
+  ['loan offer', () => loanService.getOffers()],
+  ['active loan', () => loanService.getMyLoans()],
+  ['gold transaction', () => goldService.getHistory()],
+  ['mutual fund', () => mutualFundService.getFunds()],
+  ['mutual fund holding', () => mutualFundService.getHoldings()],
+  ['SIP', () => mutualFundService.getSips()],
+  ['insurance policy', () => insuranceService.policies()],
+  ['insurance claim case', () => insuranceService.claimCases()],
+  ['split bill', () => splitBillService.getSplits()],
+  ['CPOS property', () => cposService.getMyProperties()],
+  ['event admin list', () => eventAdminService.getEvents()],
+  ['event venue', () => eventAdminService.getVenues()],
+  ['inventory item', () => inventoryService.getItems()],
+  ['trip list', () => tripsService.getTrips()],
+  ['trip booking', () => tripsService.getMyBookings()],
+  ['fresh kitchen product', () => freshKitchenService.getProducts()],
+  ['fresh breakfast combo', () => freshKitchenService.getBreakfastCombos()],
+  ['wellness basket plan', () => wellnessBasketService.getPlans()],
+  ['wellness cluster', () => wellnessBasketService.getClusters()],
+  ['wellness meal', () => wellnessService.getMeals()],
+  ['health doctor', () => healthService.getDoctors()],
+  ['health camp', () => healthService.getHealthCamps()],
+  ['healthguard contact', () => healthGuardService.getContacts()],
+  ['pet registry', () => petService.getPets()],
+  ['pet service', () => petService.getPetServices()],
+  ['seller directory', () => sellerService.getCommunityListings(1)],
+  ['fulfillment timeline', () => fulfillmentService.getTimeline('ord-1')],
+  ['automation rule', () => automationService.getRules()],
+  ['automation audit log', () => automationService.getExecutionLogs()],
+  ['event sponsor', () => eventSponsorService.getAll(1)],
+  ['event donation', () => eventDonationService.getAll(1)],
+  ['event expense', () => eventExpenseService.getAll(1)],
+  ['my visitors', () => visitorService.getMyVisitors()],
 ];
 
 describe('no invented records', () => {
@@ -113,5 +179,19 @@ describe('no invented records', () => {
     await expect(offersService.claimOffer('1')).rejects.toThrow('offline');
     await expect(experiencesService.validateCoupon('SAVE50', '1', 1000)).rejects.toThrow('offline');
     await expect(vehicleCareService.createBooking({ vehicleId: '1', serviceId: '2', slotId: '3', addonIds: [], location: 'B1' } as never)).rejects.toThrow('offline');
+  });
+
+  it('never returns fallback data for finance, health, movie, wellness, or commerce failures', async () => {
+    get.mockRejectedValue(new Error('offline'));
+    (api.post as jest.Mock).mockRejectedValue(new Error('offline'));
+
+    await expect(goldService.getPrice()).rejects.toThrow('offline');
+    await expect(movieService.getMovies()).rejects.toThrow('offline');
+    await expect(wellnessService.getProfile()).rejects.toThrow('offline');
+    await expect(healthGuardService.getProfile()).rejects.toThrow('offline');
+    await expect(personalFinanceService.getDashboardSummary()).rejects.toThrow('offline');
+    await expect(fdService.book({ product_id: '1', principal: 10000, tenure_months: 12, rate: 7.5 })).rejects.toThrow('offline');
+    await expect(loanService.apply({ offer_id: '1', amount: 50000, tenure_months: 12, rate: 11 })).rejects.toThrow('offline');
+    await expect(splitBillService.settle('s1', 'm1', 250, 'Payee')).rejects.toThrow('offline');
   });
 });

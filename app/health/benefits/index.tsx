@@ -1,8 +1,10 @@
-﻿import React, { useState, useEffect } from "react";
+﻿import React, { useState, useEffect, useCallback } from "react";
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, TextInput, Modal, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { healthService } from "@/services/healthService";
+import { insuranceService } from "@/services/insuranceService";
+import { LoadFailed } from "@/components/common/LoadFailed";
 import { HealthBenefitWalletDto } from "@/types/health";
 
 type Tab = "wallet" | "ecard" | "claims";
@@ -20,11 +22,6 @@ interface InsuranceClaim {
   updatedAt: string;
 }
 
-const SEED_CLAIMS: InsuranceClaim[] = [
-  { id: "c1", hospitalName: "Apollo Hospitals", diagnosis: "Appendicitis - Appendectomy", admissionDate: "12 Sep 2026", amount: 85000, status: "SETTLED", claimNumber: "CLM-2026-00147", tpa: "Medi Assist", updatedAt: "28 Sep 2026" },
-  { id: "c2", hospitalName: "Manipal Hospital", diagnosis: "Knee Replacement Surgery", admissionDate: "01 Oct 2026", amount: 230000, status: "UNDER_REVIEW", claimNumber: "CLM-2026-00298", tpa: "Medi Assist", updatedAt: "15 Oct 2026" },
-];
-
 const STATUS_CONFIG: Record<InsuranceClaim["status"], { label: string; color: string; bg: string }> = {
   SUBMITTED:     { label: "Submitted",      color: "#2563EB", bg: "#DBEAFE" },
   UNDER_REVIEW:  { label: "Under Review",   color: "#D97706", bg: "#FEF3C7" },
@@ -40,41 +37,78 @@ export default function HealthBenefitsScreen() {
   const [activeTab, setActiveTab] = useState<Tab>("wallet");
   const [wallet, setWallet] = useState<HealthBenefitWalletDto | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [claimStep, setClaimStep] = useState<ClaimStep>("list");
-  const [claims, setClaims] = useState<InsuranceClaim[]>(SEED_CLAIMS);
+  const [claims, setClaims] = useState<InsuranceClaim[]>([]);
   const [selectedClaim, setSelectedClaim] = useState<InsuranceClaim | null>(null);
   const [intimateForm, setIntimateForm] = useState({ hospital: "", diagnosis: "", date: "", amount: "", tpa: "Medi Assist" });
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    healthService.getBenefitWallet().then(w => { setWallet(w); setLoading(false); });
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const [w, liveClaims] = await Promise.all([
+        healthService.getBenefitWallet(),
+        insuranceService.claimCases().catch(() => []),
+      ]);
+      setWallet(w);
+      setClaims(
+        (liveClaims || []).map((c: any) => ({
+          id: String(c.id),
+          hospitalName: c.hospitalName || c.claimType || "Hospital Claim",
+          diagnosis: c.description || c.claimType || "Claim Case",
+          admissionDate: c.createdAt ? String(c.createdAt).slice(0, 10) : "Recent",
+          amount: Number(c.amount || 0),
+          status: (STATUS_CONFIG[c.status as InsuranceClaim["status"]] ? c.status : "SUBMITTED") as InsuranceClaim["status"],
+          claimNumber: c.insurerReference || `CASE-${c.id}`,
+          tpa: c.tpaName || "TPA Desk",
+          updatedAt: c.updatedAt ? String(c.updatedAt).slice(0, 10) : "Latest",
+        }))
+      );
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const handleIntimateSubmit = () => {
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleIntimateSubmit = async () => {
     if (!intimateForm.hospital || !intimateForm.diagnosis) {
       Alert.alert("Missing Info", "Please fill in hospital name and diagnosis.");
       return;
     }
     setSubmitting(true);
-    setTimeout(() => {
+    try {
+      const created: any = await insuranceService.createClaimCase({
+        claimType: "HEALTH_CASHLESS",
+        description: `${intimateForm.hospital} — ${intimateForm.diagnosis} (Date: ${intimateForm.date || "Today"}, Est: ₹${intimateForm.amount || "0"}, TPA: ${intimateForm.tpa})`,
+      });
       const newClaim: InsuranceClaim = {
-        id: `c${Date.now()}`,
+        id: String(created.id ?? Date.now()),
         hospitalName: intimateForm.hospital,
         diagnosis: intimateForm.diagnosis,
         admissionDate: intimateForm.date || new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
-        amount: parseInt(intimateForm.amount) || 0,
+        amount: parseInt(intimateForm.amount, 10) || 0,
         status: "SUBMITTED",
-        claimNumber: `CLM-2026-0${Math.floor(Math.random() * 900 + 100)}`,
+        claimNumber: created.insurerReference || `CASE-${created.id}`,
         tpa: intimateForm.tpa,
         updatedAt: "Today",
       };
       setClaims(prev => [newClaim, ...prev]);
       setIntimateForm({ hospital: "", diagnosis: "", date: "", amount: "", tpa: "Medi Assist" });
-      setSubmitting(false);
       setClaimStep("list");
       setActiveTab("claims");
-      Alert.alert("Claim Intimated ✓", `Claim number ${newClaim.claimNumber} has been registered. Your TPA will contact you within 24 hours.`);
-    }, 1200);
+      Alert.alert("Claim Intimated ✓", `Claim reference ${newClaim.claimNumber} has been registered.`);
+    } catch (err: any) {
+      Alert.alert("Claim Failed", err?.message || "Could not intimate insurance claim. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const tabs = [
@@ -83,8 +117,11 @@ export default function HealthBenefitsScreen() {
     { id: "claims" as Tab, label: "Claims", icon: "document-text" },
   ];
 
-  if (loading || !wallet) {
+  if (loading) {
     return <View style={styles.center}><ActivityIndicator size="large" color="#0D9488" /></View>;
+  }
+  if (failed || !wallet) {
+    return <LoadFailed onRetry={loadData} message="Could not load health benefit wallet." />;
   }
 
   return (

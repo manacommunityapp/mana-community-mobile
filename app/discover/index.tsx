@@ -12,6 +12,7 @@ import { useRouter } from 'expo-router';
 import { communityGraphService, GraphNodeDto } from '@/services/communityGraphService';
 import { manaIntelligenceService } from '@/services/manaIntelligenceService';
 import { CommunityProfile, ProfileVisibility } from '@/types/manaIntelligence';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 
 interface Recommendation {
   id: string;
@@ -27,93 +28,6 @@ interface Recommendation {
   isVerified: boolean;
   avatarColor: string;
 }
-
-const SAMPLE_DISCOVER: Recommendation[] = [
-  {
-    id: 'rec-1',
-    type: 'Healthcare & Medical',
-    name: 'Dr. Anita Nair',
-    flat: 'A-304',
-    tower: 'Tower A',
-    profession: 'Senior Consultant Pediatrician',
-    description: '15+ yrs experience. Available for weekend emergency consultations and pediatric child guidance for society families.',
-    matchScore: 97,
-    tags: ['Pediatrics', 'Child Health', 'Weekend Guidance'],
-    availability: 'Sat-Sun (10 AM - 1 PM)',
-    isVerified: true,
-    avatarColor: '#4F46E5',
-  },
-  {
-    id: 'rec-2',
-    type: 'Sports & Fitness Partner',
-    name: 'Rohan Deshpande',
-    flat: 'B-601',
-    tower: 'Tower B',
-    profession: 'Badminton & Marathon Enthusiast',
-    description: 'Looking for doubles partner for weekend morning sessions at society court and 10k morning runners.',
-    matchScore: 93,
-    tags: ['Badminton', 'Running 10K', 'Morning 6:30 AM'],
-    availability: 'Daily Mornings',
-    isVerified: true,
-    avatarColor: '#059669',
-  },
-  {
-    id: 'rec-3',
-    type: 'Home Chef & Bakery',
-    name: 'Rashmi South Kitchen',
-    flat: 'C-202',
-    tower: 'Tower C',
-    profession: 'Artisanal Home Cook',
-    description: 'Authentic Mangalore Ghee Roast, soft Tatte Idlis, and weekend sourdough bakes made with pure ingredients.',
-    matchScore: 89,
-    tags: ['South Indian', 'Fresh Idlis', 'Pre-order'],
-    availability: 'Fri-Sun (Pre-order)',
-    isVerified: true,
-    avatarColor: '#EA580C',
-  },
-  {
-    id: 'rec-4',
-    type: 'Finance & Tax Advisory',
-    name: 'Rajesh Mehta (CA & SEBI RIA)',
-    flat: 'D-802',
-    tower: 'Tower D',
-    profession: 'Chartered Accountant & Wealth Advisor',
-    description: 'Helping neighbours optimize income tax, retirement corpus, and estate planning with complimentary 30m reviews.',
-    matchScore: 86,
-    tags: ['Tax Filing', 'Retirement', 'Mutual Funds'],
-    availability: 'Weekday Evenings',
-    isVerified: true,
-    avatarColor: '#7C3AED',
-  },
-  {
-    id: 'rec-5',
-    type: 'Tutoring & Mentorship',
-    name: 'Priyanka Sen',
-    flat: 'A-1102',
-    tower: 'Tower A',
-    profession: 'Ex-Google Tech Lead & Math Coach',
-    description: 'Mentoring high school and college students in algorithmic problem solving, Python coding, and career prep.',
-    matchScore: 91,
-    tags: ['Python', 'Data Structures', 'IIT-JEE Prep'],
-    availability: 'Weekend Afternoons',
-    isVerified: true,
-    avatarColor: '#0284C7',
-  },
-  {
-    id: 'rec-6',
-    type: 'Carpool & Daily Commute',
-    name: 'Karthik Varma',
-    flat: 'B-403',
-    tower: 'Tower B',
-    profession: 'Product Manager @ Tech Park',
-    description: 'Daily commute to Whitefield / ITPL. Offering 3 seats in EV SUV with silent ride and wifi.',
-    matchScore: 94,
-    tags: ['EV Carpool', 'Tech Park', '08:30 AM Departure'],
-    availability: 'Mon - Fri',
-    isVerified: true,
-    avatarColor: '#10B981',
-  },
-];
 
 export default function DiscoverScreen() {
   const { user } = useAuth();
@@ -239,7 +153,7 @@ export default function DiscoverScreen() {
         avatarColor: getAvatarColor(node.name).bg,
       }));
     }
-    return SAMPLE_DISCOVER;
+    return [];
   }, [graphFeed]);
 
   const filters = [
@@ -402,6 +316,20 @@ export default function DiscoverScreen() {
             {isFeedLoading && (
               <View style={{ paddingVertical: 20, alignItems: 'center' }}>
                 <ActivityIndicator size="small" color={COLORS.primary} />
+              </View>
+            )}
+
+            <ScreenLoadError keys={['community-graph', 'discover-profiles']} />
+
+            {!isFeedLoading && filteredItems.length === 0 && (
+              <View style={{ paddingVertical: 28, alignItems: 'center' }}>
+                <Ionicons name="people-outline" size={36} color={COLORS.textMuted} />
+                <Text style={{ fontSize: 15, fontWeight: '700', color: COLORS.text, marginTop: 8 }}>
+                  No neighbor matches yet
+                </Text>
+                <Text style={{ fontSize: 13, color: COLORS.textMuted, marginTop: 4, textAlign: 'center' }}>
+                  Update your interests or pull to refresh as more residents join.
+                </Text>
               </View>
             )}
 

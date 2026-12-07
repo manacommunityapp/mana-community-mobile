@@ -1,7 +1,10 @@
-import React, { useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Modal, TextInput } from "react-native";
+import React, { useState, useEffect, useCallback } from "react";
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import { healthService } from "@/services/healthService";
+import { LoadFailed } from "@/components/common/LoadFailed";
+import type { MedicalRecordDto } from "@/types/health";
 
 type ScanType = "xray" | "ultrasound" | "ct" | "mri" | "pet" | "mammogram";
 type TabType = "book" | "centers" | "my";
@@ -16,19 +19,6 @@ interface ScanCategory {
   duration: string;
   preparation: string;
   contrast?: boolean;
-}
-
-interface Center {
-  id: string;
-  name: string;
-  address: string;
-  distanceKm: number;
-  accreditation: string[];
-  availableScans: ScanType[];
-  reportTurnaround: string;
-  rating: number;
-  homeService: boolean;
-  openNow: boolean;
 }
 
 interface BodyPart {
@@ -57,69 +47,34 @@ const BODY_PARTS: BodyPart[] = [
   { id: "thyroid", label: "Thyroid / Neck", scanTypes: ["ultrasound", "ct"] },
 ];
 
-const CENTERS: Center[] = [
-  {
-    id: "c1", name: "Manipal Imaging & Diagnostics", address: "Sarjapur Main Road, Bengaluru",
-    distanceKm: 2.3, accreditation: ["NABH", "ISO 9001", "ACR"], availableScans: ["xray", "ultrasound", "ct", "mri", "pet", "mammogram"],
-    reportTurnaround: "Same day / 4–6 hrs", rating: 4.8, homeService: false, openNow: true
-  },
-  {
-    id: "c2", name: "Apollo Radiology Centre", address: "Outer Ring Road, HSR Layout, Bengaluru",
-    distanceKm: 3.7, accreditation: ["NABH", "JCI"], availableScans: ["xray", "ultrasound", "ct", "mri", "pet"],
-    reportTurnaround: "2–4 hrs", rating: 4.9, homeService: false, openNow: true
-  },
-  {
-    id: "c3", name: "SRL Diagnostics @ Mana", address: "Community Clubhouse, Ground Floor",
-    distanceKm: 0.1, accreditation: ["NABL", "CAP"], availableScans: ["xray", "ultrasound"],
-    reportTurnaround: "1–3 hrs", rating: 4.6, homeService: true, openNow: true
-  },
-  {
-    id: "c4", name: "Medvision Imaging Koramangala", address: "5th Block, Koramangala, Bengaluru",
-    distanceKm: 5.1, accreditation: ["NABH"], availableScans: ["xray", "ultrasound", "ct", "mri", "mammogram"],
-    reportTurnaround: "6–12 hrs", rating: 4.5, homeService: false, openNow: false
-  },
-];
-
-const MY_SCANS = [
-  { id: "s1", type: "MRI", bodyPart: "Right Knee", center: "Manipal Imaging", date: "18 Oct 2026", status: "REPORT_READY", reportLink: "#" },
-  { id: "s2", type: "Ultrasound", bodyPart: "Abdomen", center: "SRL Diagnostics", date: "5 Sep 2026", status: "REPORT_READY", reportLink: "#" },
-  { id: "s3", type: "X-Ray", bodyPart: "Chest", center: "Apollo Radiology", date: "20 Aug 2026", status: "REPORT_READY", reportLink: "#" },
-];
-
-const TODAY = new Date();
-const DATES = Array.from({ length: 7 }, (_, i) => {
-  const d = new Date(TODAY); d.setDate(TODAY.getDate() + i);
-  return { key: d.toISOString().split("T")[0], day: d.toLocaleDateString("en-IN", { weekday: "short" }), date: d.getDate(), month: d.toLocaleDateString("en-IN", { month: "short" }) };
-});
-const TIME_SLOTS = ["08:00 AM", "09:30 AM", "11:00 AM", "12:30 PM", "02:00 PM", "03:30 PM", "05:00 PM"];
-
 export default function RadiologyScreen() {
   const [tab, setTab] = useState<TabType>("book");
   const [selectedScan, setSelectedScan] = useState<ScanType | null>(null);
   const [selectedBodyPart, setSelectedBodyPart] = useState<string | null>(null);
-  const [selectedCenter, setSelectedCenter] = useState<string | null>(null);
-  const [selectedDate, setSelectedDate] = useState(DATES[0].key);
-  const [selectedTime, setSelectedTime] = useState<string | null>(null);
-  const [showBookModal, setShowBookModal] = useState(false);
-  const [patientName, setPatientName] = useState("");
-  const [referralDoc, setReferralDoc] = useState("");
+  const [myScans, setMyScans] = useState<MedicalRecordDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+
+  const loadScans = useCallback(async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const records = await healthService.getMedicalRecords();
+      setMyScans(
+        records.filter(r => ["SCAN", "IMAGING", "RADIOLOGY", "LAB_REPORT"].includes(r.type))
+      );
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadScans();
+  }, [loadScans]);
 
   const scanInfo = selectedScan ? SCAN_CATEGORIES.find(s => s.id === selectedScan) : null;
-  const centerInfo = selectedCenter ? CENTERS.find(c => c.id === selectedCenter) : null;
-
-  const filteredCenters = selectedScan
-    ? CENTERS.filter(c => c.availableScans.includes(selectedScan))
-    : CENTERS;
-
-  const handleConfirm = () => {
-    if (!patientName.trim()) { Alert.alert("Required", "Enter patient name."); return; }
-    if (!selectedTime) { Alert.alert("Required", "Select a time slot."); return; }
-    setShowBookModal(false);
-    Alert.alert(
-      "Scan Booked ✓",
-      `${scanInfo?.label} at ${centerInfo?.name}\n${selectedDate} at ${selectedTime}\n\nA confirmation will be sent. Bring your doctor's referral if available.`
-    );
-  };
 
   return (
     <View style={styles.container}>
@@ -190,157 +145,61 @@ export default function RadiologyScreen() {
               ))}
             </View>
 
-            <Text style={styles.sectionTitle}>Select Imaging Center</Text>
-            {filteredCenters.map(c => (
-              <TouchableOpacity
-                key={c.id}
-                style={[styles.centerCard, selectedCenter === c.id && styles.centerCardActive]}
-                onPress={() => setSelectedCenter(selectedCenter === c.id ? null : c.id)}
-              >
-                <View style={styles.centerTopRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.centerName}>{c.name}</Text>
-                    <Text style={styles.centerAddress}>{c.address}</Text>
-                  </View>
-                  <View style={styles.centerRating}>
-                    <Text style={styles.centerRatingText}>⭐ {c.rating}</Text>
-                  </View>
-                </View>
-                <View style={styles.centerMetaRow}>
-                  <Text style={styles.centerMeta}>{c.distanceKm} km away</Text>
-                  <Text style={styles.centerMeta}>📋 Report: {c.reportTurnaround}</Text>
-                  {c.openNow ? <Text style={styles.openNow}>Open Now</Text> : <Text style={styles.closedNow}>Closed</Text>}
-                </View>
-                <View style={styles.accredRow}>
-                  {c.accreditation.map(a => (
-                    <View key={a} style={styles.accredBadge}><Text style={styles.accredText}>{a}</Text></View>
-                  ))}
-                  {c.homeService && <View style={styles.homeBadge}><Text style={styles.homeText}>🏡 Home X-Ray</Text></View>}
-                </View>
-              </TouchableOpacity>
-            ))}
-
-            {selectedScan && selectedCenter && (
-              <TouchableOpacity style={styles.proceedBtn} onPress={() => setShowBookModal(true)}>
-                <Text style={styles.proceedBtnText}>Proceed to Book</Text>
-                <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
-              </TouchableOpacity>
-            )}
+            <Text style={styles.sectionTitle}>Imaging Centers</Text>
+            <View style={styles.centerCard}>
+              <Text style={styles.centerName}>No imaging centers configured yet</Text>
+              <Text style={styles.centerAddress}>Check Health Lab Packages for home-sample or clubhouse diagnostic drives.</Text>
+            </View>
           </>
         )}
 
         {/* ── CENTERS TAB ── */}
-        {tab === "centers" && CENTERS.map(c => (
-          <View key={c.id} style={styles.centerCard}>
-            <View style={styles.centerTopRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.centerName}>{c.name}</Text>
-                <Text style={styles.centerAddress}>{c.address}</Text>
-              </View>
-              <View style={styles.centerRating}>
-                <Text style={styles.centerRatingText}>⭐ {c.rating}</Text>
-              </View>
-            </View>
-            <View style={styles.centerMetaRow}>
-              <Text style={styles.centerMeta}>{c.distanceKm} km</Text>
-              <Text style={styles.centerMeta}>Report: {c.reportTurnaround}</Text>
-              {c.openNow ? <Text style={styles.openNow}>Open Now</Text> : <Text style={styles.closedNow}>Closed</Text>}
-            </View>
-            <View style={styles.accredRow}>
-              {c.accreditation.map(a => <View key={a} style={styles.accredBadge}><Text style={styles.accredText}>{a}</Text></View>)}
-            </View>
-            <Text style={styles.availScans}>
-              Available: {c.availableScans.map(s => SCAN_CATEGORIES.find(sc => sc.id === s)?.label).join(" · ")}
-            </Text>
+        {tab === "centers" && (
+          <View style={styles.centerCard}>
+            <Text style={styles.centerName}>No imaging centers connected yet</Text>
+            <Text style={styles.centerAddress}>Empaneled diagnostic partners will appear here once configured by your community.</Text>
           </View>
-        ))}
+        )}
 
         {/* ── MY SCANS TAB ── */}
-        {tab === "my" && MY_SCANS.map(scan => (
-          <View key={scan.id} style={styles.myScanCard}>
-            <View style={styles.myScanTopRow}>
-              <View style={styles.myScanTypeBox}>
-                <Text style={styles.myScanType}>{scan.type}</Text>
+        {tab === "my" && (
+          loading ? (
+            <ActivityIndicator size="large" color="#0D9488" style={{ marginTop: 24 }} />
+          ) : failed ? (
+            <LoadFailed onRetry={loadScans} message="Could not load scan reports." />
+          ) : myScans.length === 0 ? (
+            <View style={styles.centerCard}>
+              <Text style={styles.centerName}>No radiology reports yet</Text>
+              <Text style={styles.centerAddress}>Uploaded scan and imaging reports will appear here.</Text>
+            </View>
+          ) : myScans.map(scan => (
+            <View key={scan.id} style={styles.myScanCard}>
+              <View style={styles.myScanTopRow}>
+                <View style={styles.myScanTypeBox}>
+                  <Text style={styles.myScanType}>{scan.type}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.myScanBody}>{scan.title}</Text>
+                  <Text style={styles.myScanCenter}>{scan.doctorOrLabName}</Text>
+                </View>
+                <View style={styles.myScanReady}>
+                  <Text style={styles.myScanReadyText}>In Vault</Text>
+                </View>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.myScanBody}>{scan.bodyPart}</Text>
-                <Text style={styles.myScanCenter}>{scan.center}</Text>
-              </View>
-              <View style={styles.myScanReady}>
-                <Text style={styles.myScanReadyText}>Report Ready</Text>
+              <View style={styles.myScanFooter}>
+                <Text style={styles.myScanDate}>{scan.date}</Text>
+                <TouchableOpacity
+                  style={styles.viewReportBtn}
+                  onPress={() => Alert.alert("Report", `${scan.title}\nLab: ${scan.doctorOrLabName}`)}
+                >
+                  <Ionicons name="document-text" size={13} color="#0D9488" />
+                  <Text style={styles.viewReportText}>View Summary</Text>
+                </TouchableOpacity>
               </View>
             </View>
-            <View style={styles.myScanFooter}>
-              <Text style={styles.myScanDate}>{scan.date}</Text>
-              <TouchableOpacity
-                style={styles.viewReportBtn}
-                onPress={() => Alert.alert("Report", "Opening encrypted report from Health Vault...")}
-              >
-                <Ionicons name="document-text" size={13} color="#0D9488" />
-                <Text style={styles.viewReportText}>View Report</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        ))}
+          ))
+        )}
       </ScrollView>
-
-      {/* Booking Modal */}
-      <Modal visible={showBookModal} animationType="slide" presentationStyle="pageSheet">
-        <View style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Confirm Booking</Text>
-            <TouchableOpacity onPress={() => setShowBookModal(false)}>
-              <Ionicons name="close" size={22} color="#374151" />
-            </TouchableOpacity>
-          </View>
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-            <View style={styles.bookingSummary}>
-              <Text style={styles.summaryLabel}>Scan Type</Text>
-              <Text style={styles.summaryValue}>{scanInfo?.label}</Text>
-              <Text style={styles.summaryLabel}>Center</Text>
-              <Text style={styles.summaryValue}>{centerInfo?.name}</Text>
-              {selectedBodyPart && (<><Text style={styles.summaryLabel}>Body Part</Text><Text style={styles.summaryValue}>{BODY_PARTS.find(b => b.id === selectedBodyPart)?.label}</Text></>)}
-            </View>
-
-            <Text style={styles.fieldLabel}>Patient Name *</Text>
-            <TextInput style={styles.input} placeholder="Full patient name" value={patientName} onChangeText={setPatientName} />
-
-            <Text style={styles.fieldLabel}>Referring Doctor (optional)</Text>
-            <TextInput style={styles.input} placeholder="Dr. Name / Hospital" value={referralDoc} onChangeText={setReferralDoc} />
-
-            <Text style={styles.fieldLabel}>Select Date</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {DATES.map(d => (
-                <TouchableOpacity key={d.key} style={[styles.dateChip, selectedDate === d.key && styles.dateChipActive]} onPress={() => setSelectedDate(d.key)}>
-                  <Text style={[styles.dateDay, selectedDate === d.key && { color: "#FFFFFF" }]}>{d.day}</Text>
-                  <Text style={[styles.dateNum, selectedDate === d.key && { color: "#FFFFFF" }]}>{d.date}</Text>
-                  <Text style={[styles.dateMon, selectedDate === d.key && { color: "#CBD5E1" }]}>{d.month}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-
-            <Text style={styles.fieldLabel}>Select Time Slot</Text>
-            <View style={styles.timeGrid}>
-              {TIME_SLOTS.map(slot => (
-                <TouchableOpacity key={slot} style={[styles.timeChip, selectedTime === slot && styles.timeChipActive]} onPress={() => setSelectedTime(slot)}>
-                  <Text style={[styles.timeChipText, selectedTime === slot && styles.timeChipTextActive]}>{slot}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {scanInfo && (
-              <View style={styles.prepReminder}>
-                <Ionicons name="information-circle" size={14} color="#2563EB" />
-                <Text style={styles.prepReminderText}>{scanInfo.preparation}</Text>
-              </View>
-            )}
-
-            <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirm}>
-              <Text style={styles.confirmBtnText}>Confirm Scan Booking — ₹{scanInfo?.basePrice ?? 0}+</Text>
-            </TouchableOpacity>
-          </ScrollView>
-        </View>
-      </Modal>
     </View>
   );
 }

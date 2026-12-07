@@ -12,14 +12,6 @@ export interface RecentContact {
 
 const AVATAR_COLORS = ['#1D4ED8', '#7C3AED', '#DC2626', '#0F766E', '#D97706', '#0284C7', '#16A34A', '#DB2777'];
 
-export const RECENT_CONTACTS: RecentContact[] = [
-  { id: 'rc-1', name: 'Rohit Sharma',   initials: 'RS', upi_id: 'rohit@okaxis',    avatar_color: AVATAR_COLORS[0], last_amount: 500,  last_date: '2 days ago' },
-  { id: 'rc-2', name: 'Priya Nair',     initials: 'PN', upi_id: 'priya@paytm',     avatar_color: AVATAR_COLORS[1], last_amount: 350,  last_date: '4 days ago' },
-  { id: 'rc-3', name: 'Arjun Reddy',    initials: 'AR', upi_id: 'arjun@ybl',       avatar_color: AVATAR_COLORS[2], last_amount: 480,  last_date: '10 days ago' },
-  { id: 'rc-4', name: 'Deepa Krishnan', initials: 'DK', upi_id: 'deepa@okicici',   avatar_color: AVATAR_COLORS[3], last_amount: 1000, last_date: '15 days ago' },
-  { id: 'rc-5', name: 'Suresh Kumar',   initials: 'SK', upi_id: 'suresh@oksbi',    avatar_color: AVATAR_COLORS[4], last_amount: 200,  last_date: '18 days ago' },
-];
-
 export interface SendPayload {
   upi_id: string;
   name: string;

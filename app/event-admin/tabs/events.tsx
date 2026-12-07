@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import { EVENT_ADMIN_COLORS } from '@/constants/eventAdminTheme';
 import { eventAdminService, type EventSummary } from '@/services/eventAdminService';
+import { LoadFailed } from '@/components/common/LoadFailed';
 
 type IoniconsName = keyof typeof Ionicons.glyphMap;
 
@@ -16,14 +17,20 @@ const FILTERS = ['All', 'PUBLISHED', 'DRAFT', 'COMPLETED', 'CANCELLED'] as const
 export default function EventsListScreen() {
   const [events, setEvents] = useState<EventSummary[]>([]);
   const [filter, setFilter] = useState<string>('All');
+  const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = async () => {
-    const data = await eventAdminService.getEvents(
-      undefined,
-      filter === 'All' ? undefined : filter,
-    );
-    setEvents(data);
+    setFailed(false);
+    try {
+      const data = await eventAdminService.getEvents(
+        undefined,
+        filter === 'All' ? undefined : filter,
+      );
+      setEvents(data);
+    } catch {
+      setFailed(true);
+    }
   };
 
   useEffect(() => { load(); }, [filter]);
@@ -130,10 +137,14 @@ export default function EventsListScreen() {
         contentContainerStyle={s.list}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={EVENT_ADMIN_COLORS.accent} />}
         ListEmptyComponent={
-          <View style={s.empty}>
-            <Ionicons name="calendar-outline" size={48} color={COLORS.border} />
-            <Text style={s.emptyText}>No events found</Text>
-          </View>
+          failed ? (
+            <LoadFailed onRetry={load} message="Could not load events." />
+          ) : (
+            <View style={s.empty}>
+              <Ionicons name="calendar-outline" size={48} color={COLORS.border} />
+              <Text style={s.emptyText}>No events found</Text>
+            </View>
+          )
         }
       />
     </SafeAreaView>

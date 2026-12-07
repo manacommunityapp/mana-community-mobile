@@ -10,11 +10,9 @@ import {
 } from 'react-native';
 import { useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import { COLORS, SPACING, RADIUS } from '@/constants/config';
-import {
-  wellnessBasketService,
-  SEED_WEEK_MENU,
-} from '@/services/wellnessBasketService';
+import { wellnessBasketService } from '@/services/wellnessBasketService';
 import type {
   WellnessMenuWeek,
   WellnessMenuDay,
@@ -23,9 +21,10 @@ import type {
 
 export default function WeeklyMenuScreen() {
   const router = useRouter();
-  const [menuWeek, setMenuWeek] = useState<WellnessMenuWeek>(SEED_WEEK_MENU);
+  const [menuWeek, setMenuWeek] = useState<WellnessMenuWeek | null>(null);
   const [selectedDayIdx, setSelectedDayIdx] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     loadMenu();
@@ -33,18 +32,20 @@ export default function WeeklyMenuScreen() {
 
   const loadMenu = async () => {
     setLoading(true);
+    setFailed(false);
     try {
       const data = await wellnessBasketService.getMenuForWeek();
       setMenuWeek(data);
     } catch {
-      setMenuWeek(SEED_WEEK_MENU);
+      setMenuWeek(null);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
   };
 
   const handleSwap = (day: WellnessMenuDay, product: WellnessNutrition) => {
-    if (!menuWeek.isSwapWindowOpen) {
+    if (!menuWeek?.isSwapWindowOpen) {
       Alert.alert(
         'Swap Window Closed',
         'Weekly swaps open every Friday at 6:00 PM IST and close Saturday at 8:00 PM IST.'
@@ -82,6 +83,22 @@ export default function WeeklyMenuScreen() {
       ]
     );
   };
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color="#059669" />
+      </View>
+    );
+  }
+
+  if (failed || !menuWeek) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <LoadFailed onRetry={loadMenu} />
+      </View>
+    );
+  }
 
   const currentDay = menuWeek.days[selectedDayIdx] || menuWeek.days[0];
 

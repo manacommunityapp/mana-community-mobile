@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from "react";
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Modal, TextInput } from "react-native";
+import React, { useState, useEffect, useCallback } from "react";
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Modal, TextInput, ActivityIndicator } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { healthService } from "@/services/healthService";
+import { LoadFailed } from "@/components/common/LoadFailed";
 import { HealthAppointmentDto, CareJourneyDto } from "@/types/health";
 
 export default function AppointmentDetailScreen() {
@@ -10,6 +11,8 @@ export default function AppointmentDetailScreen() {
   const router = useRouter();
   const [appointment, setAppointment] = useState<HealthAppointmentDto | null>(null);
   const [journey, setJourney] = useState<CareJourneyDto | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [activeReminder, setActiveReminder] = useState<string | null>(null);
   const [comm, setComm] = useState(5);
@@ -19,23 +22,32 @@ export default function AppointmentDetailScreen() {
   const [recommend, setRecommend] = useState(true);
   const [comment, setComment] = useState("");
 
-  useEffect(() => {
-    if (id) {
-      healthService.getAppointments().then(appts => {
-        const found = appts.find(a => a.id === id);
-        if (found) setAppointment(found);
-      });
-      healthService.getCareJourneys().then(journeys => {
-        const matched = journeys.find(j => j.appointmentId === id || j.id === id);
-        if (matched) {
-          setJourney(matched);
-        } else if (journeys.length > 0) {
-          // Fallback to sample care journey for demonstration
-          setJourney(journeys[0]);
-        }
-      });
+  const loadData = useCallback(async () => {
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setFailed(false);
+    try {
+      const [appts, journeys] = await Promise.all([
+        healthService.getAppointments(),
+        healthService.getCareJourneys().catch(() => [] as CareJourneyDto[]),
+      ]);
+      const found = appts.find(a => a.id === id) ?? null;
+      setAppointment(found);
+      const matched = journeys.find(j => j.appointmentId === id || j.id === id) ?? null;
+      setJourney(matched);
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
     }
   }, [id]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const handleCancel = () => {
     Alert.alert(
@@ -76,7 +88,23 @@ export default function AppointmentDetailScreen() {
     }
   };
 
-  if (!appointment) return null;
+  if (loading) {
+    return (
+      <View style={[styles.container, { justifyContent: "center", alignItems: "center" }]}>
+        <ActivityIndicator size="large" color="#0D9488" />
+      </View>
+    );
+  }
+  if (failed) {
+    return <LoadFailed onRetry={loadData} message="Could not load appointment details." />;
+  }
+  if (!appointment) {
+    return (
+      <View style={[styles.container, { justifyContent: "center", alignItems: "center", padding: 24 }]}>
+        <Text style={{ fontSize: 15, fontWeight: "700", color: "#334155" }}>Appointment not found</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>

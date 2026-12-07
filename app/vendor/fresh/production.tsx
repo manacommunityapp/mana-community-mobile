@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SHADOWS } from '@/constants/config';
 import { VENDOR_COLORS } from '@/constants/vendorTheme';
 import { freshVendorService, ProductionBatchRequest } from '@/services/freshVendorService';
+import { LoadFailed } from '@/components/common/LoadFailed';
 
 interface BatchRun {
   id: string;
@@ -21,62 +22,35 @@ interface BatchRun {
   temp: string;
 }
 
-const BATCHES: BatchRun[] = [
-  {
-    id: '1',
-    recipeName: 'Standard Idli Batter (1L)',
-    batchCode: 'BATCH-20261104-01',
-    inputQty: '100 kg',
-    outputQty: '92 L',
-    yieldPct: '92.0%',
-    status: 'QC_PENDING',
-    temp: '3.4°C'
-  },
-  {
-    id: '2',
-    recipeName: 'Fresh Cut Tropical Fruit Mix (250g)',
-    batchCode: 'BATCH-20261104-02',
-    inputQty: '40 kg',
-    outputQty: '34 kg',
-    yieldPct: '85.0%',
-    status: 'RELEASED',
-    temp: '2.8°C'
-  },
-  {
-    id: '3',
-    recipeName: 'High Protein Sprouts Bowl',
-    batchCode: 'BATCH-20261104-03',
-    inputQty: '25 kg',
-    outputQty: 'In Prep',
-    yieldPct: '—',
-    status: 'IN_PRODUCTION',
-    temp: '4.0°C'
-  }
-];
-
 export default function FreshProductionScreen() {
   const router = useRouter();
-  const [batches, setBatches] = useState<BatchRun[]>(BATCHES);
-  const [loading, setLoading] = useState<boolean>(false);
+  const [batches, setBatches] = useState<BatchRun[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [failed, setFailed] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [modalVisible, setModalVisible] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
 
   // New batch form state
-  const [recipeName, setRecipeName] = useState<string>('Standard Idli Batter (1L)');
-  const [batchCode, setBatchCode] = useState<string>(`BATCH-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-0${batches.length + 1}`);
-  const [inputQty, setInputQty] = useState<string>('50 kg');
-  const [outputQty, setOutputQty] = useState<string>('46 L');
-  const [temp, setTemp] = useState<string>('3.2°C');
+  const [recipeName, setRecipeName] = useState<string>('');
+  const [batchCode, setBatchCode] = useState<string>('');
+  const [inputQty, setInputQty] = useState<string>('');
+  const [outputQty, setOutputQty] = useState<string>('');
+  const [temp, setTemp] = useState<string>('');
 
   const loadProductionData = useCallback(async () => {
+    setFailed(false);
     try {
       const capacity = await freshVendorService.getProductionCapacity('v-kitchen-01');
-      if (capacity && capacity.batches && Array.isArray(capacity.batches) && capacity.batches.length > 0) {
+      if (capacity && capacity.batches && Array.isArray(capacity.batches)) {
         setBatches(capacity.batches);
+      } else {
+        setBatches([]);
       }
     } catch {
-      // Graceful fallback to default in-memory state
+      setFailed(true);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -97,34 +71,37 @@ export default function FreshProductionScreen() {
     }
 
     setSubmitting(true);
-    const newBatch: BatchRun = {
-      id: String(Date.now()),
+    const payload: ProductionBatchRequest = {
       recipeName: recipeName.trim(),
       batchCode: batchCode.trim() || `BATCH-${Date.now().toString().slice(-6)}`,
       inputQty: inputQty.trim(),
       outputQty: outputQty.trim() || 'In Prep',
-      yieldPct: outputQty.trim() ? '92%' : '—',
-      status: 'IN_PRODUCTION',
-      temp: temp.trim() || '3.5°C',
+      yieldPct: outputQty.trim() ? '—' : '—',
+      temp: temp.trim() || '—',
     };
 
     try {
-      await freshVendorService.createProductionBatch({
-        recipeName: newBatch.recipeName,
-        batchCode: newBatch.batchCode,
-        inputQty: newBatch.inputQty,
-        outputQty: newBatch.outputQty,
-        yieldPct: newBatch.yieldPct,
-        temp: newBatch.temp,
-      });
-    } catch {
-      // Local addition continues even if offline
+      const created = await freshVendorService.createProductionBatch(payload);
+      const added: BatchRun = created && created.id
+        ? created
+        : {
+            id: String(Date.now()),
+            recipeName: payload.recipeName,
+            batchCode: payload.batchCode,
+            inputQty: payload.inputQty,
+            outputQty: payload.outputQty,
+            yieldPct: payload.yieldPct || '—',
+            status: 'IN_PRODUCTION',
+            temp: payload.temp || '—',
+          };
+      setBatches(prev => [added, ...prev]);
+      setModalVisible(false);
+      Alert.alert('Success', `Production batch ${added.batchCode} started.`);
+    } catch (err: any) {
+      Alert.alert('Create Batch Failed', err?.message || 'Unable to start production batch.');
+    } finally {
+      setSubmitting(false);
     }
-
-    setBatches(prev => [newBatch, ...prev]);
-    setSubmitting(false);
-    setModalVisible(false);
-    Alert.alert('Success', `Production batch ${newBatch.batchCode} started.`);
   };
 
   return (
@@ -157,7 +134,18 @@ export default function FreshProductionScreen() {
 
         <Text style={styles.sectionTitle}>Today's Processing Batches</Text>
 
-        {batches.map(batch => (
+        {loading && batches.length === 0 ? (
+          <ActivityIndicator size="large" color="#059669" style={{ marginTop: 32 }} />
+        ) : failed && batches.length === 0 ? (
+          <LoadFailed onRetry={loadProductionData} message="Could not load production batches." />
+        ) : batches.length === 0 ? (
+          <View style={{ alignItems: 'center', paddingVertical: 36 }}>
+            <Ionicons name="flask-outline" size={40} color="#94A3B8" />
+            <Text style={{ fontSize: 15, fontWeight: '700', color: '#334155', marginTop: 10 }}>
+              No active batches today
+            </Text>
+          </View>
+        ) : batches.map(batch => (
           <View key={batch.id} style={styles.card}>
             <View style={styles.cardHeader}>
               <View>
@@ -199,7 +187,7 @@ export default function FreshProductionScreen() {
             {batch.status === 'QC_PENDING' && (
               <TouchableOpacity
                 style={styles.actionBtn}
-                onPress={() => router.push('/vendor/fresh/quality-check' as any)}
+                onPress={() => router.push({ pathname: '/vendor/fresh/quality-check', params: { batchCode: batch.batchCode, recipeName: batch.recipeName } } as any)}
               >
                 <Ionicons name="shield-checkmark" size={16} color="#FFFFFF" />
                 <Text style={styles.actionBtnText}>Perform Quality Gate Check</Text>

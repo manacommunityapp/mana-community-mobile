@@ -4,10 +4,10 @@ import { COLORS, RADIUS } from '@/constants/config';
 import { t } from '@/utils/i18n';
 
 /** Shown instead of an empty state when a list could not be fetched: "nothing there" and "could not check" are different. */
-export function LoadFailed({ onRetry }: { onRetry: () => void }) {
+export function LoadFailed({ onRetry, message }: { onRetry: () => void; message?: string }) {
   return (
     <View style={styles.box} accessibilityRole="alert">
-      <Text style={styles.text}>{t('common.loadFailed')}</Text>
+      <Text style={styles.text}>{message ?? t('common.loadFailed')}</Text>
       <TouchableOpacity style={styles.button} onPress={onRetry} accessibilityRole="button">
         <Text style={styles.buttonText}>{t('common.retry')}</Text>
       </TouchableOpacity>

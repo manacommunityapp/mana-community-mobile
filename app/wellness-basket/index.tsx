@@ -9,13 +9,9 @@ import {
 } from 'react-native';
 import { useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import { COLORS, SPACING, RADIUS } from '@/constants/config';
-import {
-  wellnessBasketService,
-  SEED_WELLNESS_PLANS,
-  SEED_SUBSCRIBER,
-  SEED_CLUSTERS,
-} from '@/services/wellnessBasketService';
+import { wellnessBasketService } from '@/services/wellnessBasketService';
 import type {
   WellnessPlan,
   WellnessSubscriber,
@@ -24,10 +20,11 @@ import type {
 
 export default function WellnessBasketHomeScreen() {
   const router = useRouter();
-  const [plans, setPlans] = useState<WellnessPlan[]>(SEED_WELLNESS_PLANS);
-  const [subscriber, setSubscriber] = useState<WellnessSubscriber | null>(SEED_SUBSCRIBER);
-  const [clusters, setClusters] = useState<WellnessCluster[]>(SEED_CLUSTERS);
-  const [loading, setLoading] = useState(false);
+  const [plans, setPlans] = useState<WellnessPlan[]>([]);
+  const [subscriber, setSubscriber] = useState<WellnessSubscriber | null>(null);
+  const [clusters, setClusters] = useState<WellnessCluster[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -35,19 +32,18 @@ export default function WellnessBasketHomeScreen() {
 
   const loadData = async () => {
     setLoading(true);
+    setFailed(false);
     try {
       const [p, s, c] = await Promise.all([
         wellnessBasketService.getPlans(),
-        wellnessBasketService.getSubscription(),
+        wellnessBasketService.getSubscription().catch(() => null),
         wellnessBasketService.getClusters(),
       ]);
       setPlans(p);
       setSubscriber(s);
       setClusters(c);
     } catch {
-      setPlans(SEED_WELLNESS_PLANS);
-      setSubscriber(SEED_SUBSCRIBER);
-      setClusters(SEED_CLUSTERS);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -194,7 +190,11 @@ export default function WellnessBasketHomeScreen() {
           </TouchableOpacity>
         </View>
 
-        {plans.map((plan) => {
+        {loading && plans.length === 0 ? (
+          <ActivityIndicator size="large" color="#059669" style={{ marginVertical: 24 }} />
+        ) : failed && plans.length === 0 ? (
+          <LoadFailed onRetry={loadData} />
+        ) : plans.map((plan) => {
           const isSelected = subscriber?.planType === plan.planType && isSubscriber;
           return (
             <View key={plan.planType} style={styles.planCard}>

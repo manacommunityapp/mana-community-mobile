@@ -1,43 +1,49 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Modal
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { RADIUS, SHADOWS, FONTS } from "@/constants/config";
+import { healthService } from "@/services/healthService";
+import { LoadFailed } from "@/components/common/LoadFailed";
+import type { DoctorDto, MedicalRecordDto } from "@/types/health";
 
-// ── Seed Data ─────────────────────────────────────────────────────────────────
-
-const DENTISTS = [
-  { id: "d1", name: "Dr. Ramesh Gupta", specialty: "Prosthodontics & Implants", exp: 15, rating: 4.9, fee: 400, nextSlot: "Today 5:00 PM", verified: true, consultations: 342 },
-  { id: "d2", name: "Dr. Sunita Agarwal", specialty: "Orthodontics (Braces)", exp: 12, rating: 4.8, fee: 350, nextSlot: "Tomorrow 10:00 AM", verified: true, consultations: 280 },
-  { id: "d3", name: "Dr. Kiran Reddy", specialty: "Root Canal & Endodontics", exp: 10, rating: 4.7, fee: 300, nextSlot: "Today 7:00 PM", verified: true, consultations: 215 },
-  { id: "d4", name: "Dr. Meena Joshi", specialty: "Pediatric Dentistry", exp: 8, rating: 4.8, fee: 250, nextSlot: "Tomorrow 9:00 AM", verified: false, consultations: 178 },
-];
-
-const PACKAGES = [
-  { id: "p1", name: "Basic Dental Checkup", icon: "search", color: "#0D9488", bg: "#CCFBF1", price: 299, original: 499, desc: "Oral exam, X-ray, cleaning advice", includes: ["Full mouth examination", "Dental X-ray", "Plaque assessment", "Treatment recommendations"], popular: false },
-  { id: "p2", name: "Scaling & Polishing", icon: "sparkles", color: "#6366F1", bg: "#EEF2FF", price: 799, original: 1200, desc: "Professional cleaning & tartar removal", includes: ["Ultrasonic scaling", "Manual tartar removal", "Polish & stain removal", "Fluoride application"], popular: true },
-  { id: "p3", name: "Root Canal Treatment", icon: "construct", color: "#D97706", bg: "#FEF3C7", price: 2999, original: 4500, desc: "Single tooth root canal therapy", includes: ["Pulp removal & cleaning", "Canal shaping & filling", "Temporary cap", "Follow-up visit"], popular: false },
-  { id: "p4", name: "Teeth Whitening", icon: "sunny", color: "#DB2777", bg: "#FCE7F3", price: 1999, original: 3500, desc: "Professional in-chair whitening", includes: ["Shade assessment", "Bleaching treatment", "Post-whitening kit", "Maintenance tips"], popular: false },
-  { id: "p5", name: "Dental Crown / Cap", icon: "shield", color: "#7C3AED", bg: "#EDE9FE", price: 4999, original: 7000, desc: "Permanent ceramic crown for damaged tooth", includes: ["Crown preparation", "Impression & lab work", "Crown fitting & cementation", "Bite adjustment"], popular: false },
-  { id: "p6", name: "Braces Consultation", icon: "git-merge", color: "#059669", bg: "#D1FAE5", price: 0, original: 500, desc: "Free orthodontic assessment", includes: ["3D bite analysis", "Photo documentation", "Treatment timeline", "Metal / ceramic / aligners comparison"], popular: false },
-];
-
-const DENTAL_FINDINGS = [
-  { id: "f1", date: "12 Aug 2026", dentist: "Dr. Ramesh Gupta", finding: "Mild tartar buildup on lower incisors", treatment: "Scaling done", nextVisit: "6 months" },
-  { id: "f2", date: "3 Mar 2026", dentist: "Dr. Sunita Agarwal", finding: "Slight crowding (lower arch)", treatment: "Braces consultation advised", nextVisit: "3 months" },
-];
-
-// ── Component ─────────────────────────────────────────────────────────────────
-
-type Tab = "dentists" | "packages" | "vault";
+type Tab = "dentists" | "vault";
 
 export default function DentalScreen() {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("dentists");
-  const [selectedPkg, setSelectedPkg] = useState<typeof PACKAGES[0] | null>(null);
+  const [dentists, setDentists] = useState<DoctorDto[]>([]);
+  const [records, setRecords] = useState<MedicalRecordDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const [docs, recs] = await Promise.all([
+        healthService.getDoctors(),
+        healthService.getMedicalRecords().catch(() => [] as MedicalRecordDto[]),
+      ]);
+      setDentists(
+        docs.filter(d => `${d.specialty} ${d.about ?? ""}`.toLowerCase().includes("dent"))
+      );
+      setRecords(
+        recs.filter(r => `${r.title} ${r.doctorOrLabName ?? ""}`.toLowerCase().includes("dent"))
+      );
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   return (
     <View style={styles.container}>
@@ -47,15 +53,15 @@ export default function DentalScreen() {
           <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Dental Care</Text>
-        <Text style={styles.headerSub}>Find dentists • Packages • Dental records</Text>
+        <Text style={styles.headerSub}>Community dentists • Dental records</Text>
       </LinearGradient>
 
       {/* Tab Bar */}
       <View style={styles.tabBar}>
-        {(["dentists", "packages", "vault"] as Tab[]).map(t => (
+        {(["dentists", "vault"] as Tab[]).map(t => (
           <TouchableOpacity key={t} style={[styles.tab, tab === t && styles.tabActive]} onPress={() => setTab(t)}>
             <Text style={[styles.tabText, tab === t && styles.tabTextActive]}>
-              {t === "dentists" ? "Find Dentist" : t === "packages" ? "Packages" : "Dental Vault"}
+              {t === "dentists" ? "Find Dentist" : "Dental Vault"}
             </Text>
           </TouchableOpacity>
         ))}
@@ -65,7 +71,19 @@ export default function DentalScreen() {
       {tab === "dentists" && (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollContent}>
           <Text style={styles.sectionLabel}>Community Verified Dentists</Text>
-          {DENTISTS.map(doc => (
+          {loading ? (
+            <ActivityIndicator size="large" color="#2563EB" style={{ marginTop: 24 }} />
+          ) : failed ? (
+            <LoadFailed onRetry={loadData} message="Could not load dentists." />
+          ) : dentists.length === 0 ? (
+            <View style={styles.vaultBanner}>
+              <Ionicons name="medkit-outline" size={24} color="#2563EB" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.vaultTitle}>No dentists listed yet</Text>
+                <Text style={styles.vaultSub}>Browse all doctors in the main Health Hub.</Text>
+              </View>
+            </View>
+          ) : dentists.map(doc => (
             <View key={doc.id} style={styles.dentistCard}>
               <View style={styles.dentistHeader}>
                 <View style={styles.avatarWrap}>
@@ -74,60 +92,23 @@ export default function DentalScreen() {
                 <View style={{ flex: 1 }}>
                   <View style={styles.nameRow}>
                     <Text style={styles.dentistName}>{doc.name}</Text>
-                    {doc.verified && <View style={styles.verifiedBadge}><Text style={styles.verifiedText}>✓</Text></View>}
+                    {doc.verifiedBadge && <View style={styles.verifiedBadge}><Text style={styles.verifiedText}>✓</Text></View>}
                   </View>
-                  <Text style={styles.dentistSpec}>{doc.specialty} · {doc.exp} yrs</Text>
+                  <Text style={styles.dentistSpec}>{doc.specialty} · {doc.experienceYears} yrs</Text>
                 </View>
                 <Text style={styles.ratingBadge}>⭐ {doc.rating}</Text>
               </View>
               <View style={styles.dentistMetaRow}>
-                <Text style={styles.metaText}>{doc.consultations} community consults</Text>
-                <Text style={styles.nextSlot}>🕐 {doc.nextSlot}</Text>
+                <Text style={styles.metaText}>{doc.reviewCount ?? 0} reviews</Text>
+                <Text style={styles.nextSlot}>🕐 {doc.availableSlots?.[0] || "Check slots"}</Text>
               </View>
               <View style={styles.dentistFooter}>
-                <Text style={styles.feeText}>₹{doc.fee} / visit</Text>
-                <TouchableOpacity onPress={() => Alert.alert("Book Slot", `Booking dental consultation with ${doc.name}\n\nNext slot: ${doc.nextSlot}\n\nYou will receive a confirmation SMS.`, [{ text: "Confirm" }])} style={styles.bookBtn}>
+                <Text style={styles.feeText}>₹{doc.consultationFee} / visit</Text>
+                <TouchableOpacity onPress={() => router.push(`/health/book/${doc.id}` as any)} style={styles.bookBtn}>
                   <Text style={styles.bookBtnText}>Book Now</Text>
                 </TouchableOpacity>
               </View>
             </View>
-          ))}
-        </ScrollView>
-      )}
-
-      {/* ── Tab: Packages ─────────────────────────────────────────────────── */}
-      {tab === "packages" && (
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollContent}>
-          <Text style={styles.sectionLabel}>Dental Treatment Packages</Text>
-          {PACKAGES.map(pkg => (
-            <TouchableOpacity key={pkg.id} style={styles.pkgCard} onPress={() => setSelectedPkg(pkg)} activeOpacity={0.85}>
-              <View style={styles.pkgHeader}>
-                <View style={[styles.pkgIcon, { backgroundColor: pkg.bg }]}>
-                  <Ionicons name={pkg.icon as any} size={20} color={pkg.color} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.pkgTitleRow}>
-                    <Text style={styles.pkgName}>{pkg.name}</Text>
-                    {pkg.popular && <View style={styles.popularBadge}><Text style={styles.popularText}>Popular</Text></View>}
-                  </View>
-                  <Text style={styles.pkgDesc}>{pkg.desc}</Text>
-                </View>
-              </View>
-              <View style={styles.pkgFooter}>
-                <View>
-                  {pkg.price === 0
-                    ? <Text style={styles.pkgFree}>FREE</Text>
-                    : <>
-                        <Text style={styles.pkgPrice}>₹{pkg.price}</Text>
-                        <Text style={styles.pkgOriginal}>₹{pkg.original}</Text>
-                      </>
-                  }
-                </View>
-                <View style={styles.pkgSeeMore}>
-                  <Text style={styles.pkgSeeMoreText}>View & Book →</Text>
-                </View>
-              </View>
-            </TouchableOpacity>
           ))}
         </ScrollView>
       )}
@@ -142,68 +123,25 @@ export default function DentalScreen() {
               <Text style={styles.vaultSub}>All dental findings, treatments & follow-up reminders in one place</Text>
             </View>
           </View>
-          {DENTAL_FINDINGS.length === 0 ? (
-            <Text style={styles.emptyText}>No dental records yet. Book a checkup to start your dental vault.</Text>
+          {records.length === 0 ? (
+            <Text style={styles.emptyText}>No dental records yet. Records appear after a visit.</Text>
           ) : (
-            DENTAL_FINDINGS.map(f => (
+            records.map(f => (
               <View key={f.id} style={styles.findingCard}>
                 <View style={styles.findingHeader}>
                   <Text style={styles.findingDate}>{f.date}</Text>
-                  <Text style={styles.findingDentist}>{f.dentist}</Text>
+                  <Text style={styles.findingDentist}>{f.doctorOrLabName}</Text>
                 </View>
-                <Text style={styles.findingLabel}>Finding</Text>
-                <Text style={styles.findingText}>{f.finding}</Text>
-                <Text style={styles.findingLabel}>Treatment Given</Text>
-                <Text style={styles.findingText}>{f.treatment}</Text>
-                <View style={styles.nextVisitRow}>
-                  <Ionicons name="time-outline" size={14} color="#2563EB" />
-                  <Text style={styles.nextVisitText}>Next visit in: {f.nextVisit}</Text>
-                </View>
+                <Text style={styles.findingLabel}>{f.type}</Text>
+                <Text style={styles.findingText}>{f.title}</Text>
               </View>
             ))
           )}
-          <TouchableOpacity style={styles.addRecordBtn} onPress={() => Alert.alert("Upload Record", "Tap 'Upload' to add dental X-rays, prescriptions or treatment notes.\n\n(Full camera & document picker available in complete build)")}>
+          <TouchableOpacity style={styles.addRecordBtn} onPress={() => router.push("/health/records" as any)}>
             <Ionicons name="cloud-upload" size={18} color="#2563EB" />
-            <Text style={styles.addRecordText}>Upload Dental Record</Text>
+            <Text style={styles.addRecordText}>Open Health Vault Records</Text>
           </TouchableOpacity>
         </ScrollView>
-      )}
-
-      {/* Package Detail Modal */}
-      {selectedPkg && (
-        <Modal transparent animationType="slide" visible onRequestClose={() => setSelectedPkg(null)}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalSheet}>
-              <View style={styles.modalDrag} />
-              <View style={styles.modalHeader}>
-                <View style={[styles.pkgIcon, { backgroundColor: selectedPkg.bg }]}>
-                  <Ionicons name={selectedPkg.icon as any} size={22} color={selectedPkg.color} />
-                </View>
-                <Text style={styles.modalTitle}>{selectedPkg.name}</Text>
-              </View>
-              <Text style={styles.modalDesc}>{selectedPkg.desc}</Text>
-              <Text style={styles.modalIncludesTitle}>What's Included</Text>
-              {selectedPkg.includes.map((item, i) => (
-                <View key={i} style={styles.includeRow}>
-                  <Ionicons name="checkmark-circle" size={16} color="#2563EB" />
-                  <Text style={styles.includeText}>{item}</Text>
-                </View>
-              ))}
-              <View style={styles.modalPriceRow}>
-                {selectedPkg.price === 0
-                  ? <Text style={styles.modalFree}>FREE</Text>
-                  : <><Text style={styles.modalPrice}>₹{selectedPkg.price}</Text><Text style={styles.modalOriginal}>₹{selectedPkg.original}</Text></>
-                }
-              </View>
-              <TouchableOpacity style={[styles.bookBtn, { paddingHorizontal: 0, width: "100%" }]} onPress={() => { setSelectedPkg(null); Alert.alert("Package Booked", `Your ${selectedPkg.name} package has been confirmed. A dentist will contact you to schedule the session.`); }}>
-                <Text style={styles.bookBtnText}>Book This Package</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setSelectedPkg(null)} style={{ alignItems: "center", paddingVertical: 14 }}>
-                <Text style={{ color: "#94A3B8", fontWeight: "600" }}>Close</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
       )}
     </View>
   );

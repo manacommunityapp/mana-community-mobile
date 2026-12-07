@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SHADOWS, RADIUS, SPACING } from '@/constants/config';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   fulfillmentService,
   FulfillmentEvent,
@@ -60,6 +61,7 @@ export default function OrderTrackScreen() {
   const [events, setEvents] = useState<FulfillmentEvent[]>([]);
   const [delivery, setDelivery] = useState<DeliveryAssignment | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
 
   const currentStatus: FulfillmentEventType = events.length > 0
@@ -70,6 +72,7 @@ export default function OrderTrackScreen() {
 
   const fetchData = useCallback(async () => {
     if (!orderId) return;
+    setFailed(false);
     try {
       const [timeline, assign] = await Promise.all([
         fulfillmentService.getTimeline(orderId),
@@ -79,11 +82,11 @@ export default function OrderTrackScreen() {
       setDelivery(assign);
       setLastUpdated(new Date());
     } catch {
-      // silent — keep old data
+      if (events.length === 0) setFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [orderId]);
+  }, [orderId, events.length]);
 
   useEffect(() => {
     fetchData();
@@ -110,6 +113,13 @@ export default function OrderTrackScreen() {
     return (
       <SafeAreaView style={styles.container}>
         <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 80 }} />
+      </SafeAreaView>
+    );
+  }
+  if (failed && events.length === 0) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <LoadFailed onRetry={fetchData} message="Could not load order tracking timeline." />
       </SafeAreaView>
     );
   }
