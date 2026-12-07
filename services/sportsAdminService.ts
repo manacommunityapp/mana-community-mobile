@@ -12,6 +12,27 @@ export interface SportsAdminDashboardStats {
   upcomingMatches: number | null;
 }
 
+export interface TournamentEventPhaseSummary {
+  id: number;
+  name: string;
+  sportName: string;
+  status: string;
+  operationalPhase: string;
+  registeredCount?: number;
+  maxParticipants?: number | null;
+  scheduleSummary?: {
+    scheduleConfigured?: boolean;
+    configId?: number | null;
+    configStatus?: string | null;
+    totalMatches?: number;
+    draftMatches?: number;
+    scheduledMatches?: number;
+    liveMatches?: number;
+    completedMatches?: number;
+    nextMatchAt?: string | null;
+  };
+}
+
 export interface TournamentSummary {
   id: number;
   name: string;
@@ -23,6 +44,7 @@ export interface TournamentSummary {
   startDate: string;
   endDate?: string;
   registrationDeadline?: string;
+  sportsEvents?: TournamentEventPhaseSummary[];
 }
 
 export interface MatchSummary {
@@ -150,14 +172,26 @@ export const sportsAdminService = {
       return rawList.map(t => ({
         id: t.id,
         name: t.name || t.title || '',
-        sport: t.sport || t.sportType || '',
+        sport: t.sport || t.sportType || (t.sportsEvents?.[0]?.sport?.name) || '',
         status: t.status || t.registrationStatus || '',
         format: t.format || t.tournamentFormat || '',
         teamsRegistered: t.registeredTeams ?? t.teamsCount ?? 0,
-        maxTeams: t.maxTeams ?? 0,
+        maxTeams: t.maxTeams ?? t.maxParticipants ?? 0,
         startDate: t.startDate || t.eventDateStart || '',
         endDate: t.endDate || t.eventDateEnd,
         registrationDeadline: t.registrationDeadline || t.registrationDateEnd,
+        sportsEvents: Array.isArray(t.sportsEvents)
+          ? t.sportsEvents.map((ev: any) => ({
+              id: ev.id,
+              name: ev.name || '',
+              sportName: ev.sport?.name || ev.sportName || '',
+              status: ev.status || ev.registrationStatus || 'DRAFT',
+              operationalPhase: ev.operationalPhase || 'NOT_STARTED',
+              registeredCount: ev.registeredCount,
+              maxParticipants: ev.maxParticipants,
+              scheduleSummary: ev.scheduleSummary,
+            }))
+          : [],
       }));
     } catch {
       return [];
@@ -267,6 +301,17 @@ export const sportsAdminService = {
     } catch {
       await api.patch(`/sports/matches/${matchId}`, { status });
     }
+  },
+
+  async updateEventStatus(
+    eventId: number,
+    status: 'REGISTRATION_OPEN' | 'REGISTRATION_CLOSED' | 'LIVE' | 'COMPLETED',
+  ): Promise<void> {
+    await api.put(`/sports/events/${eventId}/status`, null, { params: { status } });
+  },
+
+  async publishSchedule(configId: number): Promise<void> {
+    await api.put(`/tournament/${configId}/matches/status`, { status: 'PUBLISHED' });
   },
 };
 
