@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { t } from '@/utils/i18n';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { createProjectFromGovernanceResolution, type CreateProjectDto } from '@/services/projectsService';
@@ -35,8 +36,14 @@ export default function CreateProjectScreen() {
       targetCompletionDate: target.trim(),
       governanceProposalId: resolutionId.trim() || undefined,
     };
-    await createProjectFromGovernanceResolution(resolutionId || 'manual', resolutionId || 'manual', dto);
-    setSubmitting(false);
+    try {
+      await createProjectFromGovernanceResolution(resolutionId || 'manual', resolutionId || 'manual', dto);
+    } catch {
+      Alert.alert(t('common.error'), t('common.notSaved'));
+      return;
+    } finally {
+      setSubmitting(false);
+    }
     Alert.alert('Project Created', title + ' has been created and linked to Governance.');
     router.back();
   }

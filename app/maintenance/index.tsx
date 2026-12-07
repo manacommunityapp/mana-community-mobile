@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   View,
   Text,
@@ -27,6 +28,7 @@ import {
 export default function MaintenanceHubScreen() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [dgOverview, setDgOverview] = useState<GeneratorOverviewSummary | null>(null);
   const [waterOverview, setWaterOverview] = useState<WaterOverviewSummary | null>(null);
@@ -64,8 +66,9 @@ export default function MaintenanceHubScreen() {
       ]);
       setDgOverview(dg);
       setWaterOverview(water);
+      setLoadFailed(false);
     } catch {
-      // offline fallback handled by services
+      setLoadFailed(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -102,6 +105,8 @@ export default function MaintenanceHubScreen() {
           <ActivityIndicator size="large" color={COLORS.primary} />
           <Text style={styles.loadingText}>Syncing infrastructure telemetry...</Text>
         </View>
+      ) : loadFailed ? (
+        <LoadFailed onRetry={() => { void loadData(); }} />
       ) : (
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -154,17 +159,17 @@ export default function MaintenanceHubScreen() {
             {/* DG Metrics Strip */}
             <View style={styles.metricsGrid}>
               <View style={styles.metricItem}>
-                <Text style={styles.metricVal}>{dgOverview?.totalFuelLiters ?? 630} L</Text>
+                <Text style={styles.metricVal}>{dgOverview?.totalFuelLiters ?? '—'} L</Text>
                 <Text style={styles.metricLbl}>Diesel Fuel Stock</Text>
               </View>
               <View style={styles.metricDivider} />
               <View style={styles.metricItem}>
-                <Text style={styles.metricVal}>{dgOverview?.fuelPercentage ?? 76}%</Text>
+                <Text style={styles.metricVal}>{dgOverview?.fuelPercentage ?? '—'}%</Text>
                 <Text style={styles.metricLbl}>Tank Capacity</Text>
               </View>
               <View style={styles.metricDivider} />
               <View style={styles.metricItem}>
-                <Text style={styles.metricVal}>~{dgOverview?.estimatedBackupHoursRemaining ?? 25} hrs</Text>
+                <Text style={styles.metricVal}>~{dgOverview?.estimatedBackupHoursRemaining ?? '—'} hrs</Text>
                 <Text style={styles.metricLbl}>Backup Remaining</Text>
               </View>
             </View>
@@ -210,21 +215,21 @@ export default function MaintenanceHubScreen() {
             <View style={styles.metricsGrid}>
               <View style={styles.metricItem}>
                 <Text style={[styles.metricVal, { color: '#0284C7' }]}>
-                  {waterOverview?.storagePercentage ?? 78}%
+                  {waterOverview?.storagePercentage ?? '—'}%
                 </Text>
                 <Text style={styles.metricLbl}>Storage (% Full)</Text>
               </View>
               <View style={styles.metricDivider} />
               <View style={styles.metricItem}>
                 <Text style={[styles.metricVal, { color: '#0F172A' }]}>
-                  ~{waterOverview?.hoursReserveRemaining ?? 24} hrs
+                  ~{waterOverview?.hoursReserveRemaining ?? '—'} hrs
                 </Text>
                 <Text style={styles.metricLbl}>Reserve Remaining</Text>
               </View>
               <View style={styles.metricDivider} />
               <View style={styles.metricItem}>
                 <Text style={[styles.metricVal, { color: '#059669' }]}>
-                  {waterOverview?.latestTds ?? 148} ppm
+                  {waterOverview?.latestTds ?? '—'} ppm
                 </Text>
                 <Text style={styles.metricLbl}>Water TDS</Text>
               </View>

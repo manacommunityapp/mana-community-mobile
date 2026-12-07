@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { reportUnhandledMutation } from '@/utils/reportUnhandledMutation';
 import { AppState, LogBox } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 
@@ -14,7 +15,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as Font from 'expo-font';
 import * as ScreenCapture from 'expo-screen-capture';
 import * as Sentry from '@sentry/react-native';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, MutationCache } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
@@ -43,6 +44,7 @@ offlineSyncService.init();
 void registerBackgroundSyncTask();
 
 const queryClient = new QueryClient({
+  mutationCache: new MutationCache({ onError: reportUnhandledMutation }),
   defaultOptions: {
     queries: { staleTime: 30_000, retry: 1 },
   },

@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
   ActivityIndicator, RefreshControl, Modal, TextInput, ScrollView,
@@ -43,7 +44,7 @@ export default function GroupInviteScreen() {
     guests: [EMPTY_GUEST()],
   });
 
-  const { data: raw, isLoading, refetch } = useQuery<GroupInvite[]>({
+  const { data: raw, isLoading, isError, refetch } = useQuery<GroupInvite[]>({
     queryKey: ['visitors', 'group-invites'],
     queryFn: () => groupInviteService.getMyGroupInvites(),
     staleTime: 30_000,
@@ -249,7 +250,7 @@ export default function GroupInviteScreen() {
         contentContainerStyle={s.listContent}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ACCENT} colors={[ACCENT]} />}
-        ListEmptyComponent={
+        ListEmptyComponent={isError ? <LoadFailed onRetry={() => { void refetch(); }} /> : 
           isLoading ? (
             <View style={s.empty}><ActivityIndicator size="large" color={ACCENT} /></View>
           ) : (

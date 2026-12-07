@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   View, Text, ScrollView, TouchableOpacity, TextInput,
   ActivityIndicator, Platform, StatusBar, SectionList,
@@ -82,7 +83,7 @@ export default function UpiHistoryScreen() {
   const [filter, setFilter] = useState<TxnFilter>('ALL');
   const [search, setSearch] = useState('');
 
-  const { data: allTxns = [], isLoading } = useQuery({
+  const { data: allTxns = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['upi-history'],
     queryFn: () => upiHistoryService.getTransactions(),
     staleTime: 60_000,
@@ -163,7 +164,9 @@ export default function UpiHistoryScreen() {
       </View>
 
       {/* Transaction list */}
-      {isLoading ? (
+      {isError ? (
+        <LoadFailed onRetry={() => { void refetch(); }} />
+      ) : isLoading ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 }}>
           <ActivityIndicator color="#0F766E" size="large" />
           <Text style={{ fontFamily: FONTS.regular, fontSize: 14, color: THEME.muted }}>Loading transactions…</Text>

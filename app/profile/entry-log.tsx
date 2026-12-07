@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
   ActivityIndicator, RefreshControl,
@@ -60,7 +61,7 @@ export default function EntryLogScreen() {
   const router = useRouter();
   const [filter, setFilter] = useState<EntryLogType | 'ALL'>('ALL');
 
-  const { data: logPage, isLoading, refetch } = useQuery({
+  const { data: logPage, isLoading, isError, refetch } = useQuery({
     queryKey: ['entry-log', filter],
     queryFn: () => entryLogService.getMyEntryLog(filter !== 'ALL' ? { type: filter } : undefined),
     refetchInterval: 30000,
@@ -171,7 +172,7 @@ export default function EntryLogScreen() {
         renderItem={renderEntry}
         refreshControl={<RefreshControl refreshing={isLoading} onRefresh={() => { void refetch(); }} />}
         contentContainerStyle={styles.list}
-        ListEmptyComponent={
+        ListEmptyComponent={isError ? <LoadFailed onRetry={() => { void refetch(); }} /> : 
           isLoading ? (
             <ActivityIndicator style={{ marginTop: 40 }} color={COLORS.primary} />
           ) : (

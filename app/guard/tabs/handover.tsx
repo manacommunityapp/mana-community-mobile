@@ -1,4 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
+import { t } from '@/utils/i18n';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
   TextInput, ActivityIndicator, Switch, KeyboardAvoidingView,
@@ -29,23 +31,23 @@ type NewItem = Omit<HandoverItem, 'id'>;
 const SHIFT_META: Record<ShiftType, {
   label: string; icon: IoniconsName; color: string; bg: string; time: string;
 }> = {
-  MORNING:   { label: 'Morning',   icon: 'sunny-outline',         color: '#D97706', bg: '#FEF3C7', time: '06:00 – 14:00' },
-  AFTERNOON: { label: 'Afternoon', icon: 'partly-sunny-outline',  color: '#2563EB', bg: '#DBEAFE', time: '14:00 – 22:00' },
-  NIGHT:     { label: 'Night',     icon: 'moon-outline',          color: '#7C3AED', bg: '#EDE9FE', time: '22:00 – 06:00' },
+  MORNING:   { label: 'guardHandover.morning',   icon: 'sunny-outline',         color: '#D97706', bg: '#FEF3C7', time: '06:00 – 14:00' },
+  AFTERNOON: { label: 'guardHandover.afternoon', icon: 'partly-sunny-outline',  color: '#2563EB', bg: '#DBEAFE', time: '14:00 – 22:00' },
+  NIGHT:     { label: 'guardHandover.night',     icon: 'moon-outline',          color: '#7C3AED', bg: '#EDE9FE', time: '22:00 – 06:00' },
 };
 
 const CATEGORY_META: Record<ItemCategory, { icon: IoniconsName; label: string }> = {
-  VISITOR:     { icon: 'person-outline',              label: 'Visitor'     },
-  VEHICLE:     { icon: 'car-outline',                 label: 'Vehicle'     },
-  INCIDENT:    { icon: 'warning-outline',             label: 'Incident'    },
-  MAINTENANCE: { icon: 'construct-outline',           label: 'Maintenance' },
-  OTHER:       { icon: 'ellipsis-horizontal-outline', label: 'Other'       },
+  VISITOR:     { icon: 'person-outline',              label: 'guardHandover.catVisitor'     },
+  VEHICLE:     { icon: 'car-outline',                 label: 'guardHandover.catVehicle'     },
+  INCIDENT:    { icon: 'warning-outline',             label: 'guardHandover.catIncident'    },
+  MAINTENANCE: { icon: 'construct-outline',           label: 'guardHandover.catMaintenance' },
+  OTHER:       { icon: 'ellipsis-horizontal-outline', label: 'guardHandover.catOther'       },
 };
 
 const PRIORITY_META: Record<ItemPriority, { color: string; bg: string; label: string; border: string }> = {
-  HIGH:   { color: '#DC2626', bg: '#FEE2E2', label: 'High',   border: '#FCA5A5' },
-  MEDIUM: { color: '#D97706', bg: '#FEF3C7', label: 'Medium', border: '#FCD34D' },
-  LOW:    { color: '#059669', bg: '#D1FAE5', label: 'Low',    border: '#6EE7B7' },
+  HIGH:   { color: '#DC2626', bg: '#FEE2E2', label: 'guardHandover.high',   border: '#FCA5A5' },
+  MEDIUM: { color: '#D97706', bg: '#FEF3C7', label: 'guardHandover.medium', border: '#FCD34D' },
+  LOW:    { color: '#059669', bg: '#D1FAE5', label: 'guardHandover.low',    border: '#6EE7B7' },
 };
 
 const BLANK_ITEM: NewItem = { category: 'OTHER', description: '', resolvedBefore: false, priority: 'MEDIUM' };
@@ -89,7 +91,7 @@ function HandoverCard({
       {pending && showAck && (
         <View style={c.pendingBanner}>
           <Ionicons name="time-outline" size={13} color="#92400E" />
-          <Text style={c.pendingBannerText}>Incoming shift — acknowledge this handover</Text>
+          <Text style={c.pendingBannerText}>{t('guardHandover.incomingBanner')}</Text>
         </View>
       )}
 
@@ -97,7 +99,7 @@ function HandoverCard({
       <TouchableOpacity style={c.cardHeader} onPress={onToggle} activeOpacity={0.8}>
         <View style={[c.shiftPill, { backgroundColor: sm.bg }]}>
           <Ionicons name={sm.icon} size={14} color={sm.color} />
-          <Text style={[c.shiftPillText, { color: sm.color }]}>{sm.label}</Text>
+          <Text style={[c.shiftPillText, { color: sm.color }]}>{t(sm.label)}</Text>
         </View>
         <View style={c.cardMeta}>
           <Text style={c.guardName}>{item.outgoingGuardName}</Text>
@@ -133,13 +135,13 @@ function HandoverCard({
                   <Text style={c.itemDesc}>{it.description}</Text>
                   <View style={c.itemChips}>
                     <View style={[c.priChip, { backgroundColor: pri.bg, borderColor: pri.border }]}>
-                      <Text style={[c.priChipText, { color: pri.color }]}>{pri.label}</Text>
+                      <Text style={[c.priChipText, { color: pri.color }]}>{t(pri.label)}</Text>
                     </View>
-                    <Text style={c.catLabel}>{cat.label}</Text>
+                    <Text style={c.catLabel}>{t(cat.label)}</Text>
                     {it.resolvedBefore && (
                       <View style={c.resolvedChip}>
                         <Ionicons name="checkmark-circle" size={9} color="#059669" />
-                        <Text style={c.resolvedText}>Resolved</Text>
+                        <Text style={c.resolvedText}>{t('guardHandover.resolved')}</Text>
                       </View>
                     )}
                   </View>
@@ -150,7 +152,7 @@ function HandoverCard({
 
           {!!item.notes && (
             <View style={c.notesBox}>
-              <Text style={c.notesLabel}>Notes from outgoing guard</Text>
+              <Text style={c.notesLabel}>{t('guardHandover.notesFromOutgoing')}</Text>
               <Text style={c.notesText}>{item.notes}</Text>
             </View>
           )}
@@ -183,7 +185,7 @@ function HandoverCard({
               ) : (
                 <>
                   <Ionicons name="checkmark-circle-outline" size={16} color="#fff" />
-                  <Text style={c.ackBtnText}>Acknowledge Handover</Text>
+                  <Text style={c.ackBtnText}>{t('guardHandover.acknowledge')}</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -205,6 +207,7 @@ export default function GuardHandoverScreen() {
   const [historyList, setHistoryList] = useState<ShiftHandover[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [ackingId, setAckingId] = useState<number | null>(null);
   const [ackErrors, setAckErrors] = useState<Map<number, string>>(new Map());
@@ -233,6 +236,7 @@ export default function GuardHandoverScreen() {
       }
     }
     if (historyRes.status === 'fulfilled') setHistoryList(historyRes.value);
+    setLoadFailed(todayRes.status === 'rejected' || historyRes.status === 'rejected');
     setLoading(false);
     setRefreshing(false);
   }, []);
@@ -313,7 +317,7 @@ export default function GuardHandoverScreen() {
           <Ionicons name="arrow-back" size={20} color={COLORS.text} />
         </TouchableOpacity>
         <View style={s.headerCenter}>
-          <Text style={s.headerTitle}>Shift Handover</Text>
+          <Text style={s.headerTitle}>{t('guardHandover.title')}</Text>
           {pendingCount > 0 && (
             <View style={s.pendingDot}>
               <Text style={s.pendingDotText}>{pendingCount}</Text>
@@ -322,22 +326,22 @@ export default function GuardHandoverScreen() {
         </View>
         <TouchableOpacity style={s.newBtn} onPress={openCreate}>
           <Ionicons name="add" size={16} color="#fff" />
-          <Text style={s.newBtnText}>New</Text>
+          <Text style={s.newBtnText}>{t('guardHandover.new')}</Text>
         </TouchableOpacity>
       </View>
 
       {/* Tab bar */}
       <View style={s.tabBar}>
-        {(['today', 'history'] as const).map(t => (
+        {(['today', 'history'] as const).map(which => (
           <TouchableOpacity
-            key={t}
-            style={[s.tabItem, tab === t && s.tabItemActive]}
-            onPress={() => setTab(t)}
+            key={which}
+            style={[s.tabItem, tab === which && s.tabItemActive]}
+            onPress={() => setTab(which)}
           >
-            <Text style={[s.tabLabel, tab === t && s.tabLabelActive]}>
-              {t === 'today' ? "Today's Handovers" : 'History'}
+            <Text style={[s.tabLabel, tab === which && s.tabLabelActive]}>
+              {which === 'today' ? t('guardHandover.todaysHandovers') : t('guardHandover.history')}
             </Text>
-            {t === 'today' && pendingCount > 0 && (
+            {which === 'today' && pendingCount > 0 && (
               <View style={s.tabBadge}>
                 <Text style={s.tabBadgeText}>{pendingCount}</Text>
               </View>
@@ -363,17 +367,19 @@ export default function GuardHandoverScreen() {
             />
           }
         >
+          {loadFailed ? <LoadFailed onRetry={() => { void loadData(); }} /> : null}
           {displayList.length === 0 ? (
+            loadFailed ? null :
             <View style={s.empty}>
               <Ionicons name="document-text-outline" size={52} color={COLORS.textMuted} />
-              <Text style={s.emptyTitle}>No handovers</Text>
+              <Text style={s.emptyTitle}>{t('guardHandover.noHandovers')}</Text>
               <Text style={s.emptyDesc}>
                 {tab === 'today' ? 'No handover logs for today yet.' : 'No history found.'}
               </Text>
               {tab === 'today' && (
                 <TouchableOpacity style={s.emptyBtn} onPress={openCreate}>
                   <Ionicons name="add" size={16} color="#fff" />
-                  <Text style={s.emptyBtnText}>Create Handover Log</Text>
+                  <Text style={s.emptyBtnText}>{t('guardHandover.createLog')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -404,7 +410,7 @@ export default function GuardHandoverScreen() {
           <View style={s.bottomSheet}>
             <View style={s.sheetHandle} />
             <View style={s.sheetHeaderRow}>
-              <Text style={s.sheetTitle}>New Handover Log</Text>
+              <Text style={s.sheetTitle}>{t('guardHandover.newLogTitle')}</Text>
               <TouchableOpacity onPress={() => setShowCreate(false)}>
                 <Ionicons name="close" size={22} color={COLORS.textMuted} />
               </TouchableOpacity>
@@ -416,7 +422,7 @@ export default function GuardHandoverScreen() {
               contentContainerStyle={s.sheetBody}
             >
               {/* Shift type */}
-              <Text style={s.fieldLabel}>Shift Type</Text>
+              <Text style={s.fieldLabel}>{t('guardHandover.shiftType')}</Text>
               <View style={s.shiftRow}>
                 {(['MORNING', 'AFTERNOON', 'NIGHT'] as ShiftType[]).map(st => {
                   const sm = SHIFT_META[st];
@@ -429,7 +435,7 @@ export default function GuardHandoverScreen() {
                     >
                       <Ionicons name={sm.icon} size={14} color={sel ? sm.color : COLORS.textMuted} />
                       <View>
-                        <Text style={[s.shiftChipLabel, sel && { color: sm.color }]}>{sm.label}</Text>
+                        <Text style={[s.shiftChipLabel, sel && { color: sm.color }]}>{t(sm.label)}</Text>
                         <Text style={s.shiftChipTime}>{sm.time}</Text>
                       </View>
                     </TouchableOpacity>
@@ -450,7 +456,7 @@ export default function GuardHandoverScreen() {
                     </TouchableOpacity>
                   )}
 
-                  <Text style={s.miniLabel}>Category</Text>
+                  <Text style={s.miniLabel}>{t('guardHandover.category')}</Text>
                   <View style={s.chipRow}>
                     {(Object.keys(CATEGORY_META) as ItemCategory[]).map(cat => {
                       const sel = item.category === cat;
@@ -466,7 +472,7 @@ export default function GuardHandoverScreen() {
                             color={sel ? GUARD_COLORS.accent : COLORS.textMuted}
                           />
                           <Text style={[s.miniChipText, sel && s.miniChipTextActive]}>
-                            {CATEGORY_META[cat].label}
+                            {t(CATEGORY_META[cat].label)}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -475,7 +481,7 @@ export default function GuardHandoverScreen() {
 
                   <TextInput
                     style={s.itemInput}
-                    placeholder="Describe the handover item…"
+                    placeholder={t('guardHandover.describePlaceholder')}
                     placeholderTextColor={COLORS.textMuted}
                     value={item.description}
                     onChangeText={v => updateItem(idx, { description: v })}
@@ -494,14 +500,14 @@ export default function GuardHandoverScreen() {
                             onPress={() => updateItem(idx, { priority: p })}
                           >
                             <Text style={[s.priBtnText, sel && { color: pm.color, fontWeight: '700' }]}>
-                              {pm.label}
+                              {t(pm.label)}
                             </Text>
                           </TouchableOpacity>
                         );
                       })}
                     </View>
                     <View style={s.resolvedRow}>
-                      <Text style={s.resolvedLabel}>Resolved</Text>
+                      <Text style={s.resolvedLabel}>{t('guardHandover.resolved')}</Text>
                       <Switch
                         value={item.resolvedBefore}
                         onValueChange={v => updateItem(idx, { resolvedBefore: v })}
@@ -518,14 +524,14 @@ export default function GuardHandoverScreen() {
                 onPress={() => setNewItems(prev => [...prev, { ...BLANK_ITEM }])}
               >
                 <Ionicons name="add-circle-outline" size={16} color={GUARD_COLORS.accent} />
-                <Text style={s.addItemBtnText}>Add Another Item</Text>
+                <Text style={s.addItemBtnText}>{t('guardHandover.addAnother')}</Text>
               </TouchableOpacity>
 
               {/* Notes */}
-              <Text style={[s.fieldLabel, { marginTop: 14 }]}>Notes (Optional)</Text>
+              <Text style={[s.fieldLabel, { marginTop: 14 }]}>{t('guardHandover.notesOptional')}</Text>
               <TextInput
                 style={[s.textInput, { height: 72, textAlignVertical: 'top' }]}
-                placeholder="Any additional notes for the incoming guard…"
+                placeholder={t('guardHandover.notesPlaceholder')}
                 placeholderTextColor={COLORS.textMuted}
                 value={newNotes}
                 onChangeText={setNewNotes}
@@ -551,7 +557,7 @@ export default function GuardHandoverScreen() {
                 ) : (
                   <>
                     <Ionicons name="send-outline" size={16} color="#fff" />
-                    <Text style={s.submitBtnText}>Submit Handover Log</Text>
+                    <Text style={s.submitBtnText}>{t('guardHandover.submit')}</Text>
                   </>
                 )}
               </TouchableOpacity>

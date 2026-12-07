@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
+import { t } from '@/utils/i18n';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   TextInput, ActivityIndicator, ScrollView, Modal,
@@ -27,13 +28,13 @@ interface ScanRecord {
 }
 
 const STATUS_META: Record<string, { label: string; color: string; bg: string; icon: keyof typeof Ionicons.glyphMap }> = {
-  EXPECTED:    { label: 'Expected',    color: '#D97706', bg: '#FEF3C7', icon: 'time' },
-  APPROVED:    { label: 'Approved',    color: '#059669', bg: '#D1FAE5', icon: 'checkmark-circle' },
-  CHECKED_IN:  { label: 'Inside Gate', color: '#2563EB', bg: '#DBEAFE', icon: 'enter' },
-  CHECKED_OUT: { label: 'Departed',    color: '#6B7280', bg: '#F3F4F6', icon: 'exit-outline' },
-  DENIED:      { label: 'Denied',      color: '#DC2626', bg: '#FEE2E2', icon: 'close-circle' },
-  REJECTED:    { label: 'Rejected',    color: '#DC2626', bg: '#FEE2E2', icon: 'ban' },
-  EXPIRED:     { label: 'Expired',     color: '#9CA3AF', bg: '#F3F4F6', icon: 'hourglass' },
+  EXPECTED:    { label: 'guardScan.expected',    color: '#D97706', bg: '#FEF3C7', icon: 'time' },
+  APPROVED:    { label: 'guardScan.approved',    color: '#059669', bg: '#D1FAE5', icon: 'checkmark-circle' },
+  CHECKED_IN:  { label: 'guardScan.insideGate', color: '#2563EB', bg: '#DBEAFE', icon: 'enter' },
+  CHECKED_OUT: { label: 'guardScan.departed',    color: '#6B7280', bg: '#F3F4F6', icon: 'exit-outline' },
+  DENIED:      { label: 'guardScan.denied',      color: '#DC2626', bg: '#FEE2E2', icon: 'close-circle' },
+  REJECTED:    { label: 'guardScan.rejected',    color: '#DC2626', bg: '#FEE2E2', icon: 'ban' },
+  EXPIRED:     { label: 'guardScan.expired',     color: '#9CA3AF', bg: '#F3F4F6', icon: 'hourglass' },
 };
 
 const TYPE_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
@@ -131,7 +132,7 @@ export default function GuardScanScreen() {
         updated = await visitorApprovalService.pollApprovalStatus(walkInPending.id);
         setWalkInError('');
       } catch (err: any) {
-        setWalkInError(err?.message || 'Could not refresh approval status. Retrying…');
+        setWalkInError(err?.message || t('guardScan.errRefresh'));
         return;
       }
       if (updated && updated.approvalStatus !== 'PENDING') {
@@ -145,8 +146,8 @@ export default function GuardScanScreen() {
   }, [walkInPending]);
 
   const handleWalkInSubmit = async () => {
-    if (!walkInName.trim()) { setWalkInError('Visitor name is required.'); return; }
-    if (!walkInFlat.trim()) { setWalkInError('Flat number is required to notify the resident.'); return; }
+    if (!walkInName.trim()) { setWalkInError(t('guardScan.errName')); return; }
+    if (!walkInFlat.trim()) { setWalkInError(t('guardScan.errFlatNotify')); return; }
     setWalkInError('');
     setWalkInSubmitting(true);
     try {
@@ -162,7 +163,7 @@ export default function GuardScanScreen() {
       });
       setWalkInPending({ ...pending, approvalStatus: pending.approvalStatus ?? 'PENDING' });
     } catch (err: any) {
-      setWalkInError(err?.message || 'Failed to send request. Try again.');
+      setWalkInError(err?.message || t('guardScan.errSend'));
     } finally {
       setWalkInSubmitting(false);
     }
@@ -185,8 +186,8 @@ export default function GuardScanScreen() {
   };
 
   const handleDeliverySendOtp = async () => {
-    if (!deliveryFlat.trim()) { setDeliveryOtpError('Enter the flat number.'); return; }
-    if (!deliveryCompany.trim()) { setDeliveryOtpError('Select a delivery company.'); return; }
+    if (!deliveryFlat.trim()) { setDeliveryOtpError(t('guardScan.errFlat')); return; }
+    if (!deliveryCompany.trim()) { setDeliveryOtpError(t('guardScan.errCompany')); return; }
     setDeliveryOtpError('');
     setDeliveryOtpLoading(true);
     try {
@@ -194,21 +195,21 @@ export default function GuardScanScreen() {
       setDeliveryMaskedPhone(res.maskedPhone ?? '');
       setDeliveryOtpSent(true);
     } catch (err: any) {
-      setDeliveryOtpError(err?.message || 'Failed to send OTP.');
+      setDeliveryOtpError(err?.message || t('guardScan.errSendOtp'));
     } finally {
       setDeliveryOtpLoading(false);
     }
   };
 
   const handleDeliveryVerifyOtp = async () => {
-    if (!deliveryOtpInput.trim()) { setDeliveryOtpError('Enter the OTP.'); return; }
+    if (!deliveryOtpInput.trim()) { setDeliveryOtpError(t('guardScan.errOtp')); return; }
     setDeliveryOtpError('');
     setDeliveryOtpLoading(true);
     try {
       await visitorService.verifyDeliveryOtp(deliveryFlat.trim(), deliveryOtpInput.trim());
       setDeliveryOtpSuccess(true);
       Vibration.vibrate([80, 60, 80, 60, 120]);
-      pushHistory({ code: `DLVRY-${deliveryFlat.trim()}`, visitorName: `${deliveryCompany} delivery`, action: 'OTP Entry', time: new Date(), ok: true });
+      pushHistory({ code: `DLVRY-${deliveryFlat.trim()}`, visitorName: t('guardScan.deliveryName', { company: deliveryCompany }), action: t('guardScan.actOtpEntry'), time: new Date(), ok: true });
     } catch (err: any) {
       setDeliveryOtpError(err?.message || 'OTP verification failed.');
     } finally {
@@ -218,7 +219,7 @@ export default function GuardScanScreen() {
 
   const handleStaffRequestOtp = async () => {
     const staffId = parseInt(staffIdInput.trim(), 10);
-    if (!staffId || isNaN(staffId)) { setStaffOtpError('Enter a valid Staff ID.'); return; }
+    if (!staffId || isNaN(staffId)) { setStaffOtpError(t('guardScan.errStaffId')); return; }
     setStaffOtpError('');
     setStaffOtpLoading(true);
     try {
@@ -226,7 +227,7 @@ export default function GuardScanScreen() {
       setStaffMaskedPhone(res.maskedPhone ?? '');
       setStaffOtpSent(true);
     } catch (err: any) {
-      setStaffOtpError(err?.message || 'Failed to send OTP.');
+      setStaffOtpError(err?.message || t('guardScan.errSendOtp'));
     } finally {
       setStaffOtpLoading(false);
     }
@@ -234,14 +235,14 @@ export default function GuardScanScreen() {
 
   const handleStaffVerifyOtp = async () => {
     const staffId = parseInt(staffIdInput.trim(), 10);
-    if (!staffOtpInput.trim()) { setStaffOtpError('Enter the OTP.'); return; }
+    if (!staffOtpInput.trim()) { setStaffOtpError(t('guardScan.errOtp')); return; }
     setStaffOtpError('');
     setStaffOtpLoading(true);
     try {
       await staffService.verifyDomesticOtp(staffId, staffOtpInput.trim());
       setStaffOtpSuccess(true);
       Vibration.vibrate([80, 60, 80, 60, 120]);
-      pushHistory({ code: `STAFF-${staffId}`, visitorName: `Staff #${staffId}`, action: 'OTP Entry', time: new Date(), ok: true });
+      pushHistory({ code: `STAFF-${staffId}`, visitorName: t('guardScan.staffName', { id: staffId }), action: t('guardScan.actOtpEntry'), time: new Date(), ok: true });
     } catch (err: any) {
       setStaffOtpError(err?.message || 'OTP verification failed.');
     } finally {
@@ -268,8 +269,8 @@ export default function GuardScanScreen() {
       Vibration.vibrate(80);
     } catch (err: any) {
       Vibration.vibrate([80, 60, 80]);
-      setLookupError(err?.message || 'No visitor pass matches this code.');
-      pushHistory({ code: trimmed, visitorName: '—', action: 'Not found', time: new Date(), ok: false });
+      setLookupError(err?.message || t('guardScan.errNoPass'));
+      pushHistory({ code: trimmed, visitorName: '—', action: t('guardScan.actNotFound'), time: new Date(), ok: false });
     } finally {
       setLoading(false);
     }
@@ -294,7 +295,7 @@ export default function GuardScanScreen() {
       }
       const updated = await visitorService.checkIn(result.id, 'Main Gate', guardName, photo);
       setResult(updated);
-      pushHistory({ code: result.passCode, visitorName: result.visitorName, action: 'Checked In', time: new Date(), ok: true });
+      pushHistory({ code: result.passCode, visitorName: result.visitorName, action: t('guardScan.actCheckedIn'), time: new Date(), ok: true });
       Vibration.vibrate([80, 60, 80, 60, 120]);
     } catch (err: any) {
       setActionError(err?.message || 'Check-in failed. Try again.');
@@ -309,7 +310,7 @@ export default function GuardScanScreen() {
     try {
       const updated = await visitorService.checkOut(result.id, 'Main Gate', guardName);
       setResult(updated);
-      pushHistory({ code: result.passCode, visitorName: result.visitorName, action: 'Checked Out', time: new Date(), ok: true });
+      pushHistory({ code: result.passCode, visitorName: result.visitorName, action: t('guardScan.actCheckedOut'), time: new Date(), ok: true });
       Vibration.vibrate(120);
     } catch (err: any) {
       setActionError(err?.message || 'Check-out failed. Try again.');
@@ -327,9 +328,9 @@ export default function GuardScanScreen() {
     try {
       const updated = await visitorService.denyEntry(result.id);
       setResult(updated);
-      pushHistory({ code: result.passCode, visitorName: result.visitorName, action: 'Denied', time: new Date(), ok: false });
+      pushHistory({ code: result.passCode, visitorName: result.visitorName, action: t('guardScan.denied'), time: new Date(), ok: false });
     } catch (err: any) {
-      setActionError(err?.message || 'Deny failed. Try again.');
+      setActionError(err?.message || t('guardScan.errDeny'));
     } finally {
       setActionLoading(false);
     }
@@ -355,13 +356,13 @@ export default function GuardScanScreen() {
       {/* Header */}
       <View style={s.header}>
         <View>
-          <Text style={s.headerTitle}>Gate Scanner</Text>
-          <Text style={s.headerSub}>Scan visitor QR pass or enter code manually</Text>
+          <Text style={s.headerTitle}>{t('guardScan.title')}</Text>
+          <Text style={s.headerSub}>{t('guardScan.subtitle')}</Text>
         </View>
         {result && (
           <TouchableOpacity style={s.clearBtn} onPress={resetScan} hitSlop={8}>
             <Ionicons name="refresh" size={18} color={GUARD_COLORS.accent} />
-            <Text style={s.clearBtnText}>New Scan</Text>
+            <Text style={s.clearBtnText}>{t('guardScan.newScan')}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -374,21 +375,21 @@ export default function GuardScanScreen() {
             onPress={() => setMode('scanner')}
           >
             <Ionicons name="qr-code" size={14} color={mode === 'scanner' ? '#fff' : COLORS.textMuted} />
-            <Text style={[s.toggleText, mode === 'scanner' && s.toggleTextActive]}>Camera</Text>
+            <Text style={[s.toggleText, mode === 'scanner' && s.toggleTextActive]}>{t('guardScan.camera')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[s.toggleBtn, mode === 'manual' && s.toggleBtnActive]}
             onPress={() => setMode('manual')}
           >
             <Ionicons name="keypad" size={14} color={mode === 'manual' ? '#fff' : COLORS.textMuted} />
-            <Text style={[s.toggleText, mode === 'manual' && s.toggleTextActive]}>Manual</Text>
+            <Text style={[s.toggleText, mode === 'manual' && s.toggleTextActive]}>{t('guardScan.manual')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[s.toggleBtn, mode === 'walkin' && { backgroundColor: '#059669', ...SHADOWS.sm }]}
             onPress={() => setMode('walkin')}
           >
             <Ionicons name="person-add" size={14} color={mode === 'walkin' ? '#fff' : COLORS.textMuted} />
-            <Text style={[s.toggleText, mode === 'walkin' && s.toggleTextActive]}>Walk-In</Text>
+            <Text style={[s.toggleText, mode === 'walkin' && s.toggleTextActive]}>{t('guardScan.walkIn')}</Text>
           </TouchableOpacity>
         </View>
         <View style={s.toggleRow}>
@@ -397,14 +398,14 @@ export default function GuardScanScreen() {
             onPress={() => setMode('staffotp')}
           >
             <Ionicons name="shield-checkmark" size={14} color={mode === 'staffotp' ? '#fff' : COLORS.textMuted} />
-            <Text style={[s.toggleText, mode === 'staffotp' && s.toggleTextActive]}>Staff OTP</Text>
+            <Text style={[s.toggleText, mode === 'staffotp' && s.toggleTextActive]}>{t('guardScan.staffOtp')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[s.toggleBtn, mode === 'deliveryotp' && { backgroundColor: '#D97706', ...SHADOWS.sm }]}
             onPress={() => setMode('deliveryotp')}
           >
             <Ionicons name="cube" size={14} color={mode === 'deliveryotp' ? '#fff' : COLORS.textMuted} />
-            <Text style={[s.toggleText, mode === 'deliveryotp' && s.toggleTextActive]}>Delivery OTP</Text>
+            <Text style={[s.toggleText, mode === 'deliveryotp' && s.toggleTextActive]}>{t('guardScan.deliveryOtp')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -437,7 +438,7 @@ export default function GuardScanScreen() {
                     accessibilityLabel="Toggle flashlight"
                   >
                     <Ionicons name={torchOn ? 'flashlight' : 'flashlight-outline'} size={18} color="#fff" />
-                    <Text style={s.torchBtnText}>{torchOn ? 'Light On' : 'Torch'}</Text>
+                    <Text style={s.torchBtnText}>{torchOn ? t('guardScan.lightOn') : t('guardScan.torch')}</Text>
                   </TouchableOpacity>
                   {/* Frame overlay */}
                   <View style={s.frameOverlay} pointerEvents="none">
@@ -447,22 +448,22 @@ export default function GuardScanScreen() {
                       <View style={[s.corner, s.cornerBL]} />
                       <View style={[s.corner, s.cornerBR]} />
                     </View>
-                    <Text style={s.frameHint}>Align QR code inside the frame</Text>
+                    <Text style={s.frameHint}>{t('guardScan.alignQr')}</Text>
                   </View>
                   {loading && (
                     <View style={s.cameraLoading}>
                       <ActivityIndicator size="large" color="#fff" />
-                      <Text style={s.cameraLoadingText}>Looking up pass…</Text>
+                      <Text style={s.cameraLoadingText}>{t('guardScan.lookingUp')}</Text>
                     </View>
                   )}
                 </View>
               ) : (
                 <View style={s.permissionBlock}>
                   <Ionicons name="camera-outline" size={48} color={COLORS.textMuted} />
-                  <Text style={s.permissionTitle}>Camera access needed</Text>
-                  <Text style={s.permissionSub}>Allow camera access to scan visitor QR passes</Text>
+                  <Text style={s.permissionTitle}>{t('guardScan.cameraNeeded')}</Text>
+                  <Text style={s.permissionSub}>{t('guardScan.cameraNeededSub')}</Text>
                   <TouchableOpacity style={s.permissionBtn} onPress={requestPermission}>
-                    <Text style={s.permissionBtnText}>Allow Camera</Text>
+                    <Text style={s.permissionBtnText}>{t('guardScan.allowCamera')}</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -472,7 +473,7 @@ export default function GuardScanScreen() {
           {/* Manual entry */}
           {mode === 'manual' && !result && (
             <View style={s.manualBlock}>
-              <Text style={s.manualLabel}>Pass Code or OTP</Text>
+              <Text style={s.manualLabel}>{t('guardScan.passCode')}</Text>
               <TextInput
                 style={s.manualInput}
                 placeholder="MANA-1234"
@@ -493,7 +494,7 @@ export default function GuardScanScreen() {
                   ? <ActivityIndicator size="small" color="#fff" />
                   : <>
                       <Ionicons name="search" size={16} color="#fff" />
-                      <Text style={s.verifyBtnText}>Verify Pass</Text>
+                      <Text style={s.verifyBtnText}>{t('guardScan.verifyPass')}</Text>
                     </>
                 }
               </TouchableOpacity>
@@ -508,21 +509,21 @@ export default function GuardScanScreen() {
                 {walkInPending.approvalStatus === 'APPROVED' && (
                   <View style={s.walkInApprovedBanner}>
                     <Ionicons name="checkmark-circle" size={18} color="#059669" />
-                    <Text style={s.walkInApprovedText}>Resident approved entry!</Text>
+                    <Text style={s.walkInApprovedText}>{t('guardScan.residentApproved')}</Text>
                   </View>
                 )}
                 {walkInPending.approvalStatus === 'DENIED' && (
                   <View style={s.walkInDeniedBanner}>
                     <Ionicons name="close-circle" size={18} color="#DC2626" />
                     <Text style={s.walkInDeniedText}>
-                      Resident denied entry.{walkInPending.denialReason ? ` Reason: ${walkInPending.denialReason}` : ''}
+                      {t('guardScan.residentDenied')}{walkInPending.denialReason ? ` ${t('guardScan.reason', { reason: walkInPending.denialReason })}` : ''}
                     </Text>
                   </View>
                 )}
                 {walkInPending.approvalStatus === 'PENDING' && (
                   <View style={s.walkInPendingRow}>
                     <ActivityIndicator size="small" color="#059669" />
-                    <Text style={s.walkInPendingText}>Waiting for resident decision…</Text>
+                    <Text style={s.walkInPendingText}>{t('guardScan.waitingDecision')}</Text>
                   </View>
                 )}
                 <View style={s.walkInVisitorInfo}>
@@ -532,7 +533,7 @@ export default function GuardScanScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={s.visitorName}>{walkInPending.visitorName}</Text>
                     <Text style={s.visitorType}>{walkInPending.purpose} · {walkInPending.passCode}</Text>
-                    {walkInPending.gate && <Text style={s.visitorType}>Gate: {walkInPending.gate}</Text>}
+                    {walkInPending.gate && <Text style={s.visitorType}>{t('guardScan.gate')}: {walkInPending.gate}</Text>}
                   </View>
                 </View>
                 {walkInPending.approvalStatus === 'APPROVED' && (
@@ -551,7 +552,7 @@ export default function GuardScanScreen() {
                           }
                         }
                         await visitorService.checkIn(walkInPending.id, 'Main Gate', guardName, photo);
-                        pushHistory({ code: walkInPending.passCode, visitorName: walkInPending.visitorName, action: 'Walk-In Checked In', time: new Date(), ok: true });
+                        pushHistory({ code: walkInPending.passCode, visitorName: walkInPending.visitorName, action: t('guardScan.actWalkInIn'), time: new Date(), ok: true });
                         Vibration.vibrate([80, 60, 80, 60, 120]);
                         resetWalkIn();
                         setMode('scanner');
@@ -565,7 +566,7 @@ export default function GuardScanScreen() {
                   >
                     {actionLoading
                       ? <ActivityIndicator size="small" color="#fff" />
-                      : <><Ionicons name="camera" size={18} color="#fff" /><Text style={s.walkInCheckInBtnText}>Check In + Photo</Text></>
+                      : <><Ionicons name="camera" size={18} color="#fff" /><Text style={s.walkInCheckInBtnText}>{t('guardScan.checkInPhoto')}</Text></>
                     }
                   </TouchableOpacity>
                 )}
@@ -576,37 +577,37 @@ export default function GuardScanScreen() {
                   </View>
                 ) : null}
                 <TouchableOpacity style={s.walkInCancelBtn} onPress={resetWalkIn}>
-                  <Text style={s.walkInCancelBtnText}>Cancel / New Request</Text>
+                  <Text style={s.walkInCancelBtnText}>{t('guardScan.cancelNew')}</Text>
                 </TouchableOpacity>
               </View>
             ) : (
               /* Walk-in form */
               <View style={s.walkInForm}>
-                <Text style={s.walkInFormTitle}>Walk-In Visitor Approval</Text>
-                <Text style={s.walkInFormSub}>Enter visitor details to notify the resident for Allow/Deny.</Text>
+                <Text style={s.walkInFormTitle}>{t('guardScan.walkInTitle')}</Text>
+                <Text style={s.walkInFormSub}>{t('guardScan.walkInSub')}</Text>
                 {walkInError ? (
                   <View style={s.errorBanner}>
                     <Ionicons name="alert-circle-outline" size={14} color={COLORS.error} />
                     <Text style={s.errorBannerText}>{walkInError}</Text>
                   </View>
                 ) : null}
-                <Text style={s.walkInLabel}>Visitor Name *</Text>
-                <TextInput style={s.walkInInput} placeholder="e.g. Ramesh Sharma" placeholderTextColor={COLORS.textMuted}
+                <Text style={s.walkInLabel}>{t('guardScan.visitorName')}</Text>
+                <TextInput style={s.walkInInput} placeholder={t('guardScan.namePlaceholder')} placeholderTextColor={COLORS.textMuted}
                   value={walkInName} onChangeText={setWalkInName} />
-                <Text style={s.walkInLabel}>Flat Number *</Text>
-                <TextInput style={s.walkInInput} placeholder="e.g. A-1204" autoCapitalize="characters"
+                <Text style={s.walkInLabel}>{t('guardScan.flatNumber')}</Text>
+                <TextInput style={s.walkInInput} placeholder={t('guardScan.flatPlaceholder')} autoCapitalize="characters"
                   placeholderTextColor={COLORS.textMuted} value={walkInFlat} onChangeText={setWalkInFlat} />
-                <Text style={s.walkInLabel}>Purpose</Text>
-                <TextInput style={s.walkInInput} placeholder="e.g. Guest, Delivery" placeholderTextColor={COLORS.textMuted}
+                <Text style={s.walkInLabel}>{t('guardScan.purpose')}</Text>
+                <TextInput style={s.walkInInput} placeholder={t('guardScan.purposePlaceholder')} placeholderTextColor={COLORS.textMuted}
                   value={walkInPurpose} onChangeText={setWalkInPurpose} />
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={s.walkInLabel}>Phone (Optional)</Text>
+                    <Text style={s.walkInLabel}>{t('guardScan.phoneOptional')}</Text>
                     <TextInput style={s.walkInInput} placeholder="9876543210" keyboardType="phone-pad"
                       placeholderTextColor={COLORS.textMuted} value={walkInPhone} onChangeText={setWalkInPhone} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={s.walkInLabel}>Vehicle (Optional)</Text>
+                    <Text style={s.walkInLabel}>{t('guardScan.vehicleOptional')}</Text>
                     <TextInput style={s.walkInInput} placeholder="KA-01-AB-1234" autoCapitalize="characters"
                       placeholderTextColor={COLORS.textMuted} value={walkInVehicle} onChangeText={setWalkInVehicle} />
                   </View>
@@ -618,7 +619,7 @@ export default function GuardScanScreen() {
                 >
                   {walkInSubmitting
                     ? <ActivityIndicator size="small" color="#fff" />
-                    : <><Ionicons name="notifications" size={18} color="#fff" /><Text style={s.walkInSubmitBtnText}>Notify Resident</Text></>
+                    : <><Ionicons name="notifications" size={18} color="#fff" /><Text style={s.walkInSubmitBtnText}>{t('guardScan.notifyResident')}</Text></>
                   }
                 </TouchableOpacity>
               </View>
@@ -628,7 +629,7 @@ export default function GuardScanScreen() {
           {/* Staff OTP flow */}
           {mode === 'staffotp' && (
             <View style={s.walkInForm}>
-              <Text style={s.walkInFormTitle}>Domestic Staff OTP Entry</Text>
+              <Text style={s.walkInFormTitle}>{t('guardScan.staffTitle')}</Text>
               <Text style={s.walkInFormSub}>
                 Send a one-time password to the resident to verify domestic staff arrival.
               </Text>
@@ -636,7 +637,7 @@ export default function GuardScanScreen() {
               {staffOtpSuccess ? (
                 <View style={s.walkInApprovedBanner}>
                   <Ionicons name="checkmark-circle" size={18} color="#059669" />
-                  <Text style={s.walkInApprovedText}>Entry confirmed! Attendance marked.</Text>
+                  <Text style={s.walkInApprovedText}>{t('guardScan.entryConfirmed')}</Text>
                 </View>
               ) : null}
 
@@ -649,10 +650,10 @@ export default function GuardScanScreen() {
 
               {!staffOtpSuccess && (
                 <>
-                  <Text style={s.walkInLabel}>Staff ID *</Text>
+                  <Text style={s.walkInLabel}>{t('guardScan.staffId')}</Text>
                   <TextInput
                     style={s.walkInInput}
-                    placeholder="Enter staff ID number"
+                    placeholder={t('guardScan.staffIdPlaceholder')}
                     keyboardType="numeric"
                     placeholderTextColor={COLORS.textMuted}
                     value={staffIdInput}
@@ -668,7 +669,7 @@ export default function GuardScanScreen() {
                     >
                       {staffOtpLoading
                         ? <ActivityIndicator size="small" color="#fff" />
-                        : <><Ionicons name="send" size={16} color="#fff" /><Text style={s.walkInSubmitBtnText}>Send OTP to Resident</Text></>
+                        : <><Ionicons name="send" size={16} color="#fff" /><Text style={s.walkInSubmitBtnText}>{t('guardScan.sendOtp')}</Text></>
                       }
                     </TouchableOpacity>
                   ) : (
@@ -679,7 +680,7 @@ export default function GuardScanScreen() {
                           OTP sent{staffMaskedPhone ? ` to ${staffMaskedPhone}` : ''}. Ask resident for the code.
                         </Text>
                       </View>
-                      <Text style={s.walkInLabel}>Enter OTP from Resident</Text>
+                      <Text style={s.walkInLabel}>{t('guardScan.enterOtp')}</Text>
                       <TextInput
                         style={[s.walkInInput, { fontSize: 22, letterSpacing: 8, textAlign: 'center', fontWeight: '800' }]}
                         placeholder="● ● ● ●"
@@ -696,7 +697,7 @@ export default function GuardScanScreen() {
                       >
                         {staffOtpLoading
                           ? <ActivityIndicator size="small" color="#fff" />
-                          : <><Ionicons name="checkmark-done" size={16} color="#fff" /><Text style={s.walkInSubmitBtnText}>Verify & Allow Entry</Text></>
+                          : <><Ionicons name="checkmark-done" size={16} color="#fff" /><Text style={s.walkInSubmitBtnText}>{t('guardScan.verifyAllow')}</Text></>
                         }
                       </TouchableOpacity>
                     </>
@@ -705,7 +706,7 @@ export default function GuardScanScreen() {
               )}
 
               <TouchableOpacity style={s.walkInCancelBtn} onPress={resetStaffOtp}>
-                <Text style={s.walkInCancelBtnText}>{staffOtpSuccess ? 'New Request' : 'Cancel'}</Text>
+                <Text style={s.walkInCancelBtnText}>{staffOtpSuccess ? t('guardScan.newRequest') : t('guardScan.cancel')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -713,7 +714,7 @@ export default function GuardScanScreen() {
           {/* Delivery OTP flow */}
           {mode === 'deliveryotp' && (
             <View style={s.walkInForm}>
-              <Text style={s.walkInFormTitle}>Delivery Express Entry</Text>
+              <Text style={s.walkInFormTitle}>{t('guardScan.deliveryTitle')}</Text>
               <Text style={s.walkInFormSub}>
                 Send a one-time password to the resident to confirm delivery arrival.
               </Text>
@@ -721,7 +722,7 @@ export default function GuardScanScreen() {
               {deliveryOtpSuccess ? (
                 <View style={s.walkInApprovedBanner}>
                   <Ionicons name="checkmark-circle" size={18} color="#059669" />
-                  <Text style={s.walkInApprovedText}>Delivery confirmed! Entry logged.</Text>
+                  <Text style={s.walkInApprovedText}>{t('guardScan.deliveryConfirmed')}</Text>
                 </View>
               ) : null}
 
@@ -734,10 +735,10 @@ export default function GuardScanScreen() {
 
               {!deliveryOtpSuccess && (
                 <>
-                  <Text style={s.walkInLabel}>Flat Number *</Text>
+                  <Text style={s.walkInLabel}>{t('guardScan.flatNumber')}</Text>
                   <TextInput
                     style={s.walkInInput}
-                    placeholder="e.g. A-1204"
+                    placeholder={t('guardScan.flatPlaceholder')}
                     autoCapitalize="characters"
                     placeholderTextColor={COLORS.textMuted}
                     value={deliveryFlat}
@@ -745,7 +746,7 @@ export default function GuardScanScreen() {
                     editable={!deliveryOtpSent}
                   />
 
-                  <Text style={s.walkInLabel}>Delivery Company *</Text>
+                  <Text style={s.walkInLabel}>{t('guardScan.deliveryCompany')}</Text>
                   <View style={s.companyChipRow}>
                     {['Swiggy', 'Zomato', 'Amazon', 'Blinkit', 'Zepto', 'Other'].map(c => (
                       <TouchableOpacity
@@ -767,7 +768,7 @@ export default function GuardScanScreen() {
                     >
                       {deliveryOtpLoading
                         ? <ActivityIndicator size="small" color="#fff" />
-                        : <><Ionicons name="send" size={16} color="#fff" /><Text style={s.walkInSubmitBtnText}>Send OTP to Resident</Text></>
+                        : <><Ionicons name="send" size={16} color="#fff" /><Text style={s.walkInSubmitBtnText}>{t('guardScan.sendOtp')}</Text></>
                       }
                     </TouchableOpacity>
                   ) : (
@@ -778,7 +779,7 @@ export default function GuardScanScreen() {
                           OTP sent{deliveryMaskedPhone ? ` to ${deliveryMaskedPhone}` : ''}. Ask resident for the code.
                         </Text>
                       </View>
-                      <Text style={s.walkInLabel}>Enter OTP from Resident</Text>
+                      <Text style={s.walkInLabel}>{t('guardScan.enterOtp')}</Text>
                       <TextInput
                         style={[s.walkInInput, { fontSize: 22, letterSpacing: 8, textAlign: 'center', fontWeight: '800' }]}
                         placeholder="● ● ● ●"
@@ -795,7 +796,7 @@ export default function GuardScanScreen() {
                       >
                         {deliveryOtpLoading
                           ? <ActivityIndicator size="small" color="#fff" />
-                          : <><Ionicons name="checkmark-done" size={16} color="#fff" /><Text style={s.walkInSubmitBtnText}>Verify & Allow Entry</Text></>
+                          : <><Ionicons name="checkmark-done" size={16} color="#fff" /><Text style={s.walkInSubmitBtnText}>{t('guardScan.verifyAllow')}</Text></>
                         }
                       </TouchableOpacity>
                     </>
@@ -804,7 +805,7 @@ export default function GuardScanScreen() {
               )}
 
               <TouchableOpacity style={s.walkInCancelBtn} onPress={resetDeliveryOtp}>
-                <Text style={s.walkInCancelBtnText}>{deliveryOtpSuccess ? 'New Delivery' : 'Cancel'}</Text>
+                <Text style={s.walkInCancelBtnText}>{deliveryOtpSuccess ? t('guardScan.newDelivery') : t('guardScan.cancel')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -823,7 +824,7 @@ export default function GuardScanScreen() {
               {/* Status banner */}
               <View style={[s.statusBanner, { backgroundColor: statusMeta.bg }]}>
                 <Ionicons name={statusMeta.icon} size={16} color={statusMeta.color} />
-                <Text style={[s.statusBannerText, { color: statusMeta.color }]}>{statusMeta.label}</Text>
+                <Text style={[s.statusBannerText, { color: statusMeta.color }]}>{t(statusMeta.label)}</Text>
                 <Text style={s.passCodeChip}>{result.passCode}</Text>
               </View>
 
@@ -841,24 +842,24 @@ export default function GuardScanScreen() {
               {/* Details grid */}
               <View style={s.detailGrid}>
                 {result.flatNumber && (
-                  <DetailCell icon="home-outline" label="Flat" value={result.flatNumber} />
+                  <DetailCell icon="home-outline" label={t('guardScan.flat')} value={result.flatNumber} />
                 )}
                 {result.vehicleNumber && (
-                  <DetailCell icon="car-outline" label="Vehicle" value={result.vehicleNumber} />
+                  <DetailCell icon="car-outline" label={t('guardScan.vehicle')} value={result.vehicleNumber} />
                 )}
                 {result.residentName && (
-                  <DetailCell icon="person-circle-outline" label="Resident" value={result.residentName} />
+                  <DetailCell icon="person-circle-outline" label={t('guardScan.resident')} value={result.residentName} />
                 )}
                 {result.expectedAt && (
-                  <DetailCell icon="time-outline" label="Expected"
+                  <DetailCell icon="time-outline" label={t('guardScan.expected')}
                     value={new Date(result.expectedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} />
                 )}
                 {result.checkedInAt && (
-                  <DetailCell icon="enter-outline" label="Entered"
+                  <DetailCell icon="enter-outline" label={t('guardScan.entered')}
                     value={new Date(result.checkedInAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} />
                 )}
                 {result.gateIn && (
-                  <DetailCell icon="location-outline" label="Gate" value={result.gateIn} />
+                  <DetailCell icon="location-outline" label={t('guardScan.gate')} value={result.gateIn} />
                 )}
               </View>
 
@@ -867,9 +868,9 @@ export default function GuardScanScreen() {
                 <View style={s.terminalNote}>
                   <Ionicons name="information-circle-outline" size={15} color={COLORS.textMuted} />
                   <Text style={s.terminalNoteText}>
-                    {result.status === 'CHECKED_OUT' && 'Visitor has already departed.'}
-                    {(result.status === 'DENIED' || result.status === 'REJECTED') && 'This pass has been denied. No entry allowed.'}
-                    {result.status === 'EXPIRED' && 'Pass has expired.'}
+                    {result.status === 'CHECKED_OUT' && t('guardScan.alreadyDeparted')}
+                    {(result.status === 'DENIED' || result.status === 'REJECTED') && t('guardScan.passDenied')}
+                    {result.status === 'EXPIRED' && t('guardScan.passExpired')}
                   </Text>
                 </View>
               )}
@@ -893,7 +894,7 @@ export default function GuardScanScreen() {
                       activeOpacity={0.85}
                     >
                       <Ionicons name="close-circle" size={18} color="#DC2626" />
-                      <Text style={s.denyBtnText}>Deny</Text>
+                      <Text style={s.denyBtnText}>{t('guardScan.deny')}</Text>
                     </TouchableOpacity>
                   )}
                   {canCheckIn && (
@@ -907,7 +908,7 @@ export default function GuardScanScreen() {
                         ? <ActivityIndicator size="small" color="#fff" />
                         : <>
                             <Ionicons name="camera" size={18} color="#fff" />
-                            <Text style={s.checkInBtnText}>Check In + Photo</Text>
+                            <Text style={s.checkInBtnText}>{t('guardScan.checkInPhoto')}</Text>
                           </>
                       }
                     </TouchableOpacity>
@@ -923,7 +924,7 @@ export default function GuardScanScreen() {
                         ? <ActivityIndicator size="small" color="#fff" />
                         : <>
                             <Ionicons name="exit-outline" size={18} color={GUARD_COLORS.accent} />
-                            <Text style={s.checkOutBtnText}>Check Out</Text>
+                            <Text style={s.checkOutBtnText}>{t('guardScan.checkOut')}</Text>
                           </>
                       }
                     </TouchableOpacity>
@@ -936,7 +937,7 @@ export default function GuardScanScreen() {
           {/* Session scan history */}
           {history.length > 0 && (
             <View style={s.historyBlock}>
-              <Text style={s.historyTitle}>This Session</Text>
+              <Text style={s.historyTitle}>{t('guardScan.thisSession')}</Text>
               {history.map((rec, i) => (
                 <View key={i} style={s.historyRow}>
                   <View style={[s.historyDot, { backgroundColor: rec.ok ? '#059669' : '#DC2626' }]} />
@@ -966,13 +967,13 @@ export default function GuardScanScreen() {
         <TouchableOpacity style={s.modalOverlay} onPress={() => setConfirmDenyVisible(false)} activeOpacity={1} />
         <View style={s.confirmSheet}>
           <View style={s.sheetHandle} />
-          <Text style={s.confirmTitle}>Deny Entry</Text>
-          <Text style={s.confirmMsg}>Turn away {result?.visitorName ?? 'this visitor'}?</Text>
+          <Text style={s.confirmTitle}>{t('guardScan.denyEntry')}</Text>
+          <Text style={s.confirmMsg}>{t('guardScan.turnAway', { name: result?.visitorName ?? t('guardScan.thisVisitor') })}</Text>
           <TouchableOpacity style={s.confirmDangerBtn} onPress={doDeny}>
-            <Text style={s.confirmDangerBtnText}>Deny Entry</Text>
+            <Text style={s.confirmDangerBtnText}>{t('guardScan.denyEntry')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={s.confirmCancelBtn} onPress={() => setConfirmDenyVisible(false)}>
-            <Text style={s.confirmCancelBtnText}>Cancel</Text>
+            <Text style={s.confirmCancelBtnText}>{t('guardScan.cancel')}</Text>
           </TouchableOpacity>
         </View>
       </Modal>

@@ -1,4 +1,5 @@
 import { ANIMATED_USE_NATIVE_DRIVER } from '@/utils/animationConfig';
+import { t } from '@/utils/i18n';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
@@ -27,12 +28,12 @@ type Phase = 'idle' | 'countdown' | 'active';
 type IoniconsName = keyof typeof Ionicons.glyphMap;
 
 const PANIC_TYPES: { key: string; label: string; icon: IoniconsName; color: string }[] = [
-  { key: 'FIRE',       label: 'Fire',            icon: 'flame-outline',        color: '#EF4444' },
-  { key: 'FIGHT',      label: 'Fight/Violence',  icon: 'alert-circle-outline', color: '#D97706' },
-  { key: 'MEDICAL',    label: 'Medical',         icon: 'medkit-outline',       color: '#3B82F6' },
-  { key: 'INTRUSION',  label: 'Intrusion',       icon: 'shield-outline',       color: '#7C3AED' },
-  { key: 'SUSPICIOUS', label: 'Suspicious',      icon: 'eye-outline',          color: '#059669' },
-  { key: 'OTHER',      label: 'Other',           icon: 'megaphone-outline',    color: '#6B7280' },
+  { key: 'FIRE',       label: 'guardSos.fire',            icon: 'flame-outline',        color: '#EF4444' },
+  { key: 'FIGHT',      label: 'guardSos.fight',  icon: 'alert-circle-outline', color: '#D97706' },
+  { key: 'MEDICAL',    label: 'guardSos.medical',         icon: 'medkit-outline',       color: '#3B82F6' },
+  { key: 'INTRUSION',  label: 'guardSos.intrusion',       icon: 'shield-outline',       color: '#7C3AED' },
+  { key: 'SUSPICIOUS', label: 'guardSos.suspicious',      icon: 'eye-outline',          color: '#059669' },
+  { key: 'OTHER',      label: 'guardSos.other',           icon: 'megaphone-outline',    color: '#6B7280' },
 ];
 
 const LOCATION_CHIPS = [
@@ -78,7 +79,7 @@ function CountdownScreen({ countdown, panicType, onCancel }: CountdownScreenProp
   return (
     <SafeAreaView style={cd.container}>
       <View style={cd.wrap}>
-        <Text style={cd.title}>Sending SOS in</Text>
+        <Text style={cd.title}>{t('guardSos.sendingIn')}</Text>
         <Animated.View style={[cd.ring, { transform: [{ scale }], borderColor: type.color }]}>
           <View style={[cd.innerCircle, { backgroundColor: type.color }]}>
             <Text style={cd.num}>{countdown}</Text>
@@ -86,11 +87,11 @@ function CountdownScreen({ countdown, panicType, onCancel }: CountdownScreenProp
         </Animated.View>
         <View style={[cd.typeBadge, { borderColor: type.color }]}>
           <Ionicons name={type.icon} size={14} color={type.color} />
-          <Text style={[cd.typeBadgeText, { color: type.color }]}>{type.label}</Text>
+          <Text style={[cd.typeBadgeText, { color: type.color }]}>{t(type.label)}</Text>
         </View>
-        <Text style={cd.hint}>Tap cancel to abort</Text>
+        <Text style={cd.hint}>{t('guardSos.tapCancel')}</Text>
         <TouchableOpacity style={cd.cancelBtn} onPress={onCancel}>
-          <Text style={cd.cancelBtnText}>Cancel</Text>
+          <Text style={cd.cancelBtnText}>{t('guardSos.cancel')}</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -121,12 +122,12 @@ function ActiveSosScreen({ incident, panicType, location, notes, resolving, onRe
           </View>
         </Animated.View>
 
-        <Text style={ac.title}>SOS ALERT ACTIVE</Text>
-        <Text style={ac.sub}>Security team and management have been notified.</Text>
+        <Text style={ac.title}>{t('guardSos.active')}</Text>
+        <Text style={ac.sub}>{t('guardSos.notified')}</Text>
 
         <View style={[ac.typeBadge, { borderColor: type.color, backgroundColor: type.color + '22' }]}>
           <Ionicons name={type.icon} size={14} color={type.color} />
-          <Text style={[ac.typeBadgeText, { color: type.color }]}>{type.label}</Text>
+          <Text style={[ac.typeBadgeText, { color: type.color }]}>{t(type.label)}</Text>
         </View>
 
         {!!location && (
@@ -141,14 +142,14 @@ function ActiveSosScreen({ incident, panicType, location, notes, resolving, onRe
 
         {incident && (
           <View style={ac.idBox}>
-            <Text style={ac.idLabel}>INCIDENT</Text>
+            <Text style={ac.idLabel}>{t('guardSos.incident')}</Text>
             <Text style={ac.idValue}>#{incident.id} · {incident.status}</Text>
           </View>
         )}
 
         <View style={ac.helpBox}>
           <Ionicons name="radio-outline" size={14} color={DARK_MUTED} />
-          <Text style={ac.helpText}>Stay calm. Keep your radio open for dispatch instructions.</Text>
+          <Text style={ac.helpText}>{t('guardSos.stayCalm')}</Text>
         </View>
 
         <TouchableOpacity
@@ -161,7 +162,7 @@ function ActiveSosScreen({ incident, panicType, location, notes, resolving, onRe
           ) : (
             <>
               <Ionicons name="checkmark-circle-outline" size={18} color="#fff" />
-              <Text style={ac.resolveBtnText}>Mark as Resolved</Text>
+              <Text style={ac.resolveBtnText}>{t('guardSos.markResolved')}</Text>
             </>
           )}
         </TouchableOpacity>
@@ -289,13 +290,13 @@ export default function GuardSosScreen() {
           <TouchableOpacity style={s.overlay} onPress={() => setConfirmResolveVisible(false)} activeOpacity={1} />
           <View style={s.confirmSheet}>
             <View style={s.sheetHandle} />
-            <Text style={s.confirmTitle}>Resolve Alert?</Text>
-            <Text style={s.confirmMsg}>Only resolve if the situation is fully under control.</Text>
+            <Text style={s.confirmTitle}>{t('guardSos.resolveQ')}</Text>
+            <Text style={s.confirmMsg}>{t('guardSos.resolveWarn')}</Text>
             <TouchableOpacity style={s.confirmResolveBtn} onPress={doResolve}>
-              <Text style={s.confirmResolveBtnText}>Resolve Alert</Text>
+              <Text style={s.confirmResolveBtnText}>{t('guardSos.resolveAlert')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={s.confirmCancelBtn} onPress={() => setConfirmResolveVisible(false)}>
-              <Text style={s.confirmCancelBtnText}>Keep Active</Text>
+              <Text style={s.confirmCancelBtnText}>{t('guardSos.keepActive')}</Text>
             </TouchableOpacity>
           </View>
         </Modal>
@@ -316,8 +317,8 @@ export default function GuardSosScreen() {
           {/* Header */}
           <View style={s.headerRow}>
             <View>
-              <Text style={s.title}>Emergency SOS</Text>
-              <Text style={s.sub}>For genuine emergencies only — alerts the response team immediately.</Text>
+              <Text style={s.title}>{t('guardSos.title')}</Text>
+              <Text style={s.sub}>{t('guardSos.sub')}</Text>
             </View>
           </View>
 
@@ -325,7 +326,7 @@ export default function GuardSosScreen() {
           {resolveSuccess && (
             <View style={s.successBanner}>
               <Ionicons name="checkmark-circle" size={16} color="#059669" />
-              <Text style={s.successBannerText}>Alert marked as resolved. Team has been notified.</Text>
+              <Text style={s.successBannerText}>{t('guardSos.resolvedBanner')}</Text>
             </View>
           )}
 
@@ -354,25 +355,25 @@ export default function GuardSosScreen() {
           )}
 
           {/* Incident type */}
-          <Text style={s.sectionLabel}>Incident Type</Text>
+          <Text style={s.sectionLabel}>{t('guardSos.incidentType')}</Text>
           <View style={s.typeGrid}>
-            {PANIC_TYPES.map(t => {
-              const sel = panicType === t.key;
+            {PANIC_TYPES.map(kind => {
+              const sel = panicType === kind.key;
               return (
                 <TouchableOpacity
-                  key={t.key}
-                  style={[s.typeBtn, sel && { borderColor: t.color, backgroundColor: t.color + '18' }]}
-                  onPress={() => setPanicType(t.key)}
+                  key={kind.key}
+                  style={[s.typeBtn, sel && { borderColor: kind.color, backgroundColor: kind.color + '18' }]}
+                  onPress={() => setPanicType(kind.key)}
                 >
-                  <Ionicons name={t.icon} size={22} color={sel ? t.color : DARK_MUTED} />
-                  <Text style={[s.typeBtnText, sel && { color: t.color, fontWeight: '700' }]}>{t.label}</Text>
+                  <Ionicons name={kind.icon} size={22} color={sel ? kind.color : DARK_MUTED} />
+                  <Text style={[s.typeBtnText, sel && { color: kind.color, fontWeight: '700' }]}>{t(kind.label)}</Text>
                 </TouchableOpacity>
               );
             })}
           </View>
 
           {/* Location chips */}
-          <Text style={s.sectionLabel}>Location</Text>
+          <Text style={s.sectionLabel}>{t('guardSos.location')}</Text>
           <ScrollView
             horizontal showsHorizontalScrollIndicator={false}
             contentContainerStyle={s.chipRow}
@@ -392,17 +393,17 @@ export default function GuardSosScreen() {
           </ScrollView>
           <TextInput
             style={s.input}
-            placeholder="Or type exact location..."
+            placeholder={t('guardSos.customLocation')}
             placeholderTextColor={DARK_MUTED}
             value={LOCATION_CHIPS.includes(location) ? '' : location}
             onChangeText={setLocation}
           />
 
           {/* Notes */}
-          <Text style={s.sectionLabel}>Notes (Optional)</Text>
+          <Text style={s.sectionLabel}>{t('guardSos.notesOptional')}</Text>
           <TextInput
             style={[s.input, s.textarea]}
-            placeholder="Briefly describe the situation..."
+            placeholder={t('guardSos.notesPlaceholder')}
             placeholderTextColor={DARK_MUTED}
             value={notes}
             onChangeText={setNotes}
@@ -419,7 +420,7 @@ export default function GuardSosScreen() {
           >
             <View style={[s.sosBtnInner, { backgroundColor: selectedType.color }]}>
               <Ionicons name="alert-circle" size={36} color="#fff" />
-              <Text style={s.sosBtnLabel}>SEND SOS</Text>
+              <Text style={s.sosBtnLabel}>{t('guardSos.sendSos')}</Text>
               <Text style={s.sosBtnSub}>{COUNTDOWN_SECS}s countdown · tap to start</Text>
             </View>
           </TouchableOpacity>

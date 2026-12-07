@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
-  ActivityIndicator, Image, RefreshControl,
+  ActivityIndicator, Image, RefreshControl, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { t } from '@/utils/i18n';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { COLORS, SHADOWS, RADIUS, SPACING } from '@/constants/config';
@@ -12,12 +14,12 @@ import { THEME } from '@/constants/theme';
 import { cctvService, Camera, CameraLocation, CameraStatus } from '@/services/cctvService';
 
 const LOCATION_META: Record<CameraLocation, { icon: keyof typeof Ionicons.glyphMap; label: string }> = {
-  MAIN_GATE:  { icon: 'enter-outline',         label: 'Main Gate'   },
-  EXIT_GATE:  { icon: 'exit-outline',          label: 'Exit Gate'   },
-  PARKING:    { icon: 'car-outline',           label: 'Parking'     },
-  LOBBY:      { icon: 'business-outline',      label: 'Lobby'       },
-  CORRIDOR:   { icon: 'git-merge-outline',     label: 'Corridor'    },
-  PLAYGROUND: { icon: 'football-outline',      label: 'Playground'  },
+  MAIN_GATE:  { icon: 'enter-outline',         label: 'guardCctv.mainGate'   },
+  EXIT_GATE:  { icon: 'exit-outline',          label: 'guardCctv.exitGate'   },
+  PARKING:    { icon: 'car-outline',           label: 'guardCctv.parking'     },
+  LOBBY:      { icon: 'business-outline',      label: 'guardCctv.lobby'       },
+  CORRIDOR:   { icon: 'git-merge-outline',     label: 'guardCctv.corridor'    },
+  PLAYGROUND: { icon: 'football-outline',      label: 'guardCctv.playground'  },
 };
 
 const STATUS_META: Record<CameraStatus, { color: string; label: string }> = {
@@ -30,8 +32,8 @@ const STATUS_META: Record<CameraStatus, { color: string; label: string }> = {
 function formatSnapshotTime(iso?: string) {
   if (!iso) return null;
   const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return t('guardCctv.justNow');
+  if (mins < 60) return t('guardCctv.minutesAgo', { count: mins });
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
@@ -42,7 +44,7 @@ export default function CCTVScreen() {
   const [capturingId, setCapturingId] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const { data: raw, isLoading, refetch } = useQuery<Camera[]>({
+  const { data: raw, isLoading, isError, refetch } = useQuery<Camera[]>({
     queryKey: ['guard', 'cameras'],
     queryFn: () => cctvService.getCameras(),
     staleTime: 60_000,
@@ -66,6 +68,8 @@ export default function CCTVScreen() {
       if (result) {
         setSnapshots(prev => ({ ...prev, [camera.id]: result }));
       }
+    } catch {
+      Alert.alert(t('guardCctv.snapshotFailed'));
     } finally {
       setCapturingId(null);
     }
@@ -88,7 +92,7 @@ export default function CCTVScreen() {
           {item.isNightMode && (
             <View style={s.nightBadge}>
               <Ionicons name="moon-outline" size={10} color="#7C3AED" />
-              <Text style={s.nightBadgeText}>Night</Text>
+              <Text style={s.nightBadgeText}>{t('guardCctv.night')}</Text>
             </View>
           )}
         </View>
@@ -96,7 +100,7 @@ export default function CCTVScreen() {
         {/* Location badge */}
         <View style={s.locRow}>
           <Ionicons name={loc.icon} size={11} color={COLORS.textMuted} />
-          <Text style={s.locText}>{loc.label}</Text>
+          <Text style={s.locText}>{LOCATION_META[item.location] ? t(loc.label) : loc.label}</Text>
         </View>
 
         {/* Snapshot area */}
@@ -104,14 +108,14 @@ export default function CCTVScreen() {
           {isOffline ? (
             <View style={s.offlineOverlay}>
               <Ionicons name="videocam-off-outline" size={28} color="#EF4444" />
-              <Text style={s.offlineText}>{item.status === 'MAINTENANCE' ? 'Under Maintenance' : 'Camera Offline'}</Text>
+              <Text style={s.offlineText}>{item.status === 'MAINTENANCE' ? t('guardCctv.underMaintenance') : t('guardCctv.cameraOffline')}</Text>
             </View>
           ) : snap?.url ? (
             <Image source={{ uri: snap.url }} style={s.snapImage} resizeMode="cover" />
           ) : (
             <View style={s.snapPlaceholder}>
               <Ionicons name="videocam-outline" size={28} color="#475569" />
-              <Text style={s.snapPlaceholderText}>Tap to capture snapshot</Text>
+              <Text style={s.snapPlaceholderText}>{t('guardCctv.tapCapture')}</Text>
             </View>
           )}
           {lastSnap && !isOffline && (
@@ -133,7 +137,7 @@ export default function CCTVScreen() {
           ) : (
             <>
               <Text style={[s.captureBtnText, isOffline && s.captureBtnTextDisabled]}>
-                📷 {snap ? 'Refresh Snapshot' : 'Capture Snapshot'}
+                📷 {snap ? t('guardCctv.refreshSnapshot') : t('guardCctv.captureSnapshot')}
               </Text>
             </>
           )}
@@ -148,7 +152,7 @@ export default function CCTVScreen() {
         <TouchableOpacity onPress={() => router.back()} style={s.headerBtn} hitSlop={8}>
           <Ionicons name="arrow-back" size={22} color="#E2E8F0" />
         </TouchableOpacity>
-        <Text style={s.headerTitle}>CCTV Monitor</Text>
+        <Text style={s.headerTitle}>{t('guardCctv.title')}</Text>
         <TouchableOpacity onPress={onRefresh} style={s.headerBtn} hitSlop={8} disabled={refreshing}>
           {refreshing
             ? <ActivityIndicator size="small" color="#94A3B8" />
@@ -161,21 +165,21 @@ export default function CCTVScreen() {
       <View style={s.statusBar}>
         <View style={s.statusItem}>
           <View style={[s.statusDot, { backgroundColor: '#22C55E' }]} />
-          <Text style={s.statusBarText}>{onlineCount} Online</Text>
+          <Text style={s.statusBarText}>{t('guardCctv.onlineCount', { count: onlineCount })}</Text>
         </View>
         {offlineCount > 0 && (
           <View style={s.statusItem}>
             <View style={[s.statusDot, { backgroundColor: '#EF4444' }]} />
-            <Text style={s.statusBarText}>{offlineCount} Offline</Text>
+            <Text style={s.statusBarText}>{t('guardCctv.offlineCount', { count: offlineCount })}</Text>
           </View>
         )}
         {maintenanceCount > 0 && (
           <View style={s.statusItem}>
             <View style={[s.statusDot, { backgroundColor: '#F59E0B' }]} />
-            <Text style={s.statusBarText}>{maintenanceCount} Maintenance</Text>
+            <Text style={s.statusBarText}>{t('guardCctv.maintenanceCount', { count: maintenanceCount })}</Text>
           </View>
         )}
-        <Text style={s.cameraCount}>{cameras.length} cameras</Text>
+        <Text style={s.cameraCount}>{t('guardCctv.cameraTotal', { total: cameras.length })}</Text>
       </View>
 
       {isLoading ? (
@@ -190,10 +194,11 @@ export default function CCTVScreen() {
           contentContainerStyle={s.grid}
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#94A3B8" />}
+          ListEmptyComponent={isError ? <LoadFailed onRetry={() => { void refetch(); }} /> : undefined}
           ListFooterComponent={
             <View style={s.footer}>
               <Ionicons name="information-circle-outline" size={13} color="#475569" />
-              <Text style={s.footerText}>Snapshots are taken on-demand. Live stream available in security room.</Text>
+              <Text style={s.footerText}>{t('guardCctv.footer')}</Text>
             </View>
           }
         />
