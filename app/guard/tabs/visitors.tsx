@@ -17,6 +17,7 @@ import {
   type VisitorAnalyticsDto,
 } from '@/services/visitorService';
 import { useAuth } from '@/hooks/useAuth';
+import { t } from '@/utils/i18n';
 import { offlineSyncService } from '@/services/offlineSyncService';
 import { backgroundSync } from '@/services/backgroundSync';
 import { offlineGateEngine } from '@/services/offlineGateEngine';
@@ -30,13 +31,13 @@ type ActionType = 'checkIn' | 'checkOut' | 'deny';
 // ─────────────── Constants ───────────────
 
 const STATUS_META: Record<string, { label: string; color: string; bg: string; icon: IoniconsName }> = {
-  EXPECTED:    { label: 'Expected',  color: '#D97706', bg: '#FEF3C7', icon: 'time-outline' },
-  CHECKED_IN:  { label: 'Inside',    color: '#059669', bg: '#D1FAE5', icon: 'checkmark-circle' },
-  CHECKED_OUT: { label: 'Left',      color: '#6B7280', bg: '#F3F4F6', icon: 'exit-outline' },
-  DENIED:      { label: 'Denied',    color: '#EF4444', bg: '#FEE2E2', icon: 'close-circle' },
-  REJECTED:    { label: 'Rejected',  color: '#EF4444', bg: '#FEE2E2', icon: 'close-circle' },
-  EXPIRED:     { label: 'Expired',   color: '#6B7280', bg: '#F3F4F6', icon: 'alert-circle-outline' },
-  CANCELLED:   { label: 'Cancelled', color: '#6B7280', bg: '#F3F4F6', icon: 'close-outline' },
+  EXPECTED:    { label: 'guardVisitors.statusExpected',  color: '#D97706', bg: '#FEF3C7', icon: 'time-outline' },
+  CHECKED_IN:  { label: 'guardVisitors.statusInside',    color: '#059669', bg: '#D1FAE5', icon: 'checkmark-circle' },
+  CHECKED_OUT: { label: 'guardVisitors.statusLeft',      color: '#6B7280', bg: '#F3F4F6', icon: 'exit-outline' },
+  DENIED:      { label: 'guardVisitors.statusDenied',    color: '#EF4444', bg: '#FEE2E2', icon: 'close-circle' },
+  REJECTED:    { label: 'guardVisitors.statusRejected',  color: '#EF4444', bg: '#FEE2E2', icon: 'close-circle' },
+  EXPIRED:     { label: 'guardVisitors.statusExpired',   color: '#6B7280', bg: '#F3F4F6', icon: 'alert-circle-outline' },
+  CANCELLED:   { label: 'guardVisitors.statusCancelled', color: '#6B7280', bg: '#F3F4F6', icon: 'close-outline' },
 };
 
 const PURPOSE_ICONS: Record<string, IoniconsName> = {
@@ -121,7 +122,7 @@ function VisitorCard({ item, loadingAction, onCheckIn, onCheckOut, onDenyPress }
             {isExpected && !!item.residentId && (
               <View style={c.approvedBadge}>
                 <Ionicons name="shield-checkmark" size={9} color={COLORS.success} />
-                <Text style={c.approvedText}>Pre-approved</Text>
+                <Text style={c.approvedText}>{t('guardVisitors.preApproved')}</Text>
               </View>
             )}
           </View>
@@ -170,7 +171,7 @@ function VisitorCard({ item, loadingAction, onCheckIn, onCheckOut, onDenyPress }
         <View style={c.right}>
           <View style={[c.statusPill, { backgroundColor: meta.bg }]}>
             <Ionicons name={meta.icon} size={11} color={meta.color} />
-            <Text style={[c.statusText, { color: meta.color }]}>{meta.label}</Text>
+            <Text style={[c.statusText, { color: meta.color }]}>{t(meta.label)}</Text>
           </View>
           {isIn ? (
             <Text style={c.dwellText}>{dwellStr(item.checkedInAt)}</Text>
@@ -216,7 +217,7 @@ function VisitorCard({ item, loadingAction, onCheckIn, onCheckOut, onDenyPress }
           >
             {loadingAction === 'checkIn'
               ? <ActivityIndicator size="small" color="#fff" />
-              : <><Ionicons name="checkmark" size={15} color="#fff" /><Text style={c.actionTextPrimary}>Check In</Text></>
+              : <><Ionicons name="checkmark" size={15} color="#fff" /><Text style={c.actionTextPrimary}>{t('guardVisitors.checkIn')}</Text></>
             }
           </TouchableOpacity>
           <TouchableOpacity
@@ -226,7 +227,7 @@ function VisitorCard({ item, loadingAction, onCheckIn, onCheckOut, onDenyPress }
           >
             {loadingAction === 'deny'
               ? <ActivityIndicator size="small" color={COLORS.error} />
-              : <><Ionicons name="close" size={15} color={COLORS.error} /><Text style={c.actionTextDanger}>Deny</Text></>
+              : <><Ionicons name="close" size={15} color={COLORS.error} /><Text style={c.actionTextDanger}>{t('guardVisitors.deny')}</Text></>
             }
           </TouchableOpacity>
         </View>
@@ -240,7 +241,7 @@ function VisitorCard({ item, loadingAction, onCheckIn, onCheckOut, onDenyPress }
           >
             {loadingAction === 'checkOut'
               ? <ActivityIndicator size="small" color={GUARD_COLORS.accent} />
-              : <><Ionicons name="exit-outline" size={15} color={GUARD_COLORS.accent} /><Text style={c.actionTextOutline}>Check Out</Text></>
+              : <><Ionicons name="exit-outline" size={15} color={GUARD_COLORS.accent} /><Text style={c.actionTextOutline}>{t('guardVisitors.checkOut')}</Text></>
             }
           </TouchableOpacity>
         </View>
@@ -462,11 +463,11 @@ export default function GuardVisitorsScreen() {
   const searchHeight = searchAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 52] });
 
   const FILTERS: { key: FilterKey; label: string }[] = [
-    { key: 'all',      label: 'All' },
-    { key: 'expected', label: 'Expected' },
-    { key: 'in',       label: 'Inside' },
-    { key: 'out',      label: 'Left' },
-    { key: 'denied',   label: 'Denied' },
+    { key: 'all',      label: t('guardVisitors.filterAll') },
+    { key: 'expected', label: t('guardVisitors.statusExpected') },
+    { key: 'in',       label: t('guardVisitors.statusInside') },
+    { key: 'out',      label: t('guardVisitors.statusLeft') },
+    { key: 'denied',   label: t('guardVisitors.statusDenied') },
   ];
 
   return (
@@ -474,7 +475,7 @@ export default function GuardVisitorsScreen() {
       {/* Header */}
       <View style={s.header}>
         <View>
-          <Text style={s.headerTitle}>Visitor Log</Text>
+          <Text style={s.headerTitle}>{t('guardVisitors.visitorLog')}</Text>
           <Text style={s.headerSub}>
             {loading ? 'Loading…' : `${visitors.length} passes today`}
           </Text>
@@ -498,7 +499,7 @@ export default function GuardVisitorsScreen() {
           <Ionicons name="search-outline" size={16} color={COLORS.textMuted} />
           <TextInput
             style={s.searchInput}
-            placeholder="Search name, flat, pass code…"
+            placeholder={t('guardVisitors.searchPlaceholder')}
             placeholderTextColor={COLORS.textMuted}
             value={search}
             onChangeText={setSearch}
@@ -527,7 +528,7 @@ export default function GuardVisitorsScreen() {
           </View>
           {isOnline && pendingSyncCount > 0 && (
             <TouchableOpacity style={s.syncNowBtn} onPress={() => backgroundSync.run().catch(() => undefined)}>
-              <Text style={s.syncNowText}>Sync</Text>
+              <Text style={s.syncNowText}>{t('guardVisitors.sync')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -537,10 +538,10 @@ export default function GuardVisitorsScreen() {
       {analytics && !loading && (
         <View style={s.analyticsStrip}>
           {[
-            { val: analytics.totalToday ?? counts.all,      label: 'Total',    color: GUARD_COLORS.accent },
-            { val: analytics.currentlyInside ?? counts.in,  label: 'Inside',   color: COLORS.success },
-            { val: analytics.pendingExpected ?? counts.expected, label: 'Expected', color: COLORS.warning },
-            { val: analytics.deniedToday ?? counts.denied,  label: 'Denied',   color: COLORS.error },
+            { val: analytics.totalToday ?? counts.all,      label: t('guardVisitors.statTotal'),    color: GUARD_COLORS.accent },
+            { val: analytics.currentlyInside ?? counts.in,  label: t('guardVisitors.statusInside'),   color: COLORS.success },
+            { val: analytics.pendingExpected ?? counts.expected, label: t('guardVisitors.statusExpected'), color: COLORS.warning },
+            { val: analytics.deniedToday ?? counts.denied,  label: t('guardVisitors.statusDenied'),   color: COLORS.error },
           ].map((cell, i) => (
             <View key={cell.label} style={{ flexDirection: 'row', flex: 1 }}>
               {i > 0 && <View style={s.analyticsDivider} />}
@@ -599,18 +600,18 @@ export default function GuardVisitorsScreen() {
               <Ionicons name="people-outline" size={48} color={COLORS.textMuted} />
               <Text style={s.emptyTitle}>
                 {search
-                  ? 'No results'
+                  ? t('guardVisitors.noResults')
                   : filter === 'all'
-                    ? 'No visitors today'
-                    : `No ${FILTERS.find(f => f.key === filter)?.label.toLowerCase()} visitors`}
+                    ? t('guardVisitors.noVisitorsToday')
+                    : `${t('guardVisitors.noVisitorsFilter')} · ${FILTERS.find(f => f.key === filter)?.label}`}
               </Text>
               <Text style={s.emptySub}>
-                {search ? `No match for "${search}"` : 'Pull down to refresh'}
+                {search ? `${t('guardVisitors.noMatch')} "${search}"` : t('guardVisitors.pullToRefresh')}
               </Text>
               {filter === 'all' && !search && (
                 <TouchableOpacity style={s.emptyBtn} onPress={() => router.push('/guard/walk-in')}>
                   <Ionicons name="add" size={16} color="#fff" />
-                  <Text style={s.emptyBtnText}>Add Walk-In</Text>
+                  <Text style={s.emptyBtnText}>{t('guardVisitors.addWalkIn')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -626,7 +627,7 @@ export default function GuardVisitorsScreen() {
             <View style={s.sheetHandle} />
             <View style={s.sheetHeader}>
               <View>
-                <Text style={s.sheetTitle}>Deny Entry</Text>
+                <Text style={s.sheetTitle}>{t('guardVisitors.denyEntry')}</Text>
                 {denyTarget && (
                   <Text style={s.sheetSub}>{denyTarget.visitorName} · {denyTarget.flatNumber ?? denyTarget.purpose}</Text>
                 )}
@@ -637,7 +638,7 @@ export default function GuardVisitorsScreen() {
             </View>
 
             <View style={s.denyBody}>
-              <Text style={s.denyLabel}>Reason (optional)</Text>
+              <Text style={s.denyLabel}>{t('guardVisitors.reasonOptional')}</Text>
               <View style={s.denyChips}>
                 {DENY_REASONS.map(r => (
                   <TouchableOpacity
@@ -651,7 +652,7 @@ export default function GuardVisitorsScreen() {
               </View>
               <TextInput
                 style={s.denyInput}
-                placeholder="Or type a custom reason…"
+                placeholder={t('guardVisitors.customReason')}
                 placeholderTextColor={COLORS.textMuted}
                 value={DENY_REASONS.includes(denyReason) ? '' : denyReason}
                 onChangeText={setDenyReason}
@@ -659,7 +660,7 @@ export default function GuardVisitorsScreen() {
 
               <View style={s.denyActions}>
                 <TouchableOpacity style={s.denyCancelBtn} onPress={() => setDenyTarget(null)}>
-                  <Text style={s.denyCancelText}>Cancel</Text>
+                  <Text style={s.denyCancelText}>{t('guardVisitors.cancel')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[s.denyConfirmBtn, denying && { opacity: 0.6 }]}
@@ -671,7 +672,7 @@ export default function GuardVisitorsScreen() {
                   ) : (
                     <>
                       <Ionicons name="close-circle" size={16} color="#fff" />
-                      <Text style={s.denyConfirmText}>Deny Entry</Text>
+                      <Text style={s.denyConfirmText}>{t('guardVisitors.denyEntry')}</Text>
                     </>
                   )}
                 </TouchableOpacity>
