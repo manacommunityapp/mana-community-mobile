@@ -77,11 +77,11 @@ export default function PayScreen() {
   const { hasModule, isSuperAdmin } = useAuth();
   const { palette } = useAppTheme();
   useModuleGuard('PAYMENTS', 'FINANCE_MGMT');
-  const canViewDues = isSuperAdmin || hasModule('FINANCE_MGMT');
+  const canViewDues = hasModule('FINANCE_MGMT');
 
   const visibleOptions = React.useMemo(() => {
-    return PAY_OPTIONS.filter((opt) => isSuperAdmin || !opt.module || hasModule(opt.module));
-  }, [hasModule, isSuperAdmin]);
+    return PAY_OPTIONS.filter((opt) => !opt.module || hasModule(opt.module));
+  }, [hasModule]);
 
   const { data: invoices = [], isLoading } = useQuery({
     queryKey: ['pay-tab-invoices'],

@@ -169,7 +169,7 @@ export const useAuth = create<AuthState>((set, get) => ({
 
   hasModule: (moduleKey: string): boolean => {
     const { enabledModules, isSuperAdmin, user } = get();
-    if (isSuperAdmin) return true;
+    if (isSuperAdmin && (!user?.communityId || moduleKey.toUpperCase() === 'ADMIN_HUB')) return true;
     return isModuleEnabledInList(enabledModules, moduleKey, user?.communityId);
   },
 

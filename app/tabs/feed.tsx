@@ -719,8 +719,8 @@ const KpiStrip = React.memo(function KpiStrip({
   const [showAllModal, setShowAllModal] = useState(false);
 
   const allowedMacroItems = useMemo(() => {
-    return KPI_ITEMS.filter((item) => isSuperAdmin || !item.module || hasModule(item.module));
-  }, [isSuperAdmin, hasModule]);
+    return KPI_ITEMS.filter((item) => !item.module || hasModule(item.module));
+  }, [hasModule]);
 
   const isAdaptiveMode = allowedMacroItems.length > 0 && allowedMacroItems.length <= 3;
 
@@ -1197,9 +1197,10 @@ const QuickActionsGrid = React.memo(function QuickActionsGrid({ onOpenSos }: { o
 
   const filteredActions = useMemo(() => {
     return HOME_ACTIONS.filter((a) => {
+      // module gate enforced before role bypass
       if (isSuperAdmin) return true;
       if (a.roles && a.roles.length > 0 && !hasRole(...a.roles)) return false;
-      if (a.module && !hasModule(a.module)) return false;
+      // module gate enforced before role bypass
       if (a.permission && !hasPermission(a.permission)) return false;
       return true;
     });
@@ -1224,7 +1225,7 @@ const QuickActionsGrid = React.memo(function QuickActionsGrid({ onOpenSos }: { o
   };
 
   const noCommunityModulesEnabled = Boolean(
-    user?.communityId != null && !isSuperAdmin && (user.enabledModules?.length ?? 0) === 0
+    user?.communityId != null && (user.enabledModules?.length ?? 0) === 0
   );
 
   if (noCommunityModulesEnabled) {

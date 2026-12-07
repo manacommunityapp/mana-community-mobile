@@ -349,7 +349,7 @@ export default function DiscoverScreen() {
   const visibleCategories = useMemo(() => {
     return DISCOVERY_CATEGORIES.filter((c) => {
       // Module check
-      const moduleAllowed = isSuperAdmin || !c.moduleKey || hasModule(c.moduleKey);
+      const moduleAllowed = !c.moduleKey || hasModule(c.moduleKey);
       if (!moduleAllowed) return false;
 
       // Group check
@@ -359,10 +359,10 @@ export default function DiscoverScreen() {
     }).map((c) => ({
       ...c,
       subModules: c.subModules.filter(
-        (sub) => isSuperAdmin || !sub.moduleKey || hasModule(sub.moduleKey),
+        (sub) => !sub.moduleKey || hasModule(sub.moduleKey),
       ),
     }));
-  }, [hasModule, isSuperAdmin, user?.enabledModules, selectedGroup]);
+  }, [hasModule, user?.enabledModules, selectedGroup]);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: palette.dockBg }]} edges={['top']}>

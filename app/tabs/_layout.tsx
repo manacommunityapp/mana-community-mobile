@@ -193,12 +193,11 @@ function FloatingPillTabBar({
 }
 
 export default function TabsLayout() {
-  const { hasModule, isSuperAdmin } = useAuth();
+  const { hasModule } = useAuth();
   const { palette } = useAppTheme();
   // Pay & Bookings tabs are only shown when their underlying modules are enabled.
-  const showPayTab = isSuperAdmin || hasModule('PAYMENTS') || hasModule('FINANCE_MGMT');
+  const showPayTab = hasModule('PAYMENTS') || hasModule('FINANCE_MGMT');
   const showBookingsTab =
-    isSuperAdmin ||
     hasModule('BOOKINGS') ||
     hasModule('EVENTS') ||
     hasModule('SPORTS') ||

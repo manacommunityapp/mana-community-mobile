@@ -100,8 +100,8 @@ export default function BookingsScreen() {
   const { palette } = useAppTheme();
 
   const visibleCategories = React.useMemo(() => {
-    return BOOKING_CATEGORIES.filter((c) => isSuperAdmin || !c.module || hasModule(c.module));
-  }, [hasModule, isSuperAdmin]);
+    return BOOKING_CATEGORIES.filter((c) => !c.module || hasModule(c.module));
+  }, [hasModule]);
 
   const { data: facilityBookings = [], isLoading: loadingFacility } = useQuery({
     queryKey: ['bookings-tab-facility'],
