@@ -919,7 +919,7 @@ export default function SportsHubScreen() {
                               {['ACTIVE', 'LIVE'].includes(String(ev.auctionStatus).toUpperCase()) && (
                                 <TouchableOpacity
                                   style={s.auctionBadge}
-                                  onPress={() => router.push(`/sports/auction/${ev.id}` as any)}
+                                  onPress={() => router.push(`/sports/auction/${ev.id}?byEvent=1` as any)}
                                   activeOpacity={0.8}
                                 >
                                   <Text style={{ fontSize: 10 }}>🏷️</Text>
