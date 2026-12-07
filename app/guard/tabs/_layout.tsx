@@ -1,4 +1,5 @@
 import { Tabs } from 'expo-router';
+import { t } from '@/utils/i18n';
 import { View, Text, StyleSheet, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
@@ -58,7 +59,7 @@ export default function GuardTabsLayout() {
         name="dashboard"
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="grid-outline" iconFocused="grid" label="Home" focused={focused} />
+            <TabIcon icon="grid-outline" iconFocused="grid" label={t('guard.tabHome')} focused={focused} />
           ),
         }}
       />
@@ -66,7 +67,7 @@ export default function GuardTabsLayout() {
         name="visitors"
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="people-outline" iconFocused="people" label="Visitors" focused={focused} badgeCount={4} />
+            <TabIcon icon="people-outline" iconFocused="people" label={t('guard.tabVisitors')} focused={focused} badgeCount={4} />
           ),
         }}
       />
@@ -74,7 +75,7 @@ export default function GuardTabsLayout() {
         name="incidents"
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="warning-outline" iconFocused="warning" label="Incidents" focused={focused} badgeCount={2} />
+            <TabIcon icon="warning-outline" iconFocused="warning" label={t('guard.tabIncidents')} focused={focused} badgeCount={2} />
           ),
         }}
       />
@@ -82,7 +83,7 @@ export default function GuardTabsLayout() {
         name="patrol"
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="shield-outline" iconFocused="shield" label="Patrol" focused={focused} />
+            <TabIcon icon="shield-outline" iconFocused="shield" label={t('guard.tabPatrol')} focused={focused} />
           ),
         }}
       />
@@ -90,7 +91,7 @@ export default function GuardTabsLayout() {
         name="sos"
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="alert-circle-outline" iconFocused="alert-circle" label="SOS" focused={focused} />
+            <TabIcon icon="alert-circle-outline" iconFocused="alert-circle" label={t('guard.tabSos')} focused={focused} />
           ),
         }}
       />
@@ -98,7 +99,7 @@ export default function GuardTabsLayout() {
         name="profile"
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="person-outline" iconFocused="person" label="Profile" focused={focused} />
+            <TabIcon icon="person-outline" iconFocused="person" label={t('guard.tabProfile')} focused={focused} />
           ),
         }}
       />

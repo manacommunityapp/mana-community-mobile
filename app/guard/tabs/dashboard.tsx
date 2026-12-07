@@ -139,7 +139,7 @@ function SosButton({ onConfirm }: { onConfirm: () => void }) {
       <Animated.View style={[s.sosProgress, { width }]} />
       <View style={s.sosContent}>
         <Ionicons name="alert-circle" size={20} color="#fff" />
-        <Text style={s.sosBtnText}>HOLD TO RAISE ALERT</Text>
+        <Text style={s.sosBtnText}>{t('guard.holdToAlert')}</Text>
       </View>
     </TouchableOpacity>
   );
@@ -272,7 +272,7 @@ export default function GuardDashboard() {
             activeOpacity={0.85}
           >
             <View style={s.shiftBannerLeft}>
-              <Text style={[s.shiftBannerLabel, { color: palette.textMuted }]}>Today's Shift</Text>
+              <Text style={[s.shiftBannerLabel, { color: palette.textMuted }]}>{t('guard.todaysShift')}</Text>
               <Text style={[s.shiftBannerWindow, { color: palette.text }]}>
                 {fmtTime(todayShift.startTime)} – {fmtTime(todayShift.endTime)}
                 {todayShift.gate ? `  ·  ${todayShift.gate}` : ''}
@@ -314,9 +314,9 @@ export default function GuardDashboard() {
             </View>
             <View style={s.approvalAlertBody}>
               <Text style={s.approvalAlertTitle}>
-                {stats!.pendingApprovals} visitor{stats!.pendingApprovals > 1 ? 's' : ''} awaiting approval
+                {stats!.pendingApprovals} {stats!.pendingApprovals > 1 ? t('guard.visitorsAwaiting') : t('guard.visitorAwaiting')}
               </Text>
-              <Text style={s.approvalAlertSub}>Tap to review &amp; approve</Text>
+              <Text style={s.approvalAlertSub}>{t('guard.tapToReview')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color="#D97706" />
           </TouchableOpacity>
@@ -326,7 +326,7 @@ export default function GuardDashboard() {
         {sosRaised && (
           <View style={s.sosRaisedBanner}>
             <Ionicons name="checkmark-circle" size={16} color="#fff" />
-            <Text style={s.sosRaisedText}>Emergency alert raised. Control room notified.</Text>
+            <Text style={s.sosRaisedText}>{t('guard.alertRaised')}</Text>
           </View>
         )}
 
@@ -334,14 +334,14 @@ export default function GuardDashboard() {
         <View style={s.statsGrid}>
           <StatCard
             value={stats?.visitorsToday ?? '—'}
-            label="Visitors Today"
+            label={t('guard.statVisitorsToday')}
             color={GUARD_COLORS.accent}
             icon="people"
             iconBg={GUARD_COLORS.accentLight}
           />
           <StatCard
             value={stats?.pendingApprovals ?? '—'}
-            label="Pending Approval"
+            label={t('guard.statPendingApproval')}
             color={COLORS.warning}
             icon="time"
             iconBg={COLORS.warningLight}
@@ -349,14 +349,14 @@ export default function GuardDashboard() {
           />
           <StatCard
             value={stats?.vehiclesIn ?? '—'}
-            label="Vehicles In"
+            label={t('guard.statVehiclesIn')}
             color={COLORS.success}
             icon="car"
             iconBg={COLORS.successLight}
           />
           <StatCard
             value={stats?.openIncidents ?? '—'}
-            label="Open Incidents"
+            label={t('guard.statOpenIncidents')}
             color={COLORS.error}
             icon="warning"
             iconBg={COLORS.errorLight}
@@ -366,40 +366,40 @@ export default function GuardDashboard() {
 
         {/* ── Quick actions ── */}
         <View style={s.sectionRow}>
-          <Text style={[s.sectionTitle, { color: palette.text }]}>Quick Actions</Text>
+          <Text style={[s.sectionTitle, { color: palette.text }]}>{t('guard.quickActions')}</Text>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.quickRow}>
-          <QuickBtn icon="scan-circle-outline" label="Face Kiosk" onPress={() => router.push('/access/kiosk' as any)} color="#059669" bg="#D1FAE5" />
-          <QuickBtn icon="people-outline"   label="Crew Clock-In" onPress={() => router.push('/guard/contractor-crew' as any)} color="#0284C7" bg="#E0F2FE" />
-          <QuickBtn icon="scan-outline"     label="Scan QR"      onPress={() => router.push('/guard/tabs/scan')}       color="#2563EB" bg="#DBEAFE" />
-          <QuickBtn icon="person-add-outline" label="Walk-In"    onPress={() => router.push('/guard/walk-in')}         color="#7C3AED" bg="#EDE9FE" />
+          <QuickBtn icon="scan-circle-outline" label={t('guard.qaFaceKiosk')} onPress={() => router.push('/access/kiosk' as any)} color="#059669" bg="#D1FAE5" />
+          <QuickBtn icon="people-outline"   label={t('guard.qaCrewClockIn')} onPress={() => router.push('/guard/contractor-crew' as any)} color="#0284C7" bg="#E0F2FE" />
+          <QuickBtn icon="scan-outline"     label={t('guard.qaScanQr')}      onPress={() => router.push('/guard/tabs/scan')}       color="#2563EB" bg="#DBEAFE" />
+          <QuickBtn icon="person-add-outline" label={t('guard.qaWalkIn')}    onPress={() => router.push('/guard/walk-in')}         color="#7C3AED" bg="#EDE9FE" />
           <QuickBtn
-            icon="checkmark-circle-outline" label="Approvals"
+            icon="checkmark-circle-outline" label={t('guard.qaApprovals')}
             onPress={() => router.push('/visitors/pending-approvals')}
             color="#D97706" bg="#FEF3C7"
             badge={stats?.pendingApprovals}
           />
-          <QuickBtn icon="journal-outline"  label="Daily Log"    onPress={() => router.push('/guard/tabs/daily-log')}  color="#059669" bg="#D1FAE5" />
-          <QuickBtn icon="walk-outline"     label="Patrol"       onPress={() => router.push('/guard/tabs/patrol')}     color="#4F46E5" bg="#EEF2FF" />
-          <QuickBtn icon="swap-horizontal"  label="Handover"     onPress={() => router.push('/guard/tabs/handover')}   color="#0D9488" bg="#CCFBF1" />
-          <QuickBtn icon="cube-outline"     label="Parcels"      onPress={() => router.push('/guard/tabs/parcels')}    color="#D97706" bg="#FEF3C7" />
-          <QuickBtn icon="car-outline"      label="Vehicles"     onPress={() => router.push('/guard/tabs/vehicles')}   color="#0F766E" bg="#CCFBF1" />
+          <QuickBtn icon="journal-outline"  label={t('guard.qaDailyLog')}    onPress={() => router.push('/guard/tabs/daily-log')}  color="#059669" bg="#D1FAE5" />
+          <QuickBtn icon="walk-outline"     label={t('guard.qaPatrol')}       onPress={() => router.push('/guard/tabs/patrol')}     color="#4F46E5" bg="#EEF2FF" />
+          <QuickBtn icon="swap-horizontal"  label={t('guard.qaHandover')}     onPress={() => router.push('/guard/tabs/handover')}   color="#0D9488" bg="#CCFBF1" />
+          <QuickBtn icon="cube-outline"     label={t('guard.qaParcels')}      onPress={() => router.push('/guard/tabs/parcels')}    color="#D97706" bg="#FEF3C7" />
+          <QuickBtn icon="car-outline"      label={t('guard.qaVehicles')}     onPress={() => router.push('/guard/tabs/vehicles')}   color="#0F766E" bg="#CCFBF1" />
           <QuickBtn icon="key-outline"     label={t('gate.title')} onPress={() => router.push('/guard/gate-tools' as any)} color="#0891B2" bg="#CFFAFE" />
-          <QuickBtn icon="videocam-outline" label="CCTV"         onPress={() => router.push('/guard/cctv')}            color="#6B7280" bg="#F3F4F6" />
+          <QuickBtn icon="videocam-outline" label={t('guard.qaCctv')}         onPress={() => router.push('/guard/cctv')}            color="#6B7280" bg="#F3F4F6" />
         </ScrollView>
 
         {/* ── Recent visitors ── */}
         <View style={s.sectionRow}>
-          <Text style={[s.sectionTitle, { color: palette.text }]}>Recent Visitors</Text>
+          <Text style={[s.sectionTitle, { color: palette.text }]}>{t('guard.recentVisitors')}</Text>
           <TouchableOpacity onPress={() => router.push('/guard/tabs/visitors')}>
-            <Text style={s.seeAll}>See All</Text>
+            <Text style={s.seeAll}>{t('guard.seeAll')}</Text>
           </TouchableOpacity>
         </View>
         <View style={[s.listCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
           {recentVisitors.length === 0 ? (
             <View style={s.emptyRow}>
               <Ionicons name="person-outline" size={22} color={COLORS.textMuted} />
-              <Text style={s.emptyText}>No active visitors right now</Text>
+              <Text style={s.emptyText}>{t('guard.noVisitors')}</Text>
             </View>
           ) : recentVisitors.map((v, idx) => {
             const meta = VISITOR_STATUS_META[v.status as keyof typeof VISITOR_STATUS_META] ?? VISITOR_STATUS_META['EXPECTED'];
@@ -430,16 +430,16 @@ export default function GuardDashboard() {
 
         {/* ── Open incidents ── */}
         <View style={s.sectionRow}>
-          <Text style={[s.sectionTitle, { color: palette.text }]}>Open Incidents</Text>
+          <Text style={[s.sectionTitle, { color: palette.text }]}>{t('guard.statOpenIncidents')}</Text>
           <TouchableOpacity onPress={() => router.push('/guard/tabs/incidents')}>
-            <Text style={s.seeAll}>See All</Text>
+            <Text style={s.seeAll}>{t('guard.seeAll')}</Text>
           </TouchableOpacity>
         </View>
         <View style={[s.listCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
           {openIncidents.length === 0 ? (
             <View style={s.emptyRow}>
               <Ionicons name="shield-checkmark-outline" size={22} color={COLORS.success} />
-              <Text style={s.emptyText}>No open incidents — all clear</Text>
+              <Text style={s.emptyText}>{t('guard.noIncidents')}</Text>
             </View>
           ) : openIncidents.map((inc, idx) => {
             const pm = PRIORITY_META[inc.priority as keyof typeof PRIORITY_META] ?? PRIORITY_META['MEDIUM'];
