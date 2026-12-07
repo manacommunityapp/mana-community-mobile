@@ -75,9 +75,9 @@ const HOME_ACTIONS: HomeAction[] = [
   { id: 'packages',          icon: 'cube-outline',             label: 'Package Room',      color: '#B45309', cat: 'Safety & Help',   route: '/visitors/packages', module: 'VISITORS' },
   { id: 'helpdesk',          icon: 'headset-outline',          label: 'Helpdesk',          color: '#D97706', cat: 'Safety & Help',   route: '/helpdesk', module: 'HELPDESK' },
   { id: 'insta_help',        icon: 'flash-outline',            label: 'Insta-Help',        color: '#D97706', cat: 'Safety & Help',   badge: '15m', route: '/services', module: 'SERVICE_PLATFORM' },
-  { id: 'health',            icon: 'medkit-outline',           label: 'Health',            color: '#0D9488', cat: 'Safety & Help',   route: '/health', module: 'SAFETY' },
-  { id: 'health_buddy',      icon: 'nutrition-outline',        label: 'Health Buddy',      color: '#10B981', cat: 'Safety & Help',   badge: 'NEW', route: '/wellness', module: 'SAFETY' },
-  { id: 'ai_chat',           icon: 'sparkles-outline',         label: 'Mana AI',           color: '#6366F1', cat: 'Safety & Help',   badge: 'AI',  route: '/ai-chat', module: 'SAFETY' },
+  { id: 'health',            icon: 'medkit-outline',           label: 'Health',            color: '#0D9488', cat: 'Safety & Help',   route: '/health', module: 'HEALTH' },
+  { id: 'health_buddy',      icon: 'nutrition-outline',        label: 'Health Buddy',      color: '#10B981', cat: 'Safety & Help',   badge: 'NEW', route: '/wellness', module: 'HEALTH' },
+  { id: 'ai_chat',           icon: 'sparkles-outline',         label: 'Mana AI',           color: '#6366F1', cat: 'Safety & Help',   badge: 'AI',  route: '/ai-chat', module: 'COMMUNITY_FEED' },
 
   // ── Living & Bills ────────────────────────────────────────────────────────
   { id: 'dues',              icon: 'card-outline',             label: 'Pay Maintenance',   color: '#4F46E5', cat: 'Living & Bills',  route: '/finance', module: 'FINANCE_MGMT' },
@@ -88,8 +88,8 @@ const HOME_ACTIONS: HomeAction[] = [
   { id: 'documents',         icon: 'document-text-outline',    label: 'Documents',         color: '#0284C7', cat: 'Living & Bills',  route: '/documents', module: 'DOCUMENTS' },
   { id: 'mana_pay',          icon: 'receipt-outline',          label: 'Mana Pay',          color: '#2563EB', cat: 'Living & Bills',  badge: 'BBPS', route: '/bbps', module: 'PAYMENTS' },
   { id: 'recharge',          icon: 'phone-portrait-outline',   label: 'Recharge',          color: '#0284C7', cat: 'Living & Bills',  badge: 'NEW', route: '/recharge', module: 'PAYMENTS' },
-  { id: 'parking',           icon: 'car-outline',              label: 'Parking',           color: '#4338CA', cat: 'Living & Bills',  route: '/parking', module: 'VISITORS' },
-  { id: 'home_services',     icon: 'construct-outline',        label: 'Home Services',     color: '#DB2777', cat: 'Living & Bills',  route: '/home-services', module: 'SERVICE_PLATFORM' },
+  { id: 'parking',           icon: 'car-outline',              label: 'Parking',           color: '#4338CA', cat: 'Living & Bills',  route: '/parking', module: 'PARKING' },
+  { id: 'home_services',     icon: 'construct-outline',        label: 'Home Services',     color: '#DB2777', cat: 'Living & Bills',  route: '/home-services', module: 'HOME_SERVICES' },
 
   // ── Facilities ────────────────────────────────────────────────────────────
   { id: 'facilities',        icon: 'calendar-outline',         label: 'Book Amenity',      color: '#0284C7', cat: 'Facilities',      route: '/facilities', module: 'BOOKINGS' },
@@ -97,16 +97,16 @@ const HOME_ACTIONS: HomeAction[] = [
   { id: 'amc',               icon: 'construct-outline',        label: 'Assets & AMC',      color: '#16A34A', cat: 'Facilities',      badge: 'AMC', route: '/amc', module: 'AMC' },
   { id: 'submeters',         icon: 'speedometer-outline',      label: 'Sub-Meters',        color: '#059669', cat: 'Facilities',      route: '/iot/meters', module: 'IOT' },
   { id: 'projects',          icon: 'hammer-outline',           label: 'Projects',          color: '#7C3AED', cat: 'Facilities',      badge: 'NEW', route: '/projects', module: 'COMMUNITY_MGMT' },
-  { id: 'property_os',       icon: 'home-outline',             label: 'Property OS',       color: '#059669', cat: 'Facilities',      badge: 'NEW', route: '/cpos', module: 'FACILITIES' },
-  { id: 'inventory',         icon: 'cube-outline',             label: 'Inventory',         color: '#D97706', cat: 'Facilities',      badge: 'NEW', route: '/inventory', module: 'FACILITIES' },
-  { id: 'automation',        icon: 'hardware-chip-outline',    label: 'Smart Home',        color: '#7C3AED', cat: 'Facilities',      badge: 'IoT', route: '/automation', module: 'FACILITIES' },
+  { id: 'property_os',       icon: 'home-outline',             label: 'Property OS',       color: '#059669', cat: 'Facilities',      badge: 'NEW', route: '/cpos', module: 'CPOS' },
+  { id: 'inventory',         icon: 'cube-outline',             label: 'Inventory',         color: '#D97706', cat: 'Facilities',      badge: 'NEW', route: '/inventory', module: 'COMMUNITY_MGMT' },
+  { id: 'automation',        icon: 'hardware-chip-outline',    label: 'Smart Home',        color: '#7C3AED', cat: 'Facilities',      badge: 'IoT', route: '/automation', module: 'IOT_MGMT' },
   { id: 'iot_hub',           icon: 'pulse-outline',            label: 'IoT Hub',           color: '#0D9488', cat: 'Facilities',      route: '/iot', module: 'IOT' },
 
   // ── Social & Sports ───────────────────────────────────────────────────────
   { id: 'sports',            icon: 'trophy-outline',           label: 'Sports Hub',        color: '#059669', cat: 'Social & Sports', route: '/sports', module: 'SPORTS' },
   { id: 'tournaments',       icon: 'medal-outline',            label: 'Tournaments',       color: '#D97706', cat: 'Social & Sports', route: '/sports/tournaments', module: 'SPORTS' },
   { id: 'commute',           icon: 'car-sport-outline',        label: 'Commute',           color: '#0284C7', cat: 'Social & Sports', route: '/commute', module: 'TRIPS' },
-  { id: 'governance',        icon: 'business-outline',         label: 'Governance',        color: '#7C3AED', cat: 'Social & Sports', badge: 'NEW', route: '/governance', module: 'COMMUNITY_MGMT' },
+  { id: 'governance',        icon: 'business-outline',         label: 'Governance',        color: '#7C3AED', cat: 'Social & Sports', badge: 'NEW', route: '/governance', module: 'GOVERNANCE' },
   { id: 'academy',           icon: 'school-outline',           label: 'Academy',           color: '#9333EA', cat: 'Social & Sports', badge: 'NEW', route: '/academy', module: 'ACADEMY' },
   { id: 'daily_trips',       icon: 'navigate-outline',         label: 'Daily Trips',       color: '#0EA5E9', cat: 'Social & Sports', route: '/mobility/journeys', module: 'TRIPS' },
   { id: 'events',            icon: 'calendar-outline',         label: 'Events',            color: '#4F46E5', cat: 'Social & Sports', route: '/events', module: 'EVENTS' },
@@ -119,7 +119,7 @@ const HOME_ACTIONS: HomeAction[] = [
   { id: 'marketplace',       icon: 'storefront-outline',       label: 'Marketplace',       color: '#059669', cat: 'Commerce & Food', route: '/marketplace', module: 'MARKETPLACE' },
   { id: 'jewellery',         icon: 'diamond-outline',          label: 'Jewellery Hub',     color: '#B45309', cat: 'Commerce & Food', badge: 'TRY-ON', route: '/jewellery', module: 'JEWELLERY' },
   { id: 'food_os',           icon: 'restaurant-outline',       label: 'Food OS',           color: '#EA580C', cat: 'Commerce & Food', route: '/food', module: 'FOOD_OS' },
-  { id: 'offers',            icon: 'pricetag-outline',         label: 'Flash Offers',      color: '#D97706', cat: 'Commerce & Food', badge: 'NEW', route: '/offers', module: 'MARKETPLACE' },
+  { id: 'offers',            icon: 'pricetag-outline',         label: 'Flash Offers',      color: '#D97706', cat: 'Commerce & Food', badge: 'NEW', route: '/offers', module: 'COMMUNITY_OFFERS' },
   { id: 'group_buying',      icon: 'bag-handle-outline',       label: 'Bulk Deals',        color: '#059669', cat: 'Commerce & Food', route: '/group-buying', module: 'GROUP_BUYING' },
   { id: 'fresh_produce',     icon: 'leaf-outline',             label: 'Fresh Produce',     color: '#16A34A', cat: 'Commerce & Food', route: '/fresh', module: 'MANA_FRESH' },
   { id: 'fresh_kitchen',     icon: 'flame-outline',            label: 'Fresh Kitchen',     color: '#DC2626', cat: 'Commerce & Food', route: '/fresh-kitchen', module: 'FOOD_OS' },

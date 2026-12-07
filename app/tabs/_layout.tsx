@@ -59,6 +59,7 @@ interface FloatingTabBarProps {
     left: number;
   };
   showPayTab: boolean;
+  showBookingsTab: boolean;
   unreadCount: number;
 }
 
@@ -69,6 +70,7 @@ function FloatingPillTabBar({
   navigateToTab,
   insets: tabInsets,
   showPayTab,
+  showBookingsTab,
   unreadCount,
 }: FloatingTabBarProps) {
   const safeInsets = useSafeAreaInsets();
@@ -82,6 +84,7 @@ function FloatingPillTabBar({
   const visibleRoutes = state.routes.filter((route) => {
     if (!TAB_META[route.name]) return false;
     if (route.name === 'pay' && !showPayTab) return false;
+    if (route.name === 'bookings' && !showBookingsTab) return false;
     return true;
   });
 
@@ -192,8 +195,15 @@ function FloatingPillTabBar({
 export default function TabsLayout() {
   const { hasModule, isSuperAdmin } = useAuth();
   const { palette } = useAppTheme();
-  // Pay tab is only meaningful when the community has payments or dues enabled.
+  // Pay & Bookings tabs are only shown when their underlying modules are enabled.
   const showPayTab = isSuperAdmin || hasModule('PAYMENTS') || hasModule('FINANCE_MGMT');
+  const showBookingsTab =
+    isSuperAdmin ||
+    hasModule('BOOKINGS') ||
+    hasModule('EVENTS') ||
+    hasModule('SPORTS') ||
+    hasModule('TRIPS') ||
+    hasModule('HELPDESK');
 
   const { data: unreadCount = 0 } = useQuery({
     queryKey: ['notifications', 'unread-count'],
@@ -216,6 +226,7 @@ export default function TabsLayout() {
           navigateToTab={props.navigateToTab}
           insets={props.insets}
           showPayTab={showPayTab}
+          showBookingsTab={showBookingsTab}
           unreadCount={unreadCount}
         />
       )}
@@ -242,6 +253,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="bookings"
         options={{
+          href: showBookingsTab ? undefined : null,
           tabBarAccessibilityLabel: 'Bookings',
         }}
       />
