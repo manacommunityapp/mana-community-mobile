@@ -21,6 +21,7 @@ import type {
   InteriorPaymentMilestone,
   InteriorProject,
   InteriorQuote,
+  InteriorSiteVisit,
 } from '@/types/interiors';
 
 let CFPaymentGatewayService: any = null;
@@ -34,7 +35,15 @@ try {
   CFEnvironment = contracts.CFEnvironment;
 } catch {}
 
-const STAGES = ['BRIEF_POSTED', 'QUOTES_RECEIVED', 'IN_EXECUTION', 'COMPLETED'] as const;
+const STAGES = ['SUBMITTED', 'MATCHING', 'ASSIGNED', 'IN_PROGRESS', 'COMPLETED'] as const;
+const STAGE_LABELS: Record<(typeof STAGES)[number], string> = {
+  SUBMITTED: 'Brief Posted',
+  MATCHING: 'Matching',
+  ASSIGNED: 'Assigned',
+  IN_PROGRESS: 'In Progress',
+  COMPLETED: 'Completed',
+};
+const VISIT_SLOTS = ['10:00 AM - 12:00 PM', '02:00 PM - 04:00 PM', '04:00 PM - 06:00 PM'] as const;
 
 export default function InteriorProjectScreen() {
   const router = useRouter();
@@ -44,11 +53,29 @@ export default function InteriorProjectScreen() {
   const [project, setProject] = useState<InteriorProject | null>(null);
   const [changes, setChanges] = useState<InteriorChangeRequest[]>([]);
   const [payments, setPayments] = useState<InteriorPaymentMilestone[]>([]);
+  const [siteVisits, setSiteVisits] = useState<InteriorSiteVisit[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Quote detail modal
+  // Quote detail & revision modals
   const [selectedQuote, setSelectedQuote] = useState<InteriorQuote | null>(null);
+  const [revisionQuote, setRevisionQuote] = useState<InteriorQuote | null>(null);
+  const [revisionNote, setRevisionNote] = useState('');
+
+  // Site visit form state
+  const [visitProviderId, setVisitProviderId] = useState<string>('');
+  const [visitDate, setVisitDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 2);
+    return d.toISOString().slice(0, 10);
+  });
+  const [visitSlot, setVisitSlot] = useState<string>(VISIT_SLOTS[0]);
+  const [visitNotes, setVisitNotes] = useState('');
+
+  // Review state
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
 
   // Forms
   const [changeDesc, setChangeDesc] = useState('');
@@ -61,21 +88,27 @@ export default function InteriorProjectScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [p, c, m] = await Promise.all([
+      const [p, c, m, sv] = await Promise.all([
         service.project(id),
         service.changeRequests(id),
         service.paymentSchedule(id),
+        service.siteVisits(id).catch(() => [] as InteriorSiteVisit[]),
       ]);
       setProject(p);
       setChanges(c);
       setPayments(m);
+      setSiteVisits(sv);
+      if (!visitProviderId) {
+        const firstProvider = p.quotes?.[0]?.providerId ?? p.invitedDesignerIds?.[0];
+        if (firstProvider) setVisitProviderId(String(firstProvider));
+      }
     } catch (e: any) {
       Alert.alert('Project', e?.response?.data?.message || 'Could not load project details.');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [id]);
+  }, [id, visitProviderId]);
 
   useEffect(() => {
     load();
@@ -170,7 +203,33 @@ export default function InteriorProjectScreen() {
     );
   }
 
-  const currentStageIndex = STAGES.indexOf(project.status as any) >= 0 ? STAGES.indexOf(project.status as any) : 1;
+  const currentStageIndex = STAGES.indexOf(project.status as any) >= 0 ? STAGES.indexOf(project.status as any) : 0;
+
+  let checklistTasks: Array<{ title: string; done: boolean }> = [];
+  if (project.workOrder?.checklistItems) {
+    try {
+      const parsed = JSON.parse(project.workOrder.checklistItems);
+      if (Array.isArray(parsed)) {
+        checklistTasks = parsed.map((item: any) =>
+          typeof item === 'string' ? { title: item, done: false } : { title: String(item.title || item.id || 'Task'), done: Boolean(item.done) }
+        );
+      }
+    } catch {
+      checklistTasks = [];
+    }
+  }
+
+  const providerOptions: Array<{ id: number; label: string }> = [];
+  project.quotes?.forEach((q) => {
+    if (!providerOptions.some((o) => o.id === q.providerId)) {
+      providerOptions.push({ id: q.providerId, label: q.providerName });
+    }
+  });
+  project.invitedDesignerIds?.forEach((pid) => {
+    if (!providerOptions.some((o) => o.id === pid)) {
+      providerOptions.push({ id: pid, label: `Designer #${pid}` });
+    }
+  });
 
   return (
     <ScrollView
@@ -204,7 +263,7 @@ export default function InteriorProjectScreen() {
                   <Text style={[s.stepNumber, active && s.stepNumberActive]}>{i + 1}</Text>
                 </View>
                 <Text style={[s.stepLabel, active && s.stepLabelActive]} numberOfLines={1}>
-                  {st.replace(/_/g, ' ')}
+                  {STAGE_LABELS[st]}
                 </Text>
               </View>
             );
@@ -241,7 +300,9 @@ export default function InteriorProjectScreen() {
                 <View key={q.id} style={[s.quoteCard, isAccepted && s.acceptedQuoteCard]}>
                   <View style={s.quoteHeader}>
                     <View style={{ flex: 1 }}>
-                      <Text style={s.quoteProvider}>{q.providerName}</Text>
+                      <Text style={s.quoteProvider}>
+                        {q.providerName} • v{q.versionNumber ?? 1}
+                      </Text>
                       <Text style={s.quoteMeta}>
                         ⏱️ {q.estimatedDurationDays} days • {q.lineItems?.length || 0} BOQ items
                       </Text>
@@ -249,12 +310,16 @@ export default function InteriorProjectScreen() {
                     <View style={{ alignItems: 'flex-end' }}>
                       <Text style={s.quoteAmount}>₹{q.quotedAmount.toLocaleString('en-IN')}</Text>
                       <Text style={[s.quoteStatus, isAccepted && { color: '#059669', fontWeight: '800' }]}>
-                        {q.status}
+                        {q.revisionRequested ? 'REVISION REQUESTED' : q.status}
                       </Text>
                     </View>
                   </View>
 
-                  <View style={s.quoteActionsRow}>
+                  {q.revisionNote && (
+                    <Text style={s.revisionNoteText}>Revision Note: {q.revisionNote}</Text>
+                  )}
+
+                  <View style={[s.quoteActionsRow, { flexWrap: 'wrap' }]}>
                     <TouchableOpacity
                       style={s.boqBtn}
                       onPress={() => setSelectedQuote(q)}
@@ -263,27 +328,144 @@ export default function InteriorProjectScreen() {
                       <Text style={s.boqBtnText}>View Itemized BOQ</Text>
                     </TouchableOpacity>
 
-                    {q.status === 'SUBMITTED' && (
-                      <TouchableOpacity
-                        style={s.acceptBtn}
-                        onPress={async () => {
-                          try {
-                            await service.acceptQuote(id, q.id);
-                            Alert.alert('Quote Accepted', `Contract awarded to ${q.providerName}!`);
-                            await load();
-                          } catch (e: any) {
-                            Alert.alert('Error', e?.response?.data?.message || 'Could not accept quote.');
-                          }
-                        }}
-                      >
-                        <Text style={s.acceptBtnText}>Accept Quote</Text>
-                      </TouchableOpacity>
+                    {(q.status === 'SUBMITTED' || q.revisionRequested) && (
+                      <>
+                        <TouchableOpacity
+                          style={s.reviseBtn}
+                          onPress={() => {
+                            setRevisionQuote(q);
+                            setRevisionNote(q.revisionNote || '');
+                          }}
+                        >
+                          <Text style={s.reviseBtnText}>Request Revision</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={s.acceptBtn}
+                          onPress={async () => {
+                            try {
+                              await service.acceptQuote(id, q.id);
+                              Alert.alert('Quote Accepted', `Contract awarded to ${q.providerName}!`);
+                              await load();
+                            } catch (e: any) {
+                              Alert.alert('Error', e?.response?.data?.message || 'Could not accept quote.');
+                            }
+                          }}
+                        >
+                          <Text style={s.acceptBtnText}>Accept Quote</Text>
+                        </TouchableOpacity>
+                      </>
                     )}
                   </View>
                 </View>
               );
             })
           )}
+        </View>
+
+        {/* ── SITE VISITS ── */}
+        <View style={s.card}>
+          <Text style={s.cardTitle}>Site Visits &amp; Measurements ({siteVisits.length})</Text>
+          <Text style={s.cardSub}>Schedule a measurement visit with an invited or quoted designer.</Text>
+
+          {providerOptions.length > 0 && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {providerOptions.map((opt) => (
+                <TouchableOpacity
+                  key={opt.id}
+                  style={[s.slotChip, Number(visitProviderId) === opt.id && s.slotChipActive]}
+                  onPress={() => setVisitProviderId(String(opt.id))}
+                >
+                  <Text style={[s.slotChipText, Number(visitProviderId) === opt.id && { color: '#FFFFFF' }]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          <TextInput
+            style={s.input}
+            placeholder="Preferred date (YYYY-MM-DD)"
+            placeholderTextColor={COLORS.textMuted}
+            value={visitDate}
+            onChangeText={setVisitDate}
+          />
+
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {VISIT_SLOTS.map((slot) => (
+              <TouchableOpacity
+                key={slot}
+                style={[s.slotChip, visitSlot === slot && s.slotChipActive]}
+                onPress={() => setVisitSlot(slot)}
+              >
+                <Text style={[s.slotChipText, visitSlot === slot && { color: '#FFFFFF' }]}>{slot}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <TextInput
+            style={s.input}
+            placeholder="Access / measurement notes (optional)"
+            placeholderTextColor={COLORS.textMuted}
+            value={visitNotes}
+            onChangeText={setVisitNotes}
+          />
+
+          <TouchableOpacity
+            style={s.primaryBtn}
+            onPress={async () => {
+              const pid = Number(visitProviderId);
+              if (!pid || !visitDate.trim()) {
+                Alert.alert('Site Visit', 'Select a designer and enter a valid YYYY-MM-DD date.');
+                return;
+              }
+              try {
+                await service.requestSiteVisit(id, {
+                  providerId: pid,
+                  scheduledDate: visitDate.trim(),
+                  timeSlot: visitSlot,
+                  visitNotes: visitNotes.trim() || undefined,
+                });
+                setVisitNotes('');
+                Alert.alert('Visit Requested', 'The designer has been notified of your site visit slot.');
+                await load();
+              } catch (e: any) {
+                Alert.alert('Site Visit', e?.response?.data?.message || 'Could not schedule site visit.');
+              }
+            }}
+          >
+            <Text style={s.primaryBtnText}>Request Site Visit</Text>
+          </TouchableOpacity>
+
+          {siteVisits.map((v) => (
+            <View key={v.id} style={s.visitRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.visitTitle}>{v.providerName || `Designer #${v.providerId}`}</Text>
+                <Text style={s.visitMeta}>
+                  {v.scheduledDate}{v.timeSlot ? ` • ${v.timeSlot}` : ''} • {v.status}
+                </Text>
+                {v.measurementsSummary && (
+                  <Text style={s.visitMeasurements}>Measurements: {v.measurementsSummary}</Text>
+                )}
+              </View>
+              {(v.status === 'REQUESTED' || v.status === 'CONFIRMED') && (
+                <TouchableOpacity
+                  style={s.cancelChip}
+                  onPress={async () => {
+                    try {
+                      await service.updateSiteVisit(id, v.id, { status: 'CANCELLED' });
+                      await load();
+                    } catch (e: any) {
+                      Alert.alert('Site Visit', e?.response?.data?.message || 'Could not cancel visit.');
+                    }
+                  }}
+                >
+                  <Text style={s.cancelChipText}>Cancel</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ))}
         </View>
 
         {/* ── SCOPE CHANGE REQUESTS ── */}
@@ -461,6 +643,146 @@ export default function InteriorProjectScreen() {
           <Ionicons name="cube-outline" size={18} color="#FFFFFF" />
           <Text style={s.boqCheckoutText}>Procure Materials from Mapped BOQ</Text>
         </TouchableOpacity>
+
+        {/* ── WORK ORDER PROGRESS & SIGN-OFF ── */}
+        {project.workOrder && (
+          <View style={s.card}>
+            <View style={s.cardHeaderRow}>
+              <Text style={s.cardTitle}>Execution Progress</Text>
+              <Text style={s.statusTag}>{project.workOrder.status}</Text>
+            </View>
+            {project.workOrder.providerName && (
+              <Text style={s.cardSub}>Assigned Studio: {project.workOrder.providerName}</Text>
+            )}
+            {(project.workOrder.scheduledStart || project.workOrder.scheduledEnd) && (
+              <Text style={s.cardSub}>
+                Schedule: {project.workOrder.scheduledStart?.slice(0, 10) || 'TBD'} → {project.workOrder.scheduledEnd?.slice(0, 10) || 'TBD'}
+              </Text>
+            )}
+            {project.workOrder.completionNotes && (
+              <Text style={s.scopeText}>{project.workOrder.completionNotes}</Text>
+            )}
+            {project.workOrder.materialsUsed && (
+              <Text style={s.cardSub}>Materials Used: {project.workOrder.materialsUsed}</Text>
+            )}
+
+            {checklistTasks.map((task, idx) => {
+              const approved = (project.milestoneApprovals || []).includes(task.title);
+              return (
+                <View key={`${task.title}-${idx}`} style={s.visitRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.visitTitle}>{task.title}</Text>
+                    <Text style={s.visitMeta}>
+                      {task.done ? 'Completed by Designer' : 'In Progress'}
+                      {approved ? ' • Resident Approved' : ''}
+                    </Text>
+                  </View>
+                  {task.done && !approved && (
+                    <TouchableOpacity
+                      style={s.acceptBtn}
+                      onPress={async () => {
+                        try {
+                          await service.approveWorkMilestone(id, task.title);
+                          await load();
+                        } catch (e: any) {
+                          Alert.alert('Approval', e?.response?.data?.message || 'Could not approve task.');
+                        }
+                      }}
+                    >
+                      <Text style={s.acceptBtnText}>Approve</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              );
+            })}
+
+            {project.workOrder.status === 'COMPLETED' && !project.workOrder.residentSignoff && (
+              <TouchableOpacity
+                style={[s.primaryBtn, { backgroundColor: '#059669' }]}
+                onPress={async () => {
+                  try {
+                    await service.signoffWorkOrder(project.workOrder!.id);
+                    Alert.alert('Project Signed Off', 'Final completion confirmed.');
+                    await load();
+                  } catch (e: any) {
+                    Alert.alert('Sign-off', e?.response?.data?.message || 'Could not sign off work order.');
+                  }
+                }}
+              >
+                <Text style={s.primaryBtnText}>Confirm Final Completion Sign-off</Text>
+              </TouchableOpacity>
+            )}
+
+            {project.workOrder.residentSignoff && (
+              <Text style={[s.visitMeasurements, { marginTop: 4 }]}>
+                ✓ Resident final completion sign-off recorded
+              </Text>
+            )}
+          </View>
+        )}
+
+        {/* ── PROJECT REVIEW ── */}
+        {project.workOrder?.status === 'COMPLETED' && (
+          <View style={s.card}>
+            <Text style={s.cardTitle}>Project Review</Text>
+            {project.review ? (
+              <View style={{ gap: 4 }}>
+                <Text style={s.visitTitle}>{'★'.repeat(project.review.rating)} ({project.review.rating}/5)</Text>
+                {project.review.comment && <Text style={s.scopeText}>{project.review.comment}</Text>}
+                {project.review.providerResponse && (
+                  <Text style={s.revisionNoteText}>Designer Response: {project.review.providerResponse}</Text>
+                )}
+              </View>
+            ) : (
+              <View style={{ gap: 8 }}>
+                <Text style={s.cardSub}>Rate the studio&apos;s delivery and craftsmanship.</Text>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <TouchableOpacity
+                      key={star}
+                      style={[s.slotChip, reviewRating === star && s.slotChipActive]}
+                      onPress={() => setReviewRating(star)}
+                    >
+                      <Text style={[s.slotChipText, reviewRating === star && { color: '#FFFFFF' }]}>{star} ★</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <TextInput
+                  style={[s.input, { height: 70, textAlignVertical: 'top' }]}
+                  multiline
+                  placeholder="Share feedback on finishing, timeline, and professionalism"
+                  placeholderTextColor={COLORS.textMuted}
+                  value={reviewComment}
+                  onChangeText={setReviewComment}
+                />
+                <TouchableOpacity
+                  style={s.primaryBtn}
+                  disabled={submittingReview}
+                  onPress={async () => {
+                    setSubmittingReview(true);
+                    try {
+                      await service.submitReview(id, {
+                        rating: reviewRating,
+                        qualityRating: reviewRating,
+                        punctualityRating: reviewRating,
+                        behaviorRating: reviewRating,
+                        comment: reviewComment.trim() || undefined,
+                      });
+                      Alert.alert('Review Submitted', 'Thank you for rating your designer.');
+                      await load();
+                    } catch (e: any) {
+                      Alert.alert('Review', e?.response?.data?.message || 'Could not submit review.');
+                    } finally {
+                      setSubmittingReview(false);
+                    }
+                  }}
+                >
+                  <Text style={s.primaryBtnText}>{submittingReview ? 'Submitting...' : 'Submit Review'}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        )}
       </View>
 
       {/* ── MODAL: BOQ ITEM DETAILS ── */}
@@ -487,6 +809,48 @@ export default function InteriorProjectScreen() {
                 </View>
               ))}
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── MODAL: REQUEST QUOTE REVISION ── */}
+      <Modal visible={!!revisionQuote} transparent animationType="slide" onRequestClose={() => setRevisionQuote(null)}>
+        <View style={s.modalOverlay}>
+          <View style={s.modalContent}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Request Quote Revision ({revisionQuote?.providerName})</Text>
+              <TouchableOpacity onPress={() => setRevisionQuote(null)}>
+                <Ionicons name="close" size={22} color={COLORS.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <TextInput
+              style={[s.input, { height: 90, textAlignVertical: 'top' }]}
+              multiline
+              placeholder="Explain the BOQ or pricing adjustments needed"
+              placeholderTextColor={COLORS.textMuted}
+              value={revisionNote}
+              onChangeText={setRevisionNote}
+            />
+            <TouchableOpacity
+              style={[s.primaryBtn, { marginTop: SPACING.md }]}
+              onPress={async () => {
+                if (!revisionQuote || !revisionNote.trim()) {
+                  Alert.alert('Note Required', 'Please specify what should be revised.');
+                  return;
+                }
+                try {
+                  await service.requestQuoteRevision(id, revisionQuote.id, revisionNote.trim());
+                  setRevisionQuote(null);
+                  setRevisionNote('');
+                  Alert.alert('Revision Requested', 'The designer will submit an updated quotation.');
+                  await load();
+                } catch (e: any) {
+                  Alert.alert('Error', e?.response?.data?.message || 'Could not request revision.');
+                }
+              }}
+            >
+              <Text style={s.primaryBtnText}>Send Revision Request</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -767,4 +1131,17 @@ const s = StyleSheet.create({
   boqLineDesc: { fontSize: 12, fontWeight: '600', color: COLORS.text, marginTop: 2 },
   boqLineQty: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
   boqLineTotal: { fontSize: 13, fontWeight: '700', color: COLORS.text },
+  revisionNoteText: { fontSize: 11, color: '#B45309', backgroundColor: '#FEF3C7', padding: 6, borderRadius: RADIUS.sm },
+  reviseBtn: { backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B', paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADIUS.sm },
+  reviseBtnText: { color: '#B45309', fontSize: 11, fontWeight: '700' },
+  slotChip: { backgroundColor: '#F1F5F9', paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADIUS.md, borderWidth: 1, borderColor: '#CBD5E1' },
+  slotChipActive: { backgroundColor: '#4F46E5', borderColor: '#4F46E5' },
+  slotChipText: { fontSize: 11, fontWeight: '700', color: COLORS.textSecondary },
+  visitRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F8FAFC', padding: 10, borderRadius: RADIUS.md, borderWidth: 1, borderColor: '#E2E8F0' },
+  visitTitle: { fontSize: 13, fontWeight: '700', color: COLORS.text },
+  visitMeta: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
+  visitMeasurements: { fontSize: 11, color: '#047857', fontWeight: '600', marginTop: 2 },
+  cancelChip: { backgroundColor: '#FEE2E2', paddingHorizontal: 8, paddingVertical: 4, borderRadius: RADIUS.sm },
+  cancelChipText: { color: '#B91C1C', fontSize: 11, fontWeight: '700' },
+  statusTag: { fontSize: 10, fontWeight: '800', color: '#4F46E5', backgroundColor: '#EEF2FF', paddingHorizontal: 8, paddingVertical: 3, borderRadius: RADIUS.full },
 });
