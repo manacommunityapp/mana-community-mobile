@@ -1,10 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Client, IMessage } from '@stomp/stompjs';
 import { chatService, type PickedFile } from '@/services/chatService';
-import { tokenStore } from '@/services/apiClient';
-import { CONFIG } from '@/constants/config';
+import { websocketManager } from '@/services/websocketManager';
 import { secureLog } from '@/security';
-import type { ChatMessageDto } from '@/types/api';
+import type { ChatMessageDto, ChatPresenceDto, PageResponse } from '@/types/api';
 
 export type LocalMessage = ChatMessageDto & { _optimisticId?: string; _failed?: boolean };
 
@@ -26,6 +24,7 @@ interface UseChatWindowReturn {
   isLoadingMore: boolean;
   hasMore: boolean;
   typingNames: string[];
+  otherPresence: ChatPresenceDto | null;
   sendMessage: (text: string) => Promise<void>;
   sendWithAttachments: (files: PickedFile[], text?: string) => Promise<void>;
   loadMore: () => Promise<void>;
@@ -33,9 +32,22 @@ interface UseChatWindowReturn {
   connected: boolean;
 }
 
+export function extractMessagesPage(res: PageResponse<ChatMessageDto> | ChatMessageDto[]): {
+  items: ChatMessageDto[];
+  hasMore: boolean;
+} {
+  if (Array.isArray(res)) {
+    return { items: res, hasMore: false };
+  }
+  const items = [...(res.content ?? [])].reverse();
+  const currentPage = res.page ?? res.number ?? 0;
+  return { items, hasMore: currentPage + 1 < (res.totalPages ?? 0) };
+}
+
 export function useChatWindow(
   conversationId: number,
   currentUserId: number,
+  otherUserId?: number,
 ): UseChatWindowReturn {
   const [messages, setMessages]       = useState<LocalMessage[]>([]);
   const [isLoading, setIsLoading]     = useState(true);
@@ -43,10 +55,10 @@ export function useChatWindow(
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore]         = useState(false);
   const [page, setPage]               = useState(0);
-  const [connected, setConnected]     = useState(false);
+  const [connected, setConnected]     = useState(() => websocketManager.isConnected);
   const [typingUsers, setTypingUsers] = useState<Map<number, string>>(new Map());
+  const [otherPresence, setOtherPresence] = useState<ChatPresenceDto | null>(null);
 
-  const stompRef        = useRef<Client | null>(null);
   const typingTimer     = useRef<ReturnType<typeof setTimeout> | null>(null);
   const markReadTimer   = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingExpiry    = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
@@ -60,9 +72,9 @@ export function useChatWindow(
       try {
         const res = await chatService.getMessages(conversationId, 0);
         if (cancelled) return;
-        // API returns newest-first (sort: createdAt,desc), reverse for display
-        setMessages([...res.content].reverse());
-        setHasMore(((res.page ?? res.number ?? 0) + 1) < res.totalPages);
+        const parsed = extractMessagesPage(res);
+        setMessages(parsed.items);
+        setHasMore(parsed.hasMore);
         setPage(0);
         // Mark read
         chatService.markRead(conversationId).catch(() => {});
@@ -76,101 +88,115 @@ export function useChatWindow(
     return () => { cancelled = true; };
   }, [conversationId]);
 
-  // ── STOMP WebSocket ────────────────────────────────────────────
+  // ── Shared STOMP WebSocket subscriptions (messages + typing) ───
   useEffect(() => {
-    let client: Client;
+    setConnected(websocketManager.isConnected);
 
-    (async () => {
-      const token = await tokenStore.getAccess();
-      if (!token) return;
+    const handleIncomingMessage = (raw: unknown) => {
+      const msg = raw as ChatMessageDto | null;
+      if (!msg || msg.id == null) return;
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === msg.id && !m._optimisticId)) return prev;
 
-      client = new Client({
-        brokerURL: CONFIG.WS_URL,
-        connectHeaders: { Authorization: `Bearer ${token}` },
-        reconnectDelay: 4000,
+        if (msg.senderId === currentUserId) {
+          const optIdx = prev.findIndex(
+            (m) => m._optimisticId && (m.content.trim() === msg.content.trim() || m.id === -1),
+          );
+          if (optIdx !== -1) {
+            const updated = [...prev];
+            updated[optIdx] = msg;
+            return updated;
+          }
+        }
 
-        onConnect: () => {
-          setConnected(true);
-
-          // Shared handler for incoming chat messages
-          const handleIncomingMessage = (frame: IMessage) => {
-            try {
-              const msg: ChatMessageDto = JSON.parse(frame.body);
-              setMessages((prev) => {
-                if (prev.some((m) => m.id === msg.id && !m._optimisticId)) return prev;
-
-                if (msg.senderId === currentUserId) {
-                  const optIdx = prev.findIndex(
-                    (m) => m._optimisticId && (m.content.trim() === msg.content.trim() || m.id === -1),
-                  );
-                  if (optIdx !== -1) {
-                    const updated = [...prev];
-                    updated[optIdx] = msg;
-                    return updated;
-                  }
-                }
-
-                return [...prev, msg];
-              });
-              if (markReadTimer.current) clearTimeout(markReadTimer.current);
-              markReadTimer.current = setTimeout(() => {
-                chatService.markRead(conversationId).catch(() => {});
-              }, 2000);
-            } catch {/* malformed frame */}
-          };
-
-          // Shared handler for typing indicators
-          const handleTypingEvent = (frame: IMessage) => {
-            try {
-              const ev: TypingEvent = JSON.parse(frame.body);
-              if (ev.userId === currentUserId) return;
-              setTypingUsers((prev) => {
-                const next = new Map(prev);
-                const existing = typingExpiry.current.get(ev.userId);
-                if (existing) clearTimeout(existing);
-
-                if (ev.typing) {
-                  next.set(ev.userId, ev.name);
-                  typingExpiry.current.set(ev.userId, setTimeout(() => {
-                    typingExpiry.current.delete(ev.userId);
-                    setTypingUsers((p) => { const n = new Map(p); n.delete(ev.userId); return n; });
-                  }, 6000));
-                } else {
-                  next.delete(ev.userId);
-                  typingExpiry.current.delete(ev.userId);
-                }
-                return next;
-              });
-            } catch {/* ignore */}
-          };
-
-          // Subscribe: incoming chat messages (dot notation per Spring STOMP convention)
-          client.subscribe(`/topic/conversation.${conversationId}`, handleIncomingMessage);
-
-          // Subscribe: typing indicators
-          client.subscribe(`/topic/typing.${conversationId}`, handleTypingEvent);
-        },
-
-        onDisconnect: () => setConnected(false),
-        onStompError: (frame) => {
-          secureLog.warn('[STOMP] error', { message: frame.headers['message'] });
-          setConnected(false);
-        },
+        return [...prev, msg];
       });
+      if (markReadTimer.current) clearTimeout(markReadTimer.current);
+      markReadTimer.current = setTimeout(() => {
+        chatService.markRead(conversationId).catch(() => {});
+      }, 2000);
+    };
 
-      client.activate();
-      stompRef.current = client;
-    })();
+    const handleTypingEvent = (raw: unknown) => {
+      const ev = raw as TypingEvent | null;
+      if (!ev || ev.userId == null || ev.userId === currentUserId) return;
+      setTypingUsers((prev) => {
+        const next = new Map(prev);
+        const existing = typingExpiry.current.get(ev.userId);
+        if (existing) clearTimeout(existing);
+
+        if (ev.typing) {
+          next.set(ev.userId, ev.name || 'Someone');
+          typingExpiry.current.set(ev.userId, setTimeout(() => {
+            typingExpiry.current.delete(ev.userId);
+            setTypingUsers((p) => { const n = new Map(p); n.delete(ev.userId); return n; });
+          }, 6000));
+        } else {
+          next.delete(ev.userId);
+          typingExpiry.current.delete(ev.userId);
+        }
+        return next;
+      });
+    };
+
+    const unsubMessages = websocketManager.subscribe(
+      `/topic/conversation/${conversationId}`,
+      handleIncomingMessage,
+    );
+    const unsubTyping = websocketManager.subscribe(
+      `/topic/conversation/${conversationId}/typing`,
+      handleTypingEvent,
+    );
+    const unsubState = websocketManager.onStateChange((state) => {
+      setConnected(state === 'CONNECTED' && websocketManager.isConnected);
+    });
+
+    const typingMap = typingExpiry.current;
 
     return () => {
-      stompRef.current?.deactivate();
-      stompRef.current = null;
-      setConnected(false);
+      unsubMessages();
+      unsubTyping();
+      unsubState();
       if (markReadTimer.current) clearTimeout(markReadTimer.current);
-      typingExpiry.current.forEach((t) => clearTimeout(t));
-      typingExpiry.current.clear();
+      typingMap.forEach((t) => clearTimeout(t));
+      typingMap.clear();
     };
   }, [conversationId, currentUserId]);
+
+  // ── Per-chat Presence Pub-Sub (only while this 1:1 chat is open) ─
+  useEffect(() => {
+    if (!otherUserId || otherUserId === currentUserId) {
+      setOtherPresence(null);
+      return;
+    }
+    let cancelled = false;
+
+    const fetchInitialPresence = () => {
+      chatService.getPresence(otherUserId)
+        .then((p) => {
+          if (!cancelled) setOtherPresence(p);
+        })
+        .catch(() => {});
+    };
+
+    fetchInitialPresence();
+
+    const unsubPresence = websocketManager.subscribe(
+      `/topic/presence/${otherUserId}`,
+      (raw: unknown) => {
+        const p = raw as ChatPresenceDto | null;
+        if (!p || p.userId == null || cancelled) return;
+        setOtherPresence(p);
+      },
+    );
+    const unsubReconnect = websocketManager.onConnect(fetchInitialPresence);
+
+    return () => {
+      cancelled = true;
+      unsubReconnect();
+      unsubPresence();
+    };
+  }, [otherUserId, currentUserId]);
 
   // ── Send message ───────────────────────────────────────────────
   const sendMessage = useCallback(async (text: string) => {
@@ -257,10 +283,10 @@ export function useChatWindow(
     try {
       const nextPage = page + 1;
       const res = await chatService.getMessages(conversationId, nextPage);
-      const older = [...res.content].reverse();
-      setMessages((prev) => [...older, ...prev]);
+      const parsed = extractMessagesPage(res);
+      setMessages((prev) => [...parsed.items, ...prev]);
       setPage(nextPage);
-      setHasMore(nextPage + 1 < res.totalPages);
+      setHasMore(parsed.hasMore);
     } catch (err) {
       secureLog.error('[ChatWindow] loadMore failed', err);
     } finally {
@@ -270,21 +296,15 @@ export function useChatWindow(
 
   // ── Typing indicator ───────────────────────────────────────────
   const publishTyping = useCallback((isTyping: boolean) => {
-    if (!stompRef.current?.connected) return;
+    if (!websocketManager.isConnected) return;
 
     if (typingTimer.current) clearTimeout(typingTimer.current);
 
-    stompRef.current.publish({
-      destination: `/app/chat/typing`,
-      body: JSON.stringify({ conversationId, typing: isTyping }),
-    });
+    websocketManager.publish('/app/chat/typing', { conversationId, typing: isTyping });
 
     if (isTyping) {
       typingTimer.current = setTimeout(() => {
-        stompRef.current?.publish({
-          destination: `/app/chat/typing`,
-          body: JSON.stringify({ conversationId, typing: false }),
-        });
+        websocketManager.publish('/app/chat/typing', { conversationId, typing: false });
       }, 2500);
     }
   }, [conversationId]);
@@ -298,6 +318,7 @@ export function useChatWindow(
     isLoadingMore,
     hasMore,
     typingNames,
+    otherPresence,
     sendMessage,
     sendWithAttachments,
     loadMore,

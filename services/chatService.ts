@@ -1,6 +1,12 @@
 import { Platform } from 'react-native';
 import api from './apiClient';
-import type { ConversationDto, ChatMessageDto, PageResponse, ChatContactDto } from '@/types/api';
+import type {
+  ConversationDto,
+  ChatMessageDto,
+  PageResponse,
+  ChatContactDto,
+  ChatPresenceDto,
+} from '@/types/api';
 
 export interface PickedFile {
   uri: string;
@@ -19,18 +25,34 @@ export const chatService = {
     return res.data;
   },
 
+  async getPresence(userId: number): Promise<ChatPresenceDto> {
+    const res = await api.get<ChatPresenceDto>(`/chat/presence/${userId}`);
+    return res.data;
+  },
+
+  async sendPresenceHeartbeat(): Promise<ChatPresenceDto> {
+    const res = await api.post<ChatPresenceDto>('/chat/presence/heartbeat');
+    return res.data;
+  },
+
   async startDirect(userId: number): Promise<ConversationDto> {
     const res = await api.post<ConversationDto>('/chat/conversations/direct', { userId });
     return res.data;
   },
 
   async createGroup(title: string, userIds: number[]): Promise<ConversationDto> {
-    const res = await api.post<ConversationDto>('/chat/conversations/group', { title, userIds });
+    const res = await api.post<ConversationDto>('/chat/conversations/group', {
+      title,
+      participantUserIds: userIds,
+    });
     return res.data;
   },
 
-  async getMessages(conversationId: number, page = 0): Promise<PageResponse<ChatMessageDto>> {
-    const res = await api.get<PageResponse<ChatMessageDto>>(
+  async getMessages(
+    conversationId: number,
+    page = 0,
+  ): Promise<PageResponse<ChatMessageDto> | ChatMessageDto[]> {
+    const res = await api.get<PageResponse<ChatMessageDto> | ChatMessageDto[]>(
       `/chat/conversations/${conversationId}/messages`,
       { params: { page, size: 30, sort: 'createdAt,desc' } }
     );

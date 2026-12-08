@@ -1,8 +1,13 @@
 import { useEffect, useRef } from 'react';
+import { AppState, type AppStateStatus } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { websocketManager } from '@/services/websocketManager';
 import { useAuth } from '@/hooks/useAuth';
 import { secureLog } from '@/security';
+import type { ChatConversationEventDto, ConversationDto } from '@/types/api';
+
+const PRESENCE_HEARTBEAT_INTERVAL_MS = 5_000;
+const PRESENCE_HEARTBEAT_DEST = '/app/chat/presence/heartbeat';
 
 export interface RealtimeEvent {
   module?: string;
@@ -172,13 +177,72 @@ export function useRealtimeSync(enabled: boolean = true) {
     const unsubscribe = subscriptions.map(([topic, moduleName]) =>
       websocketManager.subscribe(topic, onLiveEvent(topic, moduleName))
     );
-    const unsubscribeConnect = websocketManager.onConnect(resyncFeed);
+
+    // Real-time chat list updates (replaces 30s blind polling while connected).
+    const unsubscribeChatUser = websocketManager.subscribe(
+      `/topic/chat-user/${userId}`,
+      (raw: unknown) => {
+        const evt = raw as ChatConversationEventDto | null;
+        if (!evt || evt.conversationId == null) return;
+        const fromSelf = evt.senderId === userId;
+
+        queryClient.setQueryData<ConversationDto[]>(['conversations'], (prev) => {
+          if (!prev) {
+            void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+            return prev;
+          }
+          const idx = prev.findIndex((c) => c.id === evt.conversationId);
+          if (idx === -1) {
+            void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+            return prev;
+          }
+          const existing = prev[idx];
+          const updated: ConversationDto = {
+            ...existing,
+            lastMessage: evt.lastMessage ?? existing.lastMessage,
+            lastMessageAt: evt.lastMessageAt ?? existing.lastMessageAt,
+            unreadCount: fromSelf
+              ? (existing.unreadCount ?? 0)
+              : (existing.unreadCount ?? 0) + 1,
+          };
+          const next = [...prev];
+          next.splice(idx, 1);
+          next.unshift(updated);
+          return next;
+        });
+      }
+    );
+
+    // WhatsApp-style 5-second presence heartbeat while app is active in foreground.
+    const sendPresenceHeartbeat = () => {
+      if (AppState.currentState === 'active' && websocketManager.isConnected) {
+        websocketManager.publish(PRESENCE_HEARTBEAT_DEST, {});
+      }
+    };
+
+    const heartbeatTimer = setInterval(sendPresenceHeartbeat, PRESENCE_HEARTBEAT_INTERVAL_MS);
+    const appStateSub = AppState.addEventListener('change', (nextState: AppStateStatus) => {
+      if (nextState === 'active') {
+        sendPresenceHeartbeat();
+      }
+    });
+
+    const unsubscribeConnect = websocketManager.onConnect(() => {
+      resyncFeed();
+      sendPresenceHeartbeat();
+    });
 
     // Subscriptions can be installed after the shared socket is already open.
-    if (websocketManager.isConnected) resyncFeed();
+    if (websocketManager.isConnected) {
+      resyncFeed();
+      sendPresenceHeartbeat();
+    }
 
     return () => {
+      clearInterval(heartbeatTimer);
+      appStateSub.remove();
       unsubscribeConnect();
+      unsubscribeChatUser();
       unsubscribe.forEach((stop) => stop());
     };
   }, [isAuthenticated, enabled, user?.id, user?.communityId, queryClient]);

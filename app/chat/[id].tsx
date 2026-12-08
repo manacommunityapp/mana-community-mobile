@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
+import { format, isToday, isYesterday } from 'date-fns';
 import { useChatWindow, type LocalMessage } from '@/hooks/useChatWindow';
 import { useAuth } from '@/hooks/useAuth';
 import { chatService } from '@/services/chatService';
@@ -244,6 +245,16 @@ const hdr = StyleSheet.create({
   btnDisabled: { opacity: 0.35 },
 });
 
+function formatLastSeen(lastSeenAt?: string | null): string {
+  if (!lastSeenAt) return 'Offline';
+  const dt = new Date(lastSeenAt);
+  if (Number.isNaN(dt.getTime())) return 'Offline';
+  const timeStr = format(dt, 'h:mm a');
+  if (isToday(dt)) return `Last seen today at ${timeStr}`;
+  if (isYesterday(dt)) return `Last seen yesterday at ${timeStr}`;
+  return `Last seen ${format(dt, 'MMM d, h:mm a')}`;
+}
+
 // ── Main Screen ────────────────────────────────────────────────
 export default function ChatWindowScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -256,14 +267,6 @@ export default function ChatWindowScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
 
-  const {
-    messages, isLoading, isSending, isLoadingMore,
-    hasMore, typingNames, sendMessage, sendWithAttachments,
-    loadMore, publishTyping, connected,
-  } = useChatWindow(conversationId, user?.id ?? 0);
-
-  const invertedMessages = useMemo(() => [...messages].reverse(), [messages]);
-
   const { data: conversations = [] } = useQuery({
     queryKey: ['conversations'],
     queryFn: chatService.getConversations,
@@ -273,13 +276,36 @@ export default function ChatWindowScreen() {
   const conversation = conversations.find((c) => c.id === conversationId);
   const other = conversation?.participants?.find((p) => p.userId !== user?.id) || conversation?.contact;
   const isGroup = conversation?.isGroup ?? (conversation?.type !== 'DIRECT');
+  const otherUserId = !isGroup
+    ? (conversation?.contact?.id ?? (other as { userId?: number; id?: number } | undefined)?.userId ?? (other as { id?: number } | undefined)?.id)
+    : undefined;
+
+  const {
+    messages, isLoading, isSending, isLoadingMore,
+    hasMore, typingNames, otherPresence, sendMessage, sendWithAttachments,
+    loadMore, publishTyping, connected,
+  } = useChatWindow(conversationId, user?.id ?? 0, otherUserId);
+
+  const invertedMessages = useMemo(() => [...messages].reverse(), [messages]);
+
   const headerName = isGroup
     ? (conversation?.title || conversation?.name || 'Group Chat')
     : (other?.name || conversation?.name || 'Resident');
-  const isOtherOnline = other ? Boolean(other.isOnline ?? other.online) : false;
-  const headerSubtitle = connected
-    ? (isOtherOnline ? 'Online' : 'Active')
-    : 'Connecting…';
+  const isOtherOnline = !isGroup && Boolean(
+    otherPresence ? otherPresence.isOnline : (other?.isOnline ?? other?.online),
+  );
+  const lastSeenText = formatLastSeen(
+    otherPresence?.lastSeenAt ?? (other as { lastSeenAt?: string | null } | undefined)?.lastSeenAt,
+  );
+  const headerSubtitle = !connected
+    ? 'Connecting…'
+    : isGroup
+      ? (conversation?.participants?.length ? `${conversation.participants.length} members` : 'Group chat')
+      : typingNames.length > 0
+        ? 'typing…'
+        : isOtherOnline
+          ? 'Online'
+          : lastSeenText;
 
   const matchIndices = useMemo(() => {
     if (!searchQuery.trim()) return [];
@@ -408,7 +434,7 @@ export default function ChatWindowScreen() {
       <ChatHeader
         name={headerName}
         subtitle={headerSubtitle}
-        connected={connected}
+        connected={isGroup ? connected : isOtherOnline}
         onBack={() => router.back()}
         onToggleSearch={() => setIsSearching(true)}
         isSearching={isSearching}

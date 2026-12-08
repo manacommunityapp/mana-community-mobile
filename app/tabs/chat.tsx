@@ -10,6 +10,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { chatService } from '@/services/chatService';
+import { websocketManager } from '@/services/websocketManager';
 import { ConversationDto, ChatContactDto } from '@/types/api';
 import { THEME } from '@/constants/theme';
 import {
@@ -55,9 +56,6 @@ const ConversationItem = React.memo(function ConversationItem({ item }: { item: 
             {getInitials(name)}
           </Text>
         </View>
-        {Boolean(other?.isOnline ?? other?.online) && (
-          <View style={st.onlineDot} />
-        )}
         {isGroup && (
           <View style={st.groupBadge}>
             <Text style={st.groupBadgeEmoji}>👥</Text>
@@ -117,7 +115,8 @@ export default function ChatScreen() {
   const { data: conversations = [], isLoading } = useQuery({
     queryKey: ['conversations'],
     queryFn: chatService.getConversations,
-    refetchInterval: 30_000,
+    // Rely on /topic/chat-user/{userId} WebSocket push; only poll as offline fallback.
+    refetchInterval: () => (websocketManager.isConnected ? false : 30_000),
     staleTime: 10_000,
   });
 
