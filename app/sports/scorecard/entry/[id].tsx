@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TextInput,
   TouchableOpacity, Alert, ActivityIndicator, KeyboardAvoidingView, Platform,
@@ -107,6 +107,43 @@ const ei = StyleSheet.create({
   removeText:       { fontSize: 18, color: COLORS.error, fontWeight: '700' },
 });
 
+function InningsSection({
+  label, teamName, setTeamName, total, setTotal, wkts, setWkts, overs, setOvers,
+  batters, setBatters, bowlers, setBowlers,
+}: {
+  label: string; teamName: string; setTeamName: (v: string) => void;
+  total: string; setTotal: (v: string) => void; wkts: string; setWkts: (v: string) => void;
+  overs: string; setOvers: (v: string) => void;
+  batters: BattingRow[]; setBatters: React.Dispatch<React.SetStateAction<BattingRow[]>>;
+  bowlers: BowlingRow[]; setBowlers: React.Dispatch<React.SetStateAction<BowlingRow[]>>;
+}) {
+  return (
+    <View style={sec.wrap}>
+      <Text style={sec.inningsLabel}>{label}</Text>
+      <TextInput style={sec.teamInput} value={teamName} onChangeText={setTeamName} placeholder="Batting team name" placeholderTextColor={COLORS.textMuted} />
+      <View style={sec.scoreRow}>
+        <View style={sec.scoreField}><Text style={sec.scoreLabel}>Total</Text><TextInput style={sec.scoreInput} value={total} onChangeText={setTotal} keyboardType="numeric" maxLength={3} /></View>
+        <View style={sec.scoreField}><Text style={sec.scoreLabel}>Wkts</Text><TextInput style={sec.scoreInput} value={wkts} onChangeText={setWkts} keyboardType="numeric" maxLength={2} /></View>
+        <View style={sec.scoreField}><Text style={sec.scoreLabel}>Overs</Text><TextInput style={sec.scoreInput} value={overs} onChangeText={setOvers} placeholder="20.0" placeholderTextColor={COLORS.textMuted} /></View>
+      </View>
+      <Text style={sec.subLabel}>Batting</Text>
+      {batters.map((b: BattingRow, i: number) => (
+        <BatterInput key={i} row={b} onChange={(r) => setBatters((prev: BattingRow[]) => prev.map((x, j) => j === i ? r : x))} onRemove={() => setBatters((prev: BattingRow[]) => prev.filter((_: any, j: number) => j !== i))} />
+      ))}
+      <TouchableOpacity style={sec.addBtn} onPress={() => setBatters((p: BattingRow[]) => [...p, emptyBatter()])}>
+        <Text style={sec.addBtnText}>+ Add batter</Text>
+      </TouchableOpacity>
+      <Text style={sec.subLabel}>Bowling</Text>
+      {bowlers.map((b: BowlingRow, i: number) => (
+        <BowlerInput key={i} row={b} onChange={(r) => setBowlers((prev: BowlingRow[]) => prev.map((x, j) => j === i ? r : x))} onRemove={() => setBowlers((prev: BowlingRow[]) => prev.filter((_: any, j: number) => j !== i))} />
+      ))}
+      <TouchableOpacity style={sec.addBtn} onPress={() => setBowlers((p: BowlingRow[]) => [...p, emptyBowler()])}>
+        <Text style={sec.addBtnText}>+ Add bowler</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 export default function ScorecardEntryScreen() {
   useModuleGuard('SPORTS');
   const auth = useAuth();
@@ -143,10 +180,13 @@ export default function ScorecardEntryScreen() {
   const [bowlers2, setBowlers2] = useState<BowlingRow[]>([emptyBowler()]);
   const [manOfMatch, setManOfMatch] = useState('');
   const [result,     setResult]     = useState('');
+  const prefilledCardRef = useRef(false);
+  const prefilledMatchRef = useRef(false);
 
-  // Pre-fill from existing card or match details
+  // Pre-fill once from existing card or match details without fighting user edits
   useEffect(() => {
-    if (existingCard) {
+    if (existingCard && !prefilledCardRef.current) {
+      prefilledCardRef.current = true;
       const inn1 = existingCard.firstInnings || existingCard.innings?.[0];
       const inn2 = existingCard.secondInnings || existingCard.innings?.[1];
       if (inn1) {
@@ -204,62 +244,64 @@ export default function ScorecardEntryScreen() {
       if (existingCard.result) setResult(existingCard.result);
       const mom = existingCard.manOfMatch?.playerName || existingCard.manOfMatch?.name;
       if (mom) setManOfMatch(mom);
-    } else if (match) {
-      if (match.homeTeamName && !team1Name) setTeam1Name(match.homeTeamName);
-      if (match.awayTeamName && !team2Name) setTeam2Name(match.awayTeamName);
-      if (match.homeScore != null && !team1Total) setTeam1Total(String(match.homeScore));
-      if (match.awayScore != null && !team2Total) setTeam2Total(String(match.awayScore));
-      if (match.homeWickets != null && !team1Wkts) setTeam1Wkts(String(match.homeWickets));
-      if (match.awayWickets != null && !team2Wkts) setTeam2Wkts(String(match.awayWickets));
-      if (match.homeOvers != null && !team1Overs) setTeam1Overs(String(match.homeOvers));
-      if (match.awayOvers != null && !team2Overs) setTeam2Overs(String(match.awayOvers));
+    } else if (match && !existingCard && !prefilledMatchRef.current) {
+      prefilledMatchRef.current = true;
+      if (match.homeTeamName) setTeam1Name(match.homeTeamName);
+      if (match.awayTeamName) setTeam2Name(match.awayTeamName);
+      if (match.homeScore != null) setTeam1Total(String(match.homeScore));
+      if (match.awayScore != null) setTeam2Total(String(match.awayScore));
+      if (match.homeWickets != null) setTeam1Wkts(String(match.homeWickets));
+      if (match.awayWickets != null) setTeam2Wkts(String(match.awayWickets));
+      if (match.homeOvers != null) setTeam1Overs(String(match.homeOvers));
+      if (match.awayOvers != null) setTeam2Overs(String(match.awayOvers));
     }
-  }, [
-    existingCard, match, team1Name, team1Total, team1Wkts, team1Overs,
-    team2Name, team2Total, team2Wkts, team2Overs,
-  ]);
+  }, [existingCard, match]);
 
   const saveMutation = useMutation({
-    mutationFn: () => sportsService.saveScorecard(Number(id), {
-      firstInnings: {
-        battingTeamName: team1Name, totalRuns: Number(team1Total),
-        wickets: Number(team1Wkts), overs: team1Overs,
-        batting: batters1.filter((b) => b.playerName).map((b, i) => ({
-          playerName: b.playerName, runs: Number(b.runs), balls: Number(b.balls),
-          fours: Number(b.fours), sixes: Number(b.sixes),
-          strikeRate: b.balls ? (Number(b.runs) / Number(b.balls)) * 100 : 0,
-          dismissal: b.isNotOut ? 'not out' : b.dismissal,
-          isNotOut: b.isNotOut, position: i + 1,
-        })),
-        bowling: bowlers1.filter((b) => b.playerName).map((b) => ({
-          playerName: b.playerName, overs: Number(b.overs),
-          maidens: Number(b.maidens), runs: Number(b.runs),
-          wickets: Number(b.wickets),
-          economy: b.overs ? Number(b.runs) / Number(b.overs) : 0,
-          wides: 0, noBalls: 0,
-        })),
-      },
-      secondInnings: team2Name ? {
-        battingTeamName: team2Name, totalRuns: Number(team2Total),
-        wickets: Number(team2Wkts), overs: team2Overs,
-        batting: batters2.filter((b) => b.playerName).map((b, i) => ({
-          playerName: b.playerName, runs: Number(b.runs), balls: Number(b.balls),
-          fours: Number(b.fours), sixes: Number(b.sixes),
-          strikeRate: b.balls ? (Number(b.runs) / Number(b.balls)) * 100 : 0,
-          dismissal: b.isNotOut ? 'not out' : b.dismissal,
-          isNotOut: b.isNotOut, position: i + 1,
-        })),
-        bowling: bowlers2.filter((b) => b.playerName).map((b) => ({
-          playerName: b.playerName, overs: Number(b.overs),
-          maidens: Number(b.maidens), runs: Number(b.runs),
-          wickets: Number(b.wickets),
-          economy: b.overs ? Number(b.runs) / Number(b.overs) : 0,
-          wides: 0, noBalls: 0,
-        })),
-      } : undefined,
-      result,
-      manOfMatchName: manOfMatch || undefined,
-    }),
+    mutationFn: () => {
+      const trimmedMom = manOfMatch.trim();
+      return sportsService.saveScorecard(Number(id), {
+        firstInnings: {
+          battingTeamName: team1Name, totalRuns: Number(team1Total || 0),
+          wickets: Number(team1Wkts || 0), overs: team1Overs,
+          batting: batters1.filter((b) => b.playerName).map((b, i) => ({
+            playerName: b.playerName, runs: Number(b.runs || 0), balls: Number(b.balls || 0),
+            fours: Number(b.fours || 0), sixes: Number(b.sixes || 0),
+            strikeRate: b.balls ? (Number(b.runs || 0) / Number(b.balls)) * 100 : 0,
+            dismissal: b.isNotOut ? 'not out' : b.dismissal,
+            isNotOut: b.isNotOut, position: i + 1,
+          })),
+          bowling: bowlers1.filter((b) => b.playerName).map((b) => ({
+            playerName: b.playerName, overs: Number(b.overs || 0),
+            maidens: Number(b.maidens || 0), runs: Number(b.runs || 0),
+            wickets: Number(b.wickets || 0),
+            economy: b.overs ? Number(b.runs || 0) / Number(b.overs) : 0,
+            wides: 0, noBalls: 0,
+          })),
+        },
+        secondInnings: team2Name ? {
+          battingTeamName: team2Name, totalRuns: Number(team2Total || 0),
+          wickets: Number(team2Wkts || 0), overs: team2Overs,
+          batting: batters2.filter((b) => b.playerName).map((b, i) => ({
+            playerName: b.playerName, runs: Number(b.runs || 0), balls: Number(b.balls || 0),
+            fours: Number(b.fours || 0), sixes: Number(b.sixes || 0),
+            strikeRate: b.balls ? (Number(b.runs || 0) / Number(b.balls)) * 100 : 0,
+            dismissal: b.isNotOut ? 'not out' : b.dismissal,
+            isNotOut: b.isNotOut, position: i + 1,
+          })),
+          bowling: bowlers2.filter((b) => b.playerName).map((b) => ({
+            playerName: b.playerName, overs: Number(b.overs || 0),
+            maidens: Number(b.maidens || 0), runs: Number(b.runs || 0),
+            wickets: Number(b.wickets || 0),
+            economy: b.overs ? Number(b.runs || 0) / Number(b.overs) : 0,
+            wides: 0, noBalls: 0,
+          })),
+        } : undefined,
+        result,
+        manOfMatch: trimmedMom ? { playerName: trimmedMom } : undefined,
+        manOfMatchName: trimmedMom || undefined,
+      });
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['scorecard', id] });
       Alert.alert('Saved!', 'Scorecard saved successfully.', [
@@ -268,40 +310,6 @@ export default function ScorecardEntryScreen() {
     },
     onError: (err: any) => Alert.alert('Error', err?.response?.data?.message ?? 'Failed to save scorecard.'),
   });
-
-  function InningsSection({ label, teamName, setTeamName, total, setTotal, wkts, setWkts, overs, setOvers, batters, setBatters, bowlers, setBowlers }: {
-    label: string; teamName: string; setTeamName: (v: string) => void;
-    total: string; setTotal: (v: string) => void; wkts: string; setWkts: (v: string) => void;
-    overs: string; setOvers: (v: string) => void;
-    batters: BattingRow[]; setBatters: React.Dispatch<React.SetStateAction<BattingRow[]>>;
-    bowlers: BowlingRow[]; setBowlers: React.Dispatch<React.SetStateAction<BowlingRow[]>>;
-  }) {
-    return (
-      <View style={sec.wrap}>
-        <Text style={sec.inningsLabel}>{label}</Text>
-        <TextInput style={sec.teamInput} value={teamName} onChangeText={setTeamName} placeholder="Batting team name" placeholderTextColor={COLORS.textMuted} />
-        <View style={sec.scoreRow}>
-          <View style={sec.scoreField}><Text style={sec.scoreLabel}>Total</Text><TextInput style={sec.scoreInput} value={total} onChangeText={setTotal} keyboardType="numeric" maxLength={3} /></View>
-          <View style={sec.scoreField}><Text style={sec.scoreLabel}>Wkts</Text><TextInput style={sec.scoreInput} value={wkts} onChangeText={setWkts} keyboardType="numeric" maxLength={2} /></View>
-          <View style={sec.scoreField}><Text style={sec.scoreLabel}>Overs</Text><TextInput style={sec.scoreInput} value={overs} onChangeText={setOvers} placeholder="20.0" placeholderTextColor={COLORS.textMuted} /></View>
-        </View>
-        <Text style={sec.subLabel}>Batting</Text>
-        {batters.map((b: BattingRow, i: number) => (
-          <BatterInput key={i} row={b} onChange={(r) => setBatters((prev: BattingRow[]) => prev.map((x, j) => j === i ? r : x))} onRemove={() => setBatters((prev: BattingRow[]) => prev.filter((_: any, j: number) => j !== i))} />
-        ))}
-        <TouchableOpacity style={sec.addBtn} onPress={() => setBatters((p: BattingRow[]) => [...p, emptyBatter()])}>
-          <Text style={sec.addBtnText}>+ Add batter</Text>
-        </TouchableOpacity>
-        <Text style={sec.subLabel}>Bowling</Text>
-        {bowlers.map((b: BowlingRow, i: number) => (
-          <BowlerInput key={i} row={b} onChange={(r) => setBowlers((prev: BowlingRow[]) => prev.map((x, j) => j === i ? r : x))} onRemove={() => setBowlers((prev: BowlingRow[]) => prev.filter((_: any, j: number) => j !== i))} />
-        ))}
-        <TouchableOpacity style={sec.addBtn} onPress={() => setBowlers((p: BowlingRow[]) => [...p, emptyBowler()])}>
-          <Text style={sec.addBtnText}>+ Add bowler</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
 
   if (!auth.isLoading && !canScore) {
     return (

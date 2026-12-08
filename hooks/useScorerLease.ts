@@ -3,6 +3,8 @@ import { sportsService } from '@/services/sportsService';
 
 export type ScorerLeaseStatus = 'idle' | 'claiming' | 'active' | 'conflict' | 'unavailable';
 
+const LEASE_HEARTBEAT_MS = 120_000;
+
 interface UseScorerLeaseOptions {
   matchId: number;
   enabled: boolean;
@@ -15,6 +17,8 @@ export function useScorerLease({ matchId, enabled }: UseScorerLeaseOptions) {
   const [leaseHolder, setLeaseHolder] = useState<string | undefined>(undefined);
   const [leaseMessage, setLeaseMessage] = useState<string | undefined>(undefined);
   const mountedRef = useRef(true);
+  const activeLeaseRef = useRef(false);
+  const fencingTokenRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -25,15 +29,24 @@ export function useScorerLease({ matchId, enabled }: UseScorerLeaseOptions) {
 
   const syncFromState = useCallback((payload: any) => {
     if (!payload || typeof payload !== 'object' || !mountedRef.current) return;
-    if (typeof payload.fencingToken === 'number') {
-      setFencingToken(payload.fencingToken);
+    const nextToken =
+      typeof payload.fencingToken === 'number'
+        ? payload.fencingToken
+        : typeof payload.scorerFencingToken === 'number'
+          ? payload.scorerFencingToken
+          : undefined;
+    if (nextToken !== undefined) {
+      fencingTokenRef.current = nextToken;
+      setFencingToken(nextToken);
     }
     const nextVersion =
       typeof payload.version === 'number'
         ? payload.version
         : typeof payload.expectedVersion === 'number'
           ? payload.expectedVersion
-          : undefined;
+          : typeof payload.matchVersion === 'number'
+            ? payload.matchVersion
+            : undefined;
     if (nextVersion !== undefined) {
       setExpectedVersion(nextVersion);
     }
@@ -52,6 +65,7 @@ export function useScorerLease({ matchId, enabled }: UseScorerLeaseOptions) {
       if (!mountedRef.current) return false;
       syncFromState(liveState);
       syncFromState(leaseRes);
+      activeLeaseRef.current = true;
       setLeaseHolder(leaseRes?.holderName || leaseRes?.scorerName || undefined);
       setLeaseStatus('active');
       return true;
@@ -59,6 +73,7 @@ export function useScorerLease({ matchId, enabled }: UseScorerLeaseOptions) {
       if (!mountedRef.current) return false;
       const status = err?.response?.status;
       const msg = err?.response?.data?.message || err?.message || 'Unable to claim scorer lease';
+      activeLeaseRef.current = false;
       if (status === 409 || status === 423) {
         setLeaseStatus('conflict');
         setLeaseHolder(err?.response?.data?.holderName || err?.response?.data?.currentHolder || undefined);
@@ -72,10 +87,45 @@ export function useScorerLease({ matchId, enabled }: UseScorerLeaseOptions) {
     }
   }, [matchId, enabled, syncFromState]);
 
+  const releaseLease = useCallback(async () => {
+    if (!matchId || !activeLeaseRef.current) return;
+    activeLeaseRef.current = false;
+    const token = fencingTokenRef.current;
+    try {
+      await sportsService.releaseScorerLease(matchId, token);
+    } catch {
+      // Best-effort cleanup on screen exit; TTL on backend handles crashed sessions.
+    }
+  }, [matchId]);
+
   useEffect(() => {
     if (!enabled || !matchId) return;
     void claimLease(false);
-  }, [enabled, matchId, claimLease]);
+    return () => {
+      void releaseLease();
+    };
+  }, [enabled, matchId, claimLease, releaseLease]);
+
+  useEffect(() => {
+    if (!enabled || !matchId || leaseStatus !== 'active') return;
+    const timer = setInterval(() => {
+      void sportsService
+        .heartbeatScorerLease(matchId, fencingTokenRef.current)
+        .then((res) => {
+          syncFromState(res);
+        })
+        .catch((err: any) => {
+          if (!mountedRef.current) return;
+          const status = err?.response?.status;
+          if (status === 409 || status === 423) {
+            activeLeaseRef.current = false;
+            setLeaseStatus('conflict');
+            setLeaseMessage(err?.response?.data?.message || 'Scorer lease taken over by another user.');
+          }
+        });
+    }, LEASE_HEARTBEAT_MS);
+    return () => clearInterval(timer);
+  }, [enabled, matchId, leaseStatus, syncFromState]);
 
   return {
     leaseStatus,
@@ -84,6 +134,7 @@ export function useScorerLease({ matchId, enabled }: UseScorerLeaseOptions) {
     leaseHolder,
     leaseMessage,
     claimLease,
+    releaseLease,
     syncFromState,
   };
 }

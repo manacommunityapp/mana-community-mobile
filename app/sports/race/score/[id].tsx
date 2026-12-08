@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, Alert, ActivityIndicator,
+  TextInput, Alert, ActivityIndicator, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -59,19 +59,31 @@ export default function RaceScoringScreen() {
   }, [stopwatchRunning]);
 
   // Form State
-  const [playerId, setPlayerId] = useState('1');
+  const [playerId, setPlayerId] = useState('');
   const [heatNumber, setHeatNumber] = useState('1');
   const [laneNumber, setLaneNumber] = useState('1');
   const [formattedTime, setFormattedTime] = useState('');
   const [raceStatus, setRaceStatus] = useState<'FINISHED' | 'DNF' | 'DNS' | 'DQ'>('FINISHED');
   const [notes, setNotes] = useState('');
 
-  // Fetch match & results
+  // Fetch match, participants & results
   const { data: match } = useQuery({
     queryKey: ['match', matchId],
     queryFn: () => sportsService.getMatch(matchId),
     enabled: !!matchId,
   });
+
+  const { data: participants = [] } = useQuery({
+    queryKey: ['match-participants', matchId],
+    queryFn: () => sportsService.getMatchParticipants(matchId),
+    enabled: !!matchId,
+  });
+
+  useEffect(() => {
+    if (!playerId && participants.length > 0 && participants[0].playerId) {
+      setPlayerId(String(participants[0].playerId));
+    }
+  }, [participants, playerId]);
 
   const { data: results = [], isLoading } = useQuery({
     queryKey: ['race-results', matchId],
@@ -86,6 +98,18 @@ export default function RaceScoringScreen() {
     },
     onError: (err: any) => {
       Alert.alert('Status Error', err?.response?.data?.message || err?.message || 'Failed to update race status');
+    },
+  });
+
+  const completeRaceMutation = useMutation({
+    mutationFn: () => sportsService.completeRace(matchId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['match', matchId] });
+      qc.invalidateQueries({ queryKey: ['race-results', matchId] });
+      Alert.alert('Race Completed', 'Final race rankings locked and match marked as completed.');
+    },
+    onError: (err: any) => {
+      Alert.alert('Complete Race Error', err?.response?.data?.message || err?.message || 'Failed to complete race');
     },
   });
 
@@ -170,6 +194,10 @@ export default function RaceScoringScreen() {
         </TouchableOpacity>
       </View>
 
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Permission Notice */}
         {!canScore && (
@@ -181,11 +209,17 @@ export default function RaceScoringScreen() {
           </View>
         )}
 
+        {isDone && (
+          <View style={styles.doneBanner}>
+            <Text style={styles.doneBannerText}>🏁 Race Completed · Final Standings Locked</Text>
+          </View>
+        )}
+
         {canScore && !isDone && (
           <View style={styles.lifecycleRow}>
             {match?.status === 'SCHEDULED' && (
               <TouchableOpacity
-                disabled={statusMutation.isPending}
+                disabled={statusMutation.isPending || completeRaceMutation.isPending}
                 onPress={() => statusMutation.mutate('LIVE')}
                 style={[styles.startRaceBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
               >
@@ -194,11 +228,11 @@ export default function RaceScoringScreen() {
               </TouchableOpacity>
             )}
             <TouchableOpacity
-              disabled={statusMutation.isPending}
+              disabled={statusMutation.isPending || completeRaceMutation.isPending}
               onPress={() =>
-                Alert.alert('Complete Race', 'Mark this race match as Completed?', [
+                Alert.alert('Complete Race', 'Lock rankings and mark this race match as Completed?', [
                   { text: 'Cancel', style: 'cancel' },
-                  { text: 'Complete', style: 'destructive', onPress: () => statusMutation.mutate('COMPLETED') },
+                  { text: 'Complete', style: 'destructive', onPress: () => completeRaceMutation.mutate() },
                 ])
               }
               style={[styles.endRaceBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
@@ -253,6 +287,33 @@ export default function RaceScoringScreen() {
         {/* Entry Form */}
         <View style={styles.formCard}>
           <Text style={styles.formTitle}>Record Lane / Runner Finish</Text>
+
+          {participants.length > 0 && (
+            <View style={styles.runnerPickerWrap}>
+              <Text style={styles.inputLabel}>Select Runner</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.runnerChipsScroll}>
+                {participants.map((p) => {
+                  const idStr = String(p.playerId);
+                  const active = playerId === idStr;
+                  return (
+                    <TouchableOpacity
+                      key={p.playerId}
+                      disabled={!canScore || isDone}
+                      onPress={() => setPlayerId(idStr)}
+                      style={[styles.runnerChip, active && styles.runnerChipActive]}
+                    >
+                      <Text style={[styles.runnerChipName, active && styles.runnerChipNameActive]} numberOfLines={1}>
+                        {p.playerName}
+                      </Text>
+                      <Text style={[styles.runnerChipId, active && styles.runnerChipIdActive]} numberOfLines={1}>
+                        #{p.playerId}{p.teamName ? ` · ${p.teamName}` : ''}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
 
           <View style={styles.inputRow}>
             <View style={styles.inputCol}>
@@ -388,6 +449,7 @@ export default function RaceScoringScreen() {
           )}
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -547,4 +609,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   lifecycleBtnText: { color: '#FFFFFF', fontSize: 13, fontFamily: 'DMSans-Bold', fontWeight: '700' },
+  doneBanner: {
+    backgroundColor: '#EEF2FF',
+    borderRadius: RADIUS.md,
+    padding: 12,
+    alignItems: 'center',
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+  },
+  doneBannerText: { fontSize: 13, fontFamily: 'DMSans-Bold', fontWeight: '700', color: COLORS.primary },
+  runnerPickerWrap: { marginBottom: 12 },
+  runnerChipsScroll: { gap: 8, paddingVertical: 2 },
+  runnerChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.background,
+    minWidth: 96,
+  },
+  runnerChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  runnerChipName: { fontSize: 12, fontFamily: 'DMSans-Bold', fontWeight: '700', color: COLORS.text },
+  runnerChipNameActive: { color: '#FFFFFF' },
+  runnerChipId: { fontSize: 10, color: COLORS.textMuted, marginTop: 1 },
+  runnerChipIdActive: { color: '#E0E7FF' },
 });

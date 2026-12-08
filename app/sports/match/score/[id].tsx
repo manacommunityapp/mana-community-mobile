@@ -2,9 +2,11 @@ import { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Alert, ActivityIndicator, TextInput, Switch,
+  KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { sportsService } from '@/services/sportsService';
 import { useLiveScore } from '@/hooks/useLiveScore';
@@ -14,6 +16,7 @@ import { useAppBack } from '@/hooks/useAppBack';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
 import {
   SPORT_EMOJI,
+  isCricketSport,
   isSetBasedSport,
   isRaceSport as checkIsRaceSport,
   buildUnifiedGenericScorePayload,
@@ -34,7 +37,7 @@ export default function MatchLiveScoringScreen() {
     fallbackRoute: matchId ? `/sports/match/${matchId}` : '/sports/matches',
   });
 
-  const { match, isLoading, connected, refetch } = useLiveScore(matchId);
+  const { match, liveMeta, isLoading, connected, refetch } = useLiveScore(matchId);
 
   const [sunlightMode, setSunlightMode] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -45,6 +48,7 @@ export default function MatchLiveScoringScreen() {
   const [showPeriodScoreBox, setShowPeriodScoreBox] = useState(false);
   const [showWicketModal, setShowWicketModal] = useState(false);
   const [showPlayerIds, setShowPlayerIds] = useState(false);
+  const [activePlayerField, setActivePlayerField] = useState<'batsman' | 'nonStriker' | 'bowler'>('batsman');
   const [batsmanIdInput, setBatsmanIdInput] = useState('');
   const [nonStrikerIdInput, setNonStrikerIdInput] = useState('');
   const [bowlerIdInput, setBowlerIdInput] = useState('');
@@ -70,12 +74,44 @@ export default function MatchLiveScoringScreen() {
   });
 
   const sport = match?.sport || 'CRICKET';
-  const isCricket = sport === 'CRICKET';
+  const isCricket = isCricketSport(match?.sport, match?.rawSportName);
   const isSetBased = isSetBasedSport(sport);
   const isRaceSport = checkIsRaceSport(sport);
   const isFootball = sport === 'FOOTBALL';
   const genericScoreLabel = isFootball ? 'Goal' : sport === 'BASKETBALL' ? 'Point' : 'Score';
   const genericScoreEmoji = isFootball ? '⚽' : sport === 'BASKETBALL' ? '🏀' : '🎯';
+  const scoringLocked = loading || !canScore || leaseStatus === 'conflict';
+
+  const { data: participants = [] } = useQuery({
+    queryKey: ['match-participants', matchId],
+    queryFn: () => sportsService.getMatchParticipants(matchId),
+    enabled: Boolean(matchId) && isCricket && !isDone,
+  });
+
+  const syncLatestMatchVersion = async () => {
+    try {
+      const latest = isCricket
+        ? await sportsService.getLiveMatchState(matchId)
+        : await sportsService.getGenericMatchState(matchId);
+      syncFromState(latest);
+    } catch {
+      // Fallback sync failure is tolerated; next claim/score will refresh
+    }
+  };
+
+  const ensureScorerReady = (showAlert = false): boolean => {
+    if (!canScore) {
+      if (showAlert) {
+        Alert.alert('Permission Denied', 'Only sports admins, community admins, or referees can record match scores.');
+      }
+      return false;
+    }
+    if (leaseStatus === 'conflict') {
+      Alert.alert('Scorer Lease Conflict', 'Another scorer currently holds control. Tap Take Over first.');
+      return false;
+    }
+    return true;
+  };
 
   const parseOptionalId = (val: string): number | undefined => {
     const n = Number(val.trim());
@@ -106,10 +142,11 @@ export default function MatchLiveScoringScreen() {
 
   // ── Match Lifecycle Handlers ────────────────────────────────────
   const handleStartMatch = async () => {
-    if (!canScore) return;
+    if (!ensureScorerReady(true)) return;
     setLoading(true);
     try {
       await sportsService.updateMatchStatus(matchId, 'LIVE');
+      await syncLatestMatchVersion();
       await refetch();
     } catch (err: any) {
       Alert.alert('Start Match Error', err?.response?.data?.message || err?.message || 'Failed to start match');
@@ -119,7 +156,7 @@ export default function MatchLiveScoringScreen() {
   };
 
   const handleCompleteMatch = () => {
-    if (!canScore) return;
+    if (!ensureScorerReady(true)) return;
     Alert.alert(
       'Finish Match',
       'Are you sure you want to mark this match as Completed?',
@@ -146,10 +183,7 @@ export default function MatchLiveScoringScreen() {
 
   // ── Cricket Scoring Handlers ────────────────────────────────────
   const handleRecordBall = async (runs: number, isBoundary = false, isSix = false) => {
-    if (!canScore) {
-      Alert.alert('Permission Denied', 'Only sports admins, community admins, or referees can record match scores.');
-      return;
-    }
+    if (!ensureScorerReady(true)) return;
     setLoading(true);
     try {
       const res = await sportsService.recordCricketBall(matchId, {
@@ -404,11 +438,12 @@ export default function MatchLiveScoringScreen() {
   };
 
   const handleCompletePeriod = async () => {
-    if (!canScore) return;
+    if (!ensureScorerReady(true)) return;
     setLoading(true);
     try {
       await sportsService.completeGenericPeriod(matchId, periodNumber);
       setPeriodNumber((p) => p + 1);
+      await syncLatestMatchVersion();
       refetch();
     } catch (err: any) {
       Alert.alert('Period Error', err?.response?.data?.message || err?.message || 'Failed to complete period');
@@ -418,7 +453,7 @@ export default function MatchLiveScoringScreen() {
   };
 
   const handleSavePeriodScore = async () => {
-    if (!canScore) return;
+    if (!ensureScorerReady(true)) return;
     const scoreA = Number(periodScoreA);
     const scoreB = Number(periodScoreB);
     if (!Number.isFinite(scoreA) || !Number.isFinite(scoreB) || periodScoreA.trim() === '' || periodScoreB.trim() === '') {
@@ -429,6 +464,9 @@ export default function MatchLiveScoringScreen() {
     try {
       const res = await sportsService.recordPeriodScore(matchId, periodNumber, scoreA, scoreB);
       syncFromState(res);
+      if (res?.matchVersion == null) {
+        await syncLatestMatchVersion();
+      }
       setPeriodScoreA('');
       setPeriodScoreB('');
       setShowPeriodScoreBox(false);
@@ -441,7 +479,7 @@ export default function MatchLiveScoringScreen() {
   };
 
   const handleGenericUndo = async () => {
-    if (!canScore) return;
+    if (!ensureScorerReady(true)) return;
     setLoading(true);
     try {
       const res = await sportsService.undoGenericScore(matchId);
@@ -454,7 +492,7 @@ export default function MatchLiveScoringScreen() {
     }
   };
 
-  if (isLoading || !match) {
+  if (isLoading) {
     return (
       <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.bg }]}>
         <View style={styles.centerContainer}>
@@ -465,10 +503,36 @@ export default function MatchLiveScoringScreen() {
     );
   }
 
+  if (!match) {
+    return (
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.bg }]}>
+        <View style={styles.centerContainer}>
+          <Ionicons name="alert-circle-outline" size={40} color={palette.accent} />
+          <Text style={[styles.loadingText, { color: palette.text }]}>Could not load match #{matchId}</Text>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <TouchableOpacity style={styles.retryBtn} onPress={() => void refetch()}>
+              <Text style={styles.retryBtnText}>Retry</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.retryBtn, { backgroundColor: '#E2E8F0' }]}
+              onPress={goBack}
+            >
+              <Text style={[styles.retryBtnText, { color: '#0F172A' }]}>Back</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   const isLive = match.status === 'LIVE';
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.bg }]}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
       {/* Top Header */}
       <View style={[styles.header, { borderBottomColor: palette.border }]}>
         <TouchableOpacity
@@ -587,6 +651,25 @@ export default function MatchLiveScoringScreen() {
             </View>
           </View>
 
+          {liveMeta && (liveMeta.strikerName || liveMeta.bowlerName || liveMeta.runRate || liveMeta.target || (liveMeta.thisOver?.length ?? 0) > 0) && (
+            <View style={[styles.liveMetaBox, { borderColor: palette.border }]}>
+              {(liveMeta.strikerName || liveMeta.nonStrikerName || liveMeta.bowlerName) && (
+                <Text style={[styles.liveMetaText, { color: palette.text }]} numberOfLines={2}>
+                  {liveMeta.strikerName ? `🏏 ${liveMeta.strikerName}*` : ''}
+                  {liveMeta.nonStrikerName ? ` · ${liveMeta.nonStrikerName}` : ''}
+                  {liveMeta.bowlerName ? `  |  ⚾ ${liveMeta.bowlerName}` : ''}
+                </Text>
+              )}
+              <View style={styles.liveMetaChips}>
+                {liveMeta.runRate ? <Text style={styles.liveMetaPill}>RR {liveMeta.runRate}</Text> : null}
+                {liveMeta.target ? <Text style={styles.liveMetaPill}>Target {liveMeta.target}</Text> : null}
+                {liveMeta.thisOver && liveMeta.thisOver.length > 0 ? (
+                  <Text style={styles.liveMetaPill}>Over: {liveMeta.thisOver.join(' ')}</Text>
+                ) : null}
+              </View>
+            </View>
+          )}
+
           {isDone && (
             <View style={styles.completedBanner}>
               <Text style={styles.completedText}>🏆 Match Completed · Final Scorecards Locked</Text>
@@ -628,7 +711,7 @@ export default function MatchLiveScoringScreen() {
               ].map(({ label, runs, boundary, six }) => (
                 <TouchableOpacity
                   key={label}
-                  disabled={loading || !canScore}
+                  disabled={scoringLocked}
                   onPress={() => handleRecordBall(runs, boundary, six)}
                   style={[
                     styles.runBtn,
@@ -653,7 +736,7 @@ export default function MatchLiveScoringScreen() {
               ].map(({ label, type }) => (
                 <TouchableOpacity
                   key={type}
-                  disabled={loading || !canScore}
+                  disabled={scoringLocked}
                   onPress={() => handleRecordExtra(type, 1)}
                   style={[styles.extraBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
                 >
@@ -675,6 +758,68 @@ export default function MatchLiveScoringScreen() {
 
             {showPlayerIds && (
               <View style={styles.playerIdsCard}>
+                {participants.length > 0 && (
+                  <View style={{ gap: 6, marginBottom: 6 }}>
+                    <View style={styles.participantRoleRow}>
+                      {(
+                        [
+                          { key: 'batsman', label: 'Striker' },
+                          { key: 'nonStriker', label: 'Non-Striker' },
+                          { key: 'bowler', label: 'Bowler' },
+                        ] as const
+                      ).map((role) => (
+                        <TouchableOpacity
+                          key={role.key}
+                          onPress={() => setActivePlayerField(role.key)}
+                          style={[
+                            styles.participantRolePill,
+                            activePlayerField === role.key && { backgroundColor: palette.accent, borderColor: palette.accent },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.participantRoleText,
+                              activePlayerField === role.key && { color: '#FFFFFF' },
+                            ]}
+                          >
+                            Assign: {role.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.participantChipsScroll}>
+                      {participants.map((p) => {
+                        const idStr = String(p.playerId);
+                        const selected =
+                          (activePlayerField === 'batsman' && batsmanIdInput === idStr) ||
+                          (activePlayerField === 'nonStriker' && nonStrikerIdInput === idStr) ||
+                          (activePlayerField === 'bowler' && bowlerIdInput === idStr);
+                        return (
+                          <TouchableOpacity
+                            key={p.playerId}
+                            disabled={scoringLocked}
+                            onPress={() => {
+                              if (activePlayerField === 'batsman') setBatsmanIdInput(idStr);
+                              else if (activePlayerField === 'nonStriker') setNonStrikerIdInput(idStr);
+                              else setBowlerIdInput(idStr);
+                            }}
+                            style={[
+                              styles.participantChip,
+                              selected && { backgroundColor: palette.accent, borderColor: palette.accent },
+                            ]}
+                          >
+                            <Text style={[styles.participantChipText, selected && { color: '#FFFFFF' }]} numberOfLines={1}>
+                              {p.playerName}
+                            </Text>
+                            <Text style={[styles.participantChipSub, selected && { color: '#E2E8F0' }]} numberOfLines={1}>
+                              #{p.playerId}{p.teamName ? ` · ${p.teamName}` : ''}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
                 <View style={styles.eventMetaFields}>
                   <TextInput
                     style={[styles.eventInput, { color: palette.text, borderColor: palette.border }]}
@@ -730,7 +875,7 @@ export default function MatchLiveScoringScreen() {
             {/* Action Bar: Wicket & Undo */}
             <View style={styles.actionRow}>
               <TouchableOpacity
-                disabled={loading || !canScore}
+                disabled={scoringLocked}
                 onPress={() => setShowWicketModal(true)}
                 style={[styles.wicketTriggerBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
               >
@@ -739,7 +884,7 @@ export default function MatchLiveScoringScreen() {
               </TouchableOpacity>
 
               <TouchableOpacity
-                disabled={loading || !canScore}
+                disabled={scoringLocked}
                 onPress={handleUndoCricket}
                 style={[styles.undoBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
               >
@@ -799,14 +944,14 @@ export default function MatchLiveScoringScreen() {
                   {match.homeTeamName}
                 </Text>
                 <TouchableOpacity
-                  disabled={loading || !canScore}
+                  disabled={scoringLocked}
                   onPress={() => handleSetPoint('A')}
                   style={[styles.pointBtn, { minHeight: MIN_TOUCH_TARGET_DP * 1.2 }]}
                 >
                   <Text style={styles.pointBtnText}>+1 Point</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  disabled={loading || !canScore}
+                  disabled={scoringLocked}
                   onPress={() => handleSetWin('A')}
                   style={[styles.setWinBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
                 >
@@ -819,14 +964,14 @@ export default function MatchLiveScoringScreen() {
                   {match.awayTeamName}
                 </Text>
                 <TouchableOpacity
-                  disabled={loading || !canScore}
+                  disabled={scoringLocked}
                   onPress={() => handleSetPoint('B')}
                   style={[styles.pointBtn, { backgroundColor: '#EF4444', minHeight: MIN_TOUCH_TARGET_DP * 1.2 }]}
                 >
                   <Text style={styles.pointBtnText}>+1 Point</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  disabled={loading || !canScore}
+                  disabled={scoringLocked}
                   onPress={() => handleSetWin('B')}
                   style={[styles.setWinBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
                 >
@@ -837,7 +982,7 @@ export default function MatchLiveScoringScreen() {
 
             <View style={styles.actionRow}>
               <TouchableOpacity
-                disabled={loading || !canScore}
+                disabled={scoringLocked}
                 onPress={handleGenericUndo}
                 style={[styles.undoBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
               >
@@ -845,7 +990,7 @@ export default function MatchLiveScoringScreen() {
                 <Text style={[styles.undoBtnText, { color: palette.text }]}>Undo Point</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                disabled={loading || !canScore}
+                disabled={scoringLocked}
                 onPress={handleCompletePeriod}
                 style={[styles.periodCompleteBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
               >
@@ -854,7 +999,7 @@ export default function MatchLiveScoringScreen() {
             </View>
 
             <TouchableOpacity
-              disabled={!canScore}
+              disabled={scoringLocked}
               onPress={() => setShowPeriodScoreBox((v) => !v)}
               style={styles.playerIdsToggle}
             >
@@ -884,7 +1029,7 @@ export default function MatchLiveScoringScreen() {
                   editable={canScore && !loading}
                 />
                 <TouchableOpacity
-                  disabled={loading || !canScore}
+                  disabled={scoringLocked}
                   onPress={handleSavePeriodScore}
                   style={styles.savePeriodBtn}
                 >
@@ -959,17 +1104,17 @@ export default function MatchLiveScoringScreen() {
                   {match.homeTeamName}
                 </Text>
                 <TouchableOpacity
-                  disabled={loading || !canScore}
+                  disabled={scoringLocked}
                   onPress={() => handleGenericGoal('A', 1)}
                   style={[styles.goalBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
                 >
                   <Text style={styles.goalBtnText}>{genericScoreEmoji} +1 {genericScoreLabel}</Text>
                 </TouchableOpacity>
                 {isFootball && <View style={styles.cardsRow}>
-                  <TouchableOpacity disabled={loading || !canScore} onPress={() => handleCardEvent('A', 'YELLOW')} style={[styles.cardBtn, { backgroundColor: '#FDE047' }]}>
+                  <TouchableOpacity disabled={scoringLocked} onPress={() => handleCardEvent('A', 'YELLOW')} style={[styles.cardBtn, { backgroundColor: '#FDE047' }]}>
                     <Text style={styles.cardBtnText}>🟨</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity disabled={loading || !canScore} onPress={() => handleCardEvent('A', 'RED')} style={[styles.cardBtn, { backgroundColor: '#EF4444' }]}>
+                  <TouchableOpacity disabled={scoringLocked} onPress={() => handleCardEvent('A', 'RED')} style={[styles.cardBtn, { backgroundColor: '#EF4444' }]}>
                     <Text style={styles.cardBtnText}>🟥</Text>
                   </TouchableOpacity>
                 </View>}
@@ -980,17 +1125,17 @@ export default function MatchLiveScoringScreen() {
                   {match.awayTeamName}
                 </Text>
                 <TouchableOpacity
-                  disabled={loading || !canScore}
+                  disabled={scoringLocked}
                   onPress={() => handleGenericGoal('B', 1)}
                   style={[styles.goalBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
                 >
                   <Text style={styles.goalBtnText}>{genericScoreEmoji} +1 {genericScoreLabel}</Text>
                 </TouchableOpacity>
                 {isFootball && <View style={styles.cardsRow}>
-                  <TouchableOpacity disabled={loading || !canScore} onPress={() => handleCardEvent('B', 'YELLOW')} style={[styles.cardBtn, { backgroundColor: '#FDE047' }]}>
+                  <TouchableOpacity disabled={scoringLocked} onPress={() => handleCardEvent('B', 'YELLOW')} style={[styles.cardBtn, { backgroundColor: '#FDE047' }]}>
                     <Text style={styles.cardBtnText}>🟨</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity disabled={loading || !canScore} onPress={() => handleCardEvent('B', 'RED')} style={[styles.cardBtn, { backgroundColor: '#EF4444' }]}>
+                  <TouchableOpacity disabled={scoringLocked} onPress={() => handleCardEvent('B', 'RED')} style={[styles.cardBtn, { backgroundColor: '#EF4444' }]}>
                     <Text style={styles.cardBtnText}>🟥</Text>
                   </TouchableOpacity>
                 </View>}
@@ -1000,14 +1145,14 @@ export default function MatchLiveScoringScreen() {
             {isFootball && (
               <View style={styles.quickEventsRow}>
                 <TouchableOpacity
-                  disabled={loading || !canScore}
+                  disabled={scoringLocked}
                   onPress={() => handleQuickMatchEvent('HALF_TIME', 'Half Time reached')}
                   style={styles.quickEventChip}
                 >
                   <Text style={styles.quickEventText}>⏱️ Half Time</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  disabled={loading || !canScore}
+                  disabled={scoringLocked}
                   onPress={() => handleQuickMatchEvent('COMMENTARY', 'Foul / Penalty')}
                   style={styles.quickEventChip}
                 >
@@ -1018,7 +1163,7 @@ export default function MatchLiveScoringScreen() {
 
             <View style={styles.actionRow}>
               <TouchableOpacity
-                disabled={loading || !canScore}
+                disabled={scoringLocked}
                 onPress={handleGenericUndo}
                 style={[styles.undoBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
               >
@@ -1026,7 +1171,7 @@ export default function MatchLiveScoringScreen() {
                 <Text style={[styles.undoBtnText, { color: palette.text }]}>Undo Event</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                disabled={loading || !canScore}
+                disabled={scoringLocked}
                 onPress={handleCompletePeriod}
                 style={[styles.periodCompleteBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
               >
@@ -1038,21 +1183,25 @@ export default function MatchLiveScoringScreen() {
 
         {/* Quick Route Shortcuts (Scorecard, Race, Match View) */}
         <View style={styles.navShortcuts}>
-          <TouchableOpacity
-            onPress={() => router.push(`/sports/scorecard/${matchId}`)}
-            style={[styles.shortcutBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
-          >
-            <Ionicons name="newspaper-outline" size={18} color={palette.accent} />
-            <Text style={[styles.shortcutText, { color: palette.text }]}>Full Scorecard</Text>
-          </TouchableOpacity>
+          {isCricket && (
+            <TouchableOpacity
+              onPress={() => router.push(`/sports/scorecard/${matchId}`)}
+              style={[styles.shortcutBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
+            >
+              <Ionicons name="newspaper-outline" size={18} color={palette.accent} />
+              <Text style={[styles.shortcutText, { color: palette.text }]}>Full Scorecard</Text>
+            </TouchableOpacity>
+          )}
 
-          <TouchableOpacity
-            onPress={() => router.push(`/sports/match/race-results?matchId=${matchId}`)}
-            style={[styles.shortcutBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
-          >
-            <Ionicons name="stopwatch-outline" size={18} color={palette.accent} />
-            <Text style={[styles.shortcutText, { color: palette.text }]}>Race Standings</Text>
-          </TouchableOpacity>
+          {isRaceSport && (
+            <TouchableOpacity
+              onPress={() => router.push(`/sports/match/race-results?matchId=${matchId}`)}
+              style={[styles.shortcutBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
+            >
+              <Ionicons name="stopwatch-outline" size={18} color={palette.accent} />
+              <Text style={[styles.shortcutText, { color: palette.text }]}>Race Standings</Text>
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity
             onPress={() => router.push(`/sports/match/${matchId}`)}
@@ -1063,6 +1212,7 @@ export default function MatchLiveScoringScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -1348,4 +1498,17 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
   },
   quickEventText: { fontSize: 12, fontFamily: 'DMSans-Bold', fontWeight: '600', color: '#334155' },
+  retryBtn: { backgroundColor: COLORS.primary, paddingHorizontal: 18, paddingVertical: 10, borderRadius: RADIUS.md },
+  retryBtnText: { color: '#FFFFFF', fontSize: 13, fontFamily: 'DMSans-Bold', fontWeight: '700' },
+  liveMetaBox: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, gap: 6 },
+  liveMetaText: { fontSize: 12, fontFamily: 'DMSans-Medium', fontWeight: '600', textAlign: 'center' },
+  liveMetaChips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
+  liveMetaPill: { fontSize: 11, fontWeight: '700', color: COLORS.primary, backgroundColor: '#EEF2FF', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  participantRoleRow: { flexDirection: 'row', gap: 6 },
+  participantRolePill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC' },
+  participantRoleText: { fontSize: 11, fontFamily: 'DMSans-Bold', fontWeight: '700', color: '#334155' },
+  participantChipsScroll: { gap: 8, paddingVertical: 2 },
+  participantChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADIUS.md, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC', minWidth: 92 },
+  participantChipText: { fontSize: 12, fontFamily: 'DMSans-Bold', fontWeight: '700', color: '#0F172A' },
+  participantChipSub: { fontSize: 10, color: '#64748B', marginTop: 1 },
 });
