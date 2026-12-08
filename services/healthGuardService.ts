@@ -6,6 +6,12 @@ import type {
   TriggerSosRequest,
   WearableDeviceDto,
   WearableHealthEventDto,
+  HealthProviderStatusDto,
+  HealthDataConsentDto,
+  HealthObservationDto,
+  HealthObservationBatchRequest,
+  ProviderConnectUrlResponse,
+  ProviderSyncResponse,
 } from '../types/healthguard';
 
 const BASE = '/api/healthguard';
@@ -150,6 +156,90 @@ export const healthGuardService = {
 
   async submitWearableEvent(dto: WearableHealthEventDto): Promise<WearableHealthEventDto> {
     const res = await apiClient.post<WearableHealthEventDto>(`${BASE}/wearables/events`, dto);
+    return res.data;
+  },
+
+  // Provider Adapters & OAuth Sync
+  async getWearableProviders(): Promise<HealthProviderStatusDto[]> {
+    try {
+      const res = await apiClient.get<HealthProviderStatusDto[]>(`${BASE}/wearables/providers`);
+      return Array.isArray(res.data) ? res.data : [];
+    } catch { return []; }
+  },
+
+  async createProviderConnectUrl(provider: string, redirectUri: string): Promise<ProviderConnectUrlResponse> {
+    const res = await apiClient.post<ProviderConnectUrlResponse>(
+      `${BASE}/wearables/providers/${provider}/connect-url`,
+      { redirectUri },
+    );
+    return res.data;
+  },
+
+  async completeProviderOAuth(
+    provider: string,
+    code: string,
+    state: string,
+    redirectUri: string,
+  ): Promise<HealthProviderStatusDto> {
+    const res = await apiClient.post<HealthProviderStatusDto>(
+      `${BASE}/wearables/providers/${provider}/oauth-callback`,
+      { code, state, redirectUri },
+    );
+    return res.data;
+  },
+
+  async syncWearableProvider(provider: string): Promise<ProviderSyncResponse> {
+    const res = await apiClient.post<ProviderSyncResponse>(`${BASE}/wearables/providers/${provider}/sync`, {});
+    return res.data;
+  },
+
+  async disconnectWearableProvider(provider: string): Promise<void> {
+    await apiClient.delete(`${BASE}/wearables/providers/${provider}`);
+  },
+
+  // Health Data Consents & Observations
+  async getHealthConsents(): Promise<HealthDataConsentDto[]> {
+    try {
+      const res = await apiClient.get<HealthDataConsentDto[]>(`${BASE}/health-data/consents`);
+      return Array.isArray(res.data) ? res.data : [];
+    } catch { return []; }
+  },
+
+  async saveHealthConsents(
+    provider: string,
+    consentVersion: string,
+    grantedScopes: string[],
+  ): Promise<HealthDataConsentDto[]> {
+    const res = await apiClient.put<HealthDataConsentDto[]>(`${BASE}/health-data/consents`, {
+      provider,
+      consentVersion,
+      grantedScopes,
+    });
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  async revokeHealthConsent(provider: string, scope: string): Promise<void> {
+    await apiClient.delete(`${BASE}/health-data/consents/${provider}/${scope}`);
+  },
+
+  async saveHealthObservations(batch: HealthObservationBatchRequest): Promise<{ accepted: number }> {
+    const res = await apiClient.post<{ accepted: number }>(`${BASE}/health-data/observations`, batch);
+    return res.data;
+  },
+
+  async getHealthObservations(from: string, to: string, provider?: string): Promise<HealthObservationDto[]> {
+    try {
+      const params = new URLSearchParams({ from, to });
+      if (provider) params.set('provider', provider);
+      const res = await apiClient.get<HealthObservationDto[]>(`${BASE}/health-data/observations?${params.toString()}`);
+      return Array.isArray(res.data) ? res.data : [];
+    } catch { return []; }
+  },
+
+  async deleteHealthObservations(scope: string): Promise<{ deleted: number }> {
+    const res = await apiClient.delete<{ deleted: number }>(
+      `${BASE}/health-data/observations?scope=${encodeURIComponent(scope)}`,
+    );
     return res.data;
   },
 };

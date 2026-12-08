@@ -117,3 +117,81 @@ export interface WearableHealthEventDto {
   eventAt?: string;
   createdAt?: string;
 }
+
+export type HealthProvider =
+  | 'APPLE_HEALTH'
+  | 'HEALTH_CONNECT'
+  | 'FITBIT'
+  | 'GOOGLE_FIT'
+  | 'SAMSUNG_HEALTH';
+
+export type HealthDataScope = 'STEPS' | 'WORKOUTS' | 'HEART_RATE' | 'SPO2' | 'SLEEP';
+
+export type HealthObservationType = 'STEPS' | 'WORKOUT' | 'HEART_RATE' | 'SPO2' | 'SLEEP_MINUTES';
+
+export interface HealthProviderStatusDto {
+  provider: HealthProvider;
+  displayName: string;
+  connectionMode: 'DEVICE_BRIDGE' | 'CLOUD_OAUTH';
+  configured: boolean;
+  status: 'CONNECTED' | 'STALE' | 'SYNCING' | 'ERROR' | 'DISCONNECTED' | 'UNCONFIGURED';
+  externalUserId?: string;
+  grantedScopes: HealthDataScope[];
+  supportedScopes: HealthDataScope[];
+  lastSyncedAt?: string;
+  lastSyncStatus?: string;
+  lastSyncError?: string;
+  stale: boolean;
+  recordsSyncedTotal: number;
+  note?: string;
+}
+
+export interface HealthDataConsentDto {
+  provider: HealthProvider;
+  scope: HealthDataScope;
+  consentVersion: string;
+  grantedAt: string;
+  revokedAt?: string;
+}
+
+export interface HealthObservationDto {
+  id: number;
+  provider: HealthProvider;
+  sourceRecordId: string;
+  sourceApp?: string;
+  type: HealthObservationType;
+  numericValue?: number;
+  unit?: string;
+  startedAt: string;
+  endedAt: string;
+  lastReceivedAt?: string;
+}
+
+export interface HealthObservationInput {
+  sourceRecordId: string;
+  type: HealthObservationType;
+  sourceApp?: string;
+  numericValue?: number;
+  unit?: string;
+  startedAt: string;
+  endedAt: string;
+}
+
+export interface HealthObservationBatchRequest {
+  provider: HealthProvider;
+  observations: HealthObservationInput[];
+}
+
+export interface ProviderConnectUrlResponse {
+  provider: HealthProvider;
+  authorizationUrl: string;
+  state: string;
+}
+
+export interface ProviderSyncResponse {
+  provider: HealthProvider;
+  status: string;
+  recordsIngested: number;
+  syncedAt?: string;
+  error?: string;
+}
