@@ -151,6 +151,12 @@ export default function ContractorCrewClockInScreen() {
                 <View style={[s.quotaBadge, isSelected ? s.quotaBadgeSelected : s.quotaBadgeDefault]}>
                   <Text style={[s.quotaText, isSelected && s.textWhite]}>Gate Limit: {agency.quota}</Text>
                 </View>
+                {(() => {
+                  const match = /(\d+)\s*\/\s*(\d+)/.exec(agency.quota);
+                  return match && Number(match[1]) >= Number(match[2]) ? (
+                    <Text style={s.quotaWarning}>Quota limit reached</Text>
+                  ) : null;
+                })()}
               </TouchableOpacity>
             );
           })}
@@ -246,6 +252,7 @@ const s = StyleSheet.create({
   quotaBadgeDefault: { backgroundColor: '#F1F5F9' },
   quotaBadgeSelected: { backgroundColor: '#1E293B' },
   quotaText: { fontSize: 10, fontWeight: '700', color: '#475569' },
+  quotaWarning: { fontSize: 11, fontWeight: '700', color: '#F59E0B', marginTop: 6 },
   shiftBanner: {
     flexDirection: 'row',
     justifyContent: 'space-between',

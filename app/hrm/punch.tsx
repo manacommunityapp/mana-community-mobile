@@ -74,7 +74,7 @@ export default function FieldSelfiePunchScreen() {
       if (!organization) {
         throw new Error('You are not set up as an employee of any organisation.');
       }
-      const photo = await camera.current.takePictureAsync({ quality: 0.5 });
+      const photo = await camera.current.takePictureAsync({ quality: 0.5, base64: true });
       if (!photo?.uri) {
         throw new Error('The selfie could not be captured. Please try again.');
       }
@@ -82,7 +82,13 @@ export default function FieldSelfiePunchScreen() {
         { uri: photo.uri, name: `attendance-${Date.now()}.jpg`, type: 'image/jpeg' },
         { module: 'PROFILE', moduleId: `attendance-${organization.id}`, communityId: user.communityId },
       );
-      const record = { latitude: coords.lat, longitude: coords.lng, source: 'SELFIE', selfieMediaId: media.id };
+      const record = {
+        latitude: coords.lat,
+        longitude: coords.lng,
+        source: 'SELFIE',
+        selfieMediaId: media.id,
+        selfieBase64: photo.base64,
+      };
       if (punchType === 'CLOCK_IN') {
         await hrmService.checkIn(organization.id, record);
       } else {
