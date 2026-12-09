@@ -97,7 +97,7 @@ export const hrmService = {
 
   // Leaves
   getLeaveTypes: (orgId: number) =>
-    api.get<LeaveType[]>(`${BASE}/organizations/${orgId}/leave-types`).then(r => r.data),
+    api.get<LeaveType[]>(`${BASE}/leaves/organizations/${orgId}/leave-types`).then(r => r.data),
 
   applyLeave: (orgId: number, data: ApplyLeaveRequest) =>
     api.post<LeaveRequest>(`${BASE}/leaves/apply?orgId=${orgId}`, data).then(r => r.data),
@@ -170,20 +170,20 @@ export const hrmService = {
 
   // Onboarding
   getOnboardingTasks: (orgId: number, employeeId: number) =>
-    api.get<OnboardingTask[]>(`${BASE}/onboarding/employees/${employeeId}/tasks`, { params: { orgId } }).then(r => r.data),
+    api.get<OnboardingTask[]>(`${BASE}/organizations/${orgId}/onboarding/employees/${employeeId}/tasks`).then(r => r.data),
 
   completeOnboardingTask: (orgId: number, taskId: number) =>
-    api.post<OnboardingTask>(`${BASE}/onboarding/tasks/${taskId}/complete`, null, { params: { orgId } }).then(r => r.data),
+    api.post<OnboardingTask>(`${BASE}/organizations/${orgId}/onboarding/tasks/${taskId}/complete`).then(r => r.data),
 
   getPendingOnboarding: (orgId: number) =>
-    api.get<OnboardingTask[]>(`${BASE}/onboarding/organizations/${orgId}/pending`).then(r => r.data),
+    api.get<OnboardingTask[]>(`${BASE}/organizations/${orgId}/onboarding/pending`).then(r => r.data),
 
   // Offboarding
   getOffboardingTasks: (orgId: number, employeeId: number) =>
-    api.get<OffboardingTask[]>(`${BASE}/offboarding/employees/${employeeId}/tasks`, { params: { orgId } }).then(r => r.data),
+    api.get<OffboardingTask[]>(`${BASE}/organizations/${orgId}/offboarding/employees/${employeeId}/tasks`).then(r => r.data),
 
   completeOffboardingTask: (orgId: number, taskId: number) =>
-    api.post<OffboardingTask>(`${BASE}/offboarding/tasks/${taskId}/complete`, null, { params: { orgId } }).then(r => r.data),
+    api.post<OffboardingTask>(`${BASE}/organizations/${orgId}/offboarding/tasks/${taskId}/complete`).then(r => r.data),
 
   // Attendance correction
   correctAttendance: (orgId: number, attendanceId: number, data: AttendanceCorrectionRequest) =>
@@ -303,7 +303,7 @@ export const hrmService = {
   createExpenseClaim: (orgId: number, data: { claimTitle: string; claimType: string; claimDate: string; description?: string; items: Partial<ExpenseItem>[] }) =>
     api.post<ExpenseClaim>(`${BASE}/expenses/organizations/${orgId}/claims`, data).then(r => r.data),
   submitExpenseClaim: (orgId: number, claimId: number) =>
-    api.post<ExpenseClaim>(`${BASE}/expenses/claims/${claimId}/submit?orgId=${orgId}`, {}).then(r => r.data),
+    api.post<ExpenseClaim>(`${BASE}/expenses/organizations/${orgId}/claims/${claimId}/submit`, {}).then(r => r.data),
   getMyTravelRequests: (orgId: number) =>
     api.get<PageResponse<TravelRequest>>(`${BASE}/expenses/my-travel?orgId=${orgId}`).then(r => r.data),
   createTravelRequest: (orgId: number, data: { destination: string; purpose: string; travelFrom: string; travelTo: string; modeOfTravel?: string; estimatedCost?: number }) =>
