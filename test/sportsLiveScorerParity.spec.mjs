@@ -175,11 +175,12 @@ test('Sports Live Scorer & Race Scoring Mobile Parity Spec', async (t) => {
     assert.match(sportsServiceContent, /\/tournament\/match\/\$\{matchId\}\/events/, 'sportsService.getMatchEvents must fall back to /tournament/match/{id}/events');
   });
 
-  await t.test('12. Verifies useScorerLease syncs matchVersion, sends heartbeat, and releases lease on unmount', () => {
+  await t.test('12. Verifies useScorerLease syncs matchVersion, sends heartbeat, and fails closed without compatibility fallback', () => {
     const leaseContent = fs.readFileSync(path.join(rootDir, 'hooks', 'useScorerLease.ts'), 'utf8');
     assert.match(leaseContent, /matchVersion/, 'useScorerLease must track matchVersion');
     assert.match(leaseContent, /heartbeatScorerLease/, 'useScorerLease must send periodic lease heartbeat');
     assert.match(leaseContent, /releaseScorerLease/, 'useScorerLease must release active lease on unmount');
+    assert.doesNotMatch(leaseContent, /do not block scoring/i, 'useScorerLease must not permit unleased compatibility fallback');
   });
 
   await t.test('13. Verifies useLiveScore WebSocket delta parsing and sportsService generic/race endpoints', () => {
@@ -218,7 +219,7 @@ test('Sports Live Scorer & Race Scoring Mobile Parity Spec', async (t) => {
       ['app', 'sports', 'match', 'score', '[id].tsx'],
     ]) {
       const content = fs.readFileSync(path.join(rootDir, ...relPath), 'utf8');
-      assert.match(content, /scoringLocked\s*=.*leaseStatus === 'conflict'/, `${relPath.join('/')} must lock scoring buttons on lease conflict`);
+      assert.match(content, /scoringLocked\s*=.*leaseStatus !== 'active'.*fencingToken == null/, `${relPath.join('/')} must fail closed and require an active scorer lease + fencing token`);
       assert.match(content, /KeyboardAvoidingView/, `${relPath.join('/')} must wrap inputs in KeyboardAvoidingView`);
     }
   });

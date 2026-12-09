@@ -66,6 +66,7 @@ export default function MatchLiveScoringScreen() {
     fencingToken,
     expectedVersion,
     leaseHolder,
+    leaseMessage,
     claimLease,
     syncFromState,
   } = useScorerLease({
@@ -80,7 +81,7 @@ export default function MatchLiveScoringScreen() {
   const isFootball = sport === 'FOOTBALL';
   const genericScoreLabel = isFootball ? 'Goal' : sport === 'BASKETBALL' ? 'Point' : 'Score';
   const genericScoreEmoji = isFootball ? '⚽' : sport === 'BASKETBALL' ? '🏀' : '🎯';
-  const scoringLocked = loading || !canScore || leaseStatus === 'conflict';
+  const scoringLocked = loading || !canScore || leaseStatus !== 'active' || fencingToken == null;
 
   const { data: participants = [] } = useQuery({
     queryKey: ['match-participants', matchId],
@@ -107,7 +108,18 @@ export default function MatchLiveScoringScreen() {
       return false;
     }
     if (leaseStatus === 'conflict') {
-      Alert.alert('Scorer Lease Conflict', 'Another scorer currently holds control. Tap Take Over first.');
+      if (showAlert) {
+        Alert.alert('Scorer Lease Conflict', 'Another scorer currently holds control. Tap Take Over first.');
+      }
+      return false;
+    }
+    if (leaseStatus !== 'active' || fencingToken == null) {
+      if (showAlert) {
+        Alert.alert(
+          'Scorer Lease Required',
+          leaseMessage || 'An active scorer lease is required before recording or modifying scores.',
+        );
+      }
       return false;
     }
     return true;
@@ -208,7 +220,7 @@ export default function MatchLiveScoringScreen() {
   };
 
   const handleRecordExtra = async (type: string, runs = 1) => {
-    if (!canScore) return;
+    if (!ensureScorerReady(true)) return;
     setLoading(true);
     try {
       const res = await sportsService.recordCricketBall(matchId, {
@@ -233,7 +245,7 @@ export default function MatchLiveScoringScreen() {
   };
 
   const handleRecordWicket = async (dismissalType: string) => {
-    if (!canScore) return;
+    if (!ensureScorerReady(true)) return;
     setShowWicketModal(false);
     setLoading(true);
     try {
@@ -261,10 +273,10 @@ export default function MatchLiveScoringScreen() {
   };
 
   const handleUndoCricket = async () => {
-    if (!canScore) return;
+    if (!ensureScorerReady(true)) return;
     setLoading(true);
     try {
-      const res = await sportsService.undoCricketBall(matchId, innings);
+      const res = await sportsService.undoCricketBall(matchId, innings, { expectedVersion, fencingToken });
       syncFromState(res);
       refetch();
     } catch (err: any) {
@@ -276,7 +288,7 @@ export default function MatchLiveScoringScreen() {
 
   // ── Set-based Scoring Handlers ──────────────────────────────────
   const handleSetPoint = async (team: 'A' | 'B') => {
-    if (!canScore || !match) return;
+    if (!ensureScorerReady(true) || !match) return;
     setLoading(true);
     try {
       const res = await sportsService.recordGenericScore(
@@ -302,7 +314,7 @@ export default function MatchLiveScoringScreen() {
   };
 
   const handleSetWin = async (team: 'A' | 'B') => {
-    if (!canScore || !match) return;
+    if (!ensureScorerReady(true) || !match) return;
     const teamLabel = team === 'A' ? match.homeTeamName : match.awayTeamName;
     Alert.alert(
       'Confirm Set Win',
@@ -342,7 +354,7 @@ export default function MatchLiveScoringScreen() {
 
   // ── Generic (Football / Basketball) Handlers ─────────────────────
   const handleGenericGoal = async (team: 'A' | 'B', pts = 1) => {
-    if (!canScore || !match) return;
+    if (!ensureScorerReady(true) || !match) return;
     setLoading(true);
     try {
       const parsedMin = eventMinute ? Number(eventMinute) : undefined;
@@ -374,7 +386,7 @@ export default function MatchLiveScoringScreen() {
   };
 
   const handleCardEvent = async (team: 'A' | 'B', cardColor: 'YELLOW' | 'RED') => {
-    if (!canScore || !match) return;
+    if (!ensureScorerReady(true) || !match) return;
     setLoading(true);
     try {
       const parsedMin = eventMinute ? Number(eventMinute) : undefined;
@@ -406,7 +418,7 @@ export default function MatchLiveScoringScreen() {
   };
 
   const handleQuickMatchEvent = async (eventType: string, defaultDesc: string) => {
-    if (!canScore || !match) return;
+    if (!ensureScorerReady(true) || !match) return;
     setLoading(true);
     try {
       const parsedMin = eventMinute ? Number(eventMinute) : undefined;
@@ -441,7 +453,7 @@ export default function MatchLiveScoringScreen() {
     if (!ensureScorerReady(true)) return;
     setLoading(true);
     try {
-      await sportsService.completeGenericPeriod(matchId, periodNumber);
+      await sportsService.completeGenericPeriod(matchId, periodNumber, { expectedVersion, fencingToken });
       setPeriodNumber((p) => p + 1);
       await syncLatestMatchVersion();
       refetch();
@@ -462,7 +474,10 @@ export default function MatchLiveScoringScreen() {
     }
     setLoading(true);
     try {
-      const res = await sportsService.recordPeriodScore(matchId, periodNumber, scoreA, scoreB);
+      const res = await sportsService.recordPeriodScore(matchId, periodNumber, scoreA, scoreB, {
+        expectedVersion,
+        fencingToken,
+      });
       syncFromState(res);
       if (res?.matchVersion == null) {
         await syncLatestMatchVersion();
@@ -482,7 +497,7 @@ export default function MatchLiveScoringScreen() {
     if (!ensureScorerReady(true)) return;
     setLoading(true);
     try {
-      const res = await sportsService.undoGenericScore(matchId);
+      const res = await sportsService.undoGenericScore(matchId, { expectedVersion, fencingToken });
       syncFromState(res);
       refetch();
     } catch (err: any) {
@@ -593,6 +608,29 @@ export default function MatchLiveScoringScreen() {
           </View>
         )}
 
+        {canScore && !isDone && leaseStatus === 'unavailable' && (
+          <View style={styles.readOnlyBanner}>
+            <Ionicons name="lock-closed-outline" size={20} color="#B45309" />
+            <Text style={styles.readOnlyText}>
+              {leaseMessage || 'Scorer lease unavailable. Scoring is locked until lease claim succeeds.'}
+            </Text>
+            <TouchableOpacity
+              disabled={loading}
+              onPress={() => void claimLease(false)}
+              style={styles.takeoverBtn}
+            >
+              <Text style={styles.takeoverBtnText}>Retry Lease</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {canScore && !isDone && (leaseStatus === 'claiming' || leaseStatus === 'idle') && (
+          <View style={styles.readOnlyBanner}>
+            <ActivityIndicator size="small" color="#B45309" />
+            <Text style={styles.readOnlyText}>Claiming official scorer lease...</Text>
+          </View>
+        )}
+
         {canScore && !isDone && leaseStatus === 'active' && (
           <View style={styles.leaseActiveBanner}>
             <Ionicons name="shield-checkmark" size={16} color="#065F46" />
@@ -604,7 +642,7 @@ export default function MatchLiveScoringScreen() {
           <View style={styles.lifecycleRow}>
             {match.status === 'SCHEDULED' && (
               <TouchableOpacity
-                disabled={loading}
+                disabled={scoringLocked}
                 onPress={handleStartMatch}
                 style={[styles.startMatchBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
               >
@@ -613,7 +651,7 @@ export default function MatchLiveScoringScreen() {
               </TouchableOpacity>
             )}
             <TouchableOpacity
-              disabled={loading}
+              disabled={scoringLocked}
               onPress={handleCompleteMatch}
               style={[styles.endMatchBtn, { minHeight: MIN_TOUCH_TARGET_DP }]}
             >

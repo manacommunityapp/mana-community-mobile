@@ -44,6 +44,7 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
     fencingToken,
     expectedVersion,
     leaseHolder,
+    leaseMessage,
     claimLease,
     syncFromState,
   } = useScorerLease({
@@ -56,7 +57,7 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
   const isRace = isRaceSport(match.sport);
   const isFootball = match.sport === 'FOOTBALL';
   const genericScoreLabel = isFootball ? 'Goal' : match.sport === 'BASKETBALL' ? 'Point' : 'Score';
-  const scoringLocked = loading || !canScore || leaseStatus === 'conflict';
+  const scoringLocked = loading || !canScore || leaseStatus !== 'active' || fencingToken == null;
 
   useEffect(() => {
     setEventMinute(match.elapsedMinutes ? String(match.elapsedMinutes) : '');
@@ -80,6 +81,13 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
     }
     if (leaseStatus === 'conflict') {
       Alert.alert('Scorer Lease Conflict', 'Another scorer currently holds control. Tap Take Over to resume scoring.');
+      return false;
+    }
+    if (leaseStatus !== 'active' || fencingToken == null) {
+      Alert.alert(
+        'Scorer Lease Required',
+        leaseMessage || 'An active scorer lease is required before recording or modifying scores.',
+      );
       return false;
     }
     return true;
@@ -175,7 +183,7 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
     if (!ensureCanScore()) return;
     setLoading(true);
     try {
-      const res = await sportsService.undoCricketBall(match.id, innings);
+      const res = await sportsService.undoCricketBall(match.id, innings, { expectedVersion, fencingToken });
       syncFromState(res);
       onRefreshMatch?.();
     } catch (err: any) {
@@ -224,7 +232,7 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
     if (!ensureCanScore()) return;
     setLoading(true);
     try {
-      const res = await sportsService.undoGenericScore(match.id);
+      const res = await sportsService.undoGenericScore(match.id, { expectedVersion, fencingToken });
       syncFromState(res);
       onRefreshMatch?.();
     } catch (err: any) {
@@ -272,7 +280,7 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
     if (!ensureCanScore()) return;
     setLoading(true);
     try {
-      await sportsService.completeGenericPeriod(match.id, periodNumber);
+      await sportsService.completeGenericPeriod(match.id, periodNumber, { expectedVersion, fencingToken });
       setPeriodNumber((p) => p + 1);
       await syncLatestState();
       onRefreshMatch?.();
@@ -386,6 +394,25 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
               </View>
             )}
 
+            {canScore && leaseStatus === 'unavailable' && (
+              <View style={s.leaseBannerWarn}>
+                <Ionicons name="lock-closed-outline" size={16} color="#92400E" />
+                <Text style={s.leaseBannerText}>
+                  {leaseMessage || 'Scorer lease unavailable. Scoring is locked until lease claim succeeds.'}
+                </Text>
+                <TouchableOpacity style={s.takeoverBtn} onPress={() => void claimLease(false)}>
+                  <Text style={s.takeoverText}>Retry Lease</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {canScore && (leaseStatus === 'claiming' || leaseStatus === 'idle') && (
+              <View style={s.leaseBannerWarn}>
+                <ActivityIndicator size="small" color="#92400E" />
+                <Text style={s.leaseBannerText}>Claiming official scorer lease...</Text>
+              </View>
+            )}
+
             {canScore && leaseStatus === 'active' && (
               <View style={s.leaseBannerOk}>
                 <Ionicons name="shield-checkmark" size={14} color="#065F46" />
@@ -396,7 +423,7 @@ export function LiveScoringModal({ visible, match, onClose, onRefreshMatch }: Li
             {canScore && match.status === 'SCHEDULED' && (
               <TouchableOpacity
                 style={s.startMatchBtn}
-                disabled={loading}
+                disabled={scoringLocked}
                 onPress={handleStartMatch}
               >
                 <Ionicons name="play-circle" size={16} color="#fff" />
