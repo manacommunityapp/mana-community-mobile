@@ -111,6 +111,26 @@ export const freshVendorService = {
     return res.data;
   },
 
+  initiateCommercePayment: async (orderNumber: string): Promise<{
+    orderNumber: string;
+    razorpayOrderId: string;
+    amount: number;
+    currency: string;
+    keyId: string;
+    description: string;
+  }> => {
+    const res = await apiClient.post(`/commerce/orders/${orderNumber}/pay/initiate`, {});
+    return res.data;
+  },
+
+  verifyCommercePayment: async (
+    orderNumber: string,
+    payload: { razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string }
+  ): Promise<any> => {
+    const res = await apiClient.post(`/commerce/orders/${orderNumber}/pay/verify`, payload);
+    return res.data;
+  },
+
   getMyStorefrontOrders: async (): Promise<any[]> => {
     const res = await apiClient.get<any[]>('/v1/fresh/storefront/orders');
     return res.data;

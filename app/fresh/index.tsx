@@ -243,6 +243,23 @@ export default function ManaFreshScreen() {
   }, [serviceability, cartSubtotal]);
   const cartTotalAmount = cartSubtotal + (cartItemsList.length > 0 ? effectiveDeliveryFee : 0);
 
+  const initiatePendingGatewayPayment = async (orderNumber: string, totalAmount?: number) => {
+    try {
+      const init = await freshVendorService.initiateCommercePayment(orderNumber);
+      Alert.alert(
+        'Payment Initiated',
+        `Order ${init.orderNumber} (₹${Number(init.amount || totalAmount || 0).toFixed(2)}) created gateway order ${init.razorpayOrderId}.\n\nIn-app UPI/Card checkout requires the native Razorpay SDK build. You can also cancel and reorder with Wallet or COD.`
+      );
+    } catch (err: any) {
+      Alert.alert(
+        'Gateway Unavailable',
+        err?.response?.data?.message ||
+          err?.message ||
+          `Order ${orderNumber} is reserved as PENDING. Configure Razorpay keys on the server or reorder using Wallet / COD.`
+      );
+    }
+  };
+
   const handleCheckout = async () => {
     if (cartItemsList.length === 0) return;
     if (!deliveryAddress.trim()) {
@@ -268,20 +285,24 @@ export default function ManaFreshScreen() {
       });
       setCart({});
       setCartModalVisible(false);
-      Alert.alert(
-        res.paymentRequired ? 'Order Reserved (Payment Pending)' : 'Order Confirmed!',
-        `Order ${res.orderNumber} (${res.paymentStatus}). Handover OTP: ${res.handoverOtp}.`,
-        [
-          {
-            text: 'View My Orders',
-            onPress: () => {
-              setOrdersModalVisible(true);
-              loadMyOrders();
+      if (res.paymentRequired) {
+        await initiatePendingGatewayPayment(res.orderNumber, res.totalAmount);
+      } else {
+        Alert.alert(
+          'Order Confirmed!',
+          `Order ${res.orderNumber} (${res.paymentStatus}). Handover OTP: ${res.handoverOtp}.`,
+          [
+            {
+              text: 'View My Orders',
+              onPress: () => {
+                setOrdersModalVisible(true);
+                loadMyOrders();
+              },
             },
-          },
-          { text: 'Done' },
-        ]
-      );
+            { text: 'Done' },
+          ]
+        );
+      }
       await loadStorefront();
     } catch (err: any) {
       Alert.alert(
@@ -901,11 +922,18 @@ export default function ManaFreshScreen() {
                         Handover OTP: {order.handoverOtp}
                       </Text>
                     ) : null}
-                    {(order.status === 'PENDING' || order.status === 'CONFIRMED') && (
-                      <TouchableOpacity style={styles.cancelBtn} onPress={() => handleCancelOrder(order.orderId)}>
-                        <Text style={styles.cancelBtnText}>Cancel Order</Text>
-                      </TouchableOpacity>
-                    )}
+                    <View style={{ flexDirection: 'row', gap: 16, marginTop: 10 }}>
+                      {order.status === 'PENDING' && order.paymentStatus === 'PENDING' && order.paymentMethod !== 'COD' && (
+                        <TouchableOpacity onPress={() => initiatePendingGatewayPayment(order.orderNumber, order.totalAmount)}>
+                          <Text style={{ color: '#059669', fontSize: 12, fontWeight: '700' }}>Complete Payment</Text>
+                        </TouchableOpacity>
+                      )}
+                      {(order.status === 'PENDING' || order.status === 'CONFIRMED') && (
+                        <TouchableOpacity onPress={() => handleCancelOrder(order.orderId)}>
+                          <Text style={styles.cancelBtnText}>Cancel Order</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
                   </View>
                 ))}
               </ScrollView>
