@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   Alert, ActivityIndicator, StatusBar, Dimensions,
@@ -185,6 +186,7 @@ export default function VendorPortalScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
+      <ScreenLoadError keys={['vc-vendor-jobs']} />
       <StatusBar barStyle="light-content" />
       <LinearGradient colors={['#0F172A', '#1E1B4B']} style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>

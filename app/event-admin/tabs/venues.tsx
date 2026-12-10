@@ -8,14 +8,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import { EVENT_ADMIN_COLORS } from '@/constants/eventAdminTheme';
 import { eventAdminService, type EventVenue } from '@/services/eventAdminService';
+import { LoadFailed } from '@/components/common/LoadFailed';
 
 export default function VenuesScreen() {
   const [venues, setVenues] = useState<EventVenue[]>([]);
+  const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = async () => {
-    const data = await eventAdminService.getVenues();
-    setVenues(data);
+    setFailed(false);
+    try {
+      const data = await eventAdminService.getVenues();
+      setVenues(data);
+    } catch {
+      setFailed(true);
+    }
   };
 
   useEffect(() => { load(); }, []);
@@ -91,10 +98,14 @@ export default function VenuesScreen() {
         contentContainerStyle={s.list}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={EVENT_ADMIN_COLORS.accent} />}
         ListEmptyComponent={
-          <View style={s.empty}>
-            <Ionicons name="location-outline" size={48} color={COLORS.border} />
-            <Text style={s.emptyText}>No venues found</Text>
-          </View>
+          failed ? (
+            <LoadFailed onRetry={load} message="Could not load venues." />
+          ) : (
+            <View style={s.empty}>
+              <Ionicons name="location-outline" size={48} color={COLORS.border} />
+              <Text style={s.emptyText}>No venues found</Text>
+            </View>
+          )
         }
       />
     </SafeAreaView>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -7,11 +7,14 @@ import {
   StyleSheet,
   Alert,
   TextInput,
-  Switch
+  Switch,
+  ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { healthService } from "@/services/healthService";
+import { LoadFailed } from "@/components/common/LoadFailed";
+import { useAuth } from "@/hooks/useAuth";
 import {
   HealthAppointmentDto,
   ProviderStaffMemberDto,
@@ -21,86 +24,47 @@ import {
 
 export default function ProviderOperationsScreen() {
   const router = useRouter();
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<"appointments" | "slots" | "services" | "queries" | "staff">("appointments");
   const [appointments, setAppointments] = useState<HealthAppointmentDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [isAcceptingPatients, setIsAcceptingPatients] = useState(true);
   const [emergencyBufferActive, setEmergencyBufferActive] = useState(true);
 
-  // Seed sample provider items for mobile console
-  const [services, setServices] = useState<ProviderServiceItemDto[]>([
-    {
-      id: "srv-m1",
-      name: "In-Person Cardiology OPD",
-      category: "CONSULTATION",
-      price: 700,
-      originalPrice: 850,
-      communityDiscountPercent: 15,
-      turnaroundTime: "Same Day",
-      enabled: true
-    },
-    {
-      id: "srv-m2",
-      name: "HD Video Teleconsultation",
-      category: "CONSULTATION",
-      price: 500,
-      originalPrice: 600,
-      communityDiscountPercent: 15,
-      turnaroundTime: "Instant",
-      enabled: true
-    },
-    {
-      id: "srv-m3",
-      name: "Home Visit (Elder Care)",
-      category: "PROCEDURE",
-      price: 1200,
-      originalPrice: 1500,
-      communityDiscountPercent: 20,
-      turnaroundTime: "Within 2 Hours",
-      enabled: true
-    }
-  ]);
+  const [services, setServices] = useState<ProviderServiceItemDto[]>([]);
+  const [staff, setStaff] = useState<ProviderStaffMemberDto[]>([]);
+  const [queries, setQueries] = useState<PatientQueryDto[]>([]);
 
-  const [staff, setStaff] = useState<ProviderStaffMemberDto[]>([
-    {
-      id: "stf-1",
-      name: "Dr. Rajesh Kumar",
-      role: "CHIEF_DOCTOR",
-      phone: "+91-98801-44221",
-      permissions: ["SLOTS", "BOOKINGS", "PRICING", "RX_REPORTS"],
-      active: true
-    },
-    {
-      id: "stf-2",
-      name: "Sister Kavitha Nair",
-      role: "CLINIC_ADMIN",
-      phone: "+91-98450-88123",
-      permissions: ["SLOTS", "BOOKINGS", "QUERIES"],
-      active: true
-    }
-  ]);
-
-  const [queries, setQueries] = useState<PatientQueryDto[]>([
-    {
-      id: "q-1",
-      patientName: "M. K. Varma (Father)",
-      patientPhone: "+91-98800-11223",
-      subject: "Fasting guidance for lipid test",
-      message: "Should I fast 10 hours before tomorrow's 5:30 PM consultation?",
-      receivedAt: "Today, 10:15 AM",
-      status: "OPEN"
-    }
-  ]);
-
-  useEffect(() => {
-    healthService.getAppointments().then(appts => {
+  const loadAppointments = useCallback(async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const appts = await healthService.getAppointments();
       setAppointments(appts);
-    });
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
+  useEffect(() => {
+    loadAppointments();
+  }, [loadAppointments]);
+
   const handleUpdateStatus = async (appointmentId: string, status: "CONFIRMED" | "CANCELLED" | "COMPLETED") => {
-    const updated = appointments.map(a => a.id === appointmentId ? { ...a, status } : a);
-    setAppointments(updated);
-    Alert.alert("Success", `Appointment marked as ${status}. Resident notified in app.`);
+    if (status === "CANCELLED") {
+      try {
+        const updated = await healthService.cancelAppointment(appointmentId, "Cancelled by provider");
+        setAppointments(prev => prev.map(a => a.id === appointmentId ? updated : a));
+        Alert.alert("Success", "Appointment cancelled.");
+      } catch (err: any) {
+        Alert.alert("Error", err?.message || "Could not cancel appointment.");
+      }
+      return;
+    }
+    Alert.alert("Unsupported Action", `Updating appointment status to ${status} requires provider portal permissions.`);
   };
 
   const handleToggleService = (serviceId: string) => {
@@ -134,8 +98,8 @@ export default function ProviderOperationsScreen() {
           <View style={styles.badgeRow}>
             <Text style={styles.badgeText}>CLINIC & DOCTOR WORKSPACE</Text>
           </View>
-          <Text style={styles.title}>Dr. Rajesh Kumar</Text>
-          <Text style={styles.subtitle}>Cardiologist & General Medicine • Reg: KMC-48291</Text>
+          <Text style={styles.title}>{user?.fullName || "Health Provider"}</Text>
+          <Text style={styles.subtitle}>Verified Clinic & Doctor Workspace</Text>
         </View>
       </View>
 
@@ -172,7 +136,15 @@ export default function ProviderOperationsScreen() {
         {activeTab === "appointments" && (
           <View style={{ gap: 12 }}>
             <Text style={styles.sectionHeading}>Clinical Consultations Queue ({appointments.length})</Text>
-            {appointments.map(appt => (
+            {loading ? (
+              <ActivityIndicator size="large" color="#0D9488" style={{ marginTop: 24 }} />
+            ) : failed ? (
+              <LoadFailed onRetry={loadAppointments} message="Could not load consultation queue." />
+            ) : appointments.length === 0 ? (
+              <View style={styles.card}>
+                <Text style={{ color: "#64748B", fontSize: 13 }}>No appointments scheduled in queue.</Text>
+              </View>
+            ) : appointments.map(appt => (
               <View key={appt.id} style={styles.card}>
                 <View style={styles.rowBetween}>
                   <Text style={styles.patientName}>{appt.patientName}</Text>

@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList,
   Modal, TextInput, ActivityIndicator, ScrollView,
@@ -33,7 +34,7 @@ export default function WatchlistScreen() {
     name: '', vehicleNumber: '', phone: '', reason: '', severity: 'MEDIUM', notes: '',
   });
 
-  const { data: rawList, isLoading, refetch } = useQuery<WatchlistEntry[]>({
+  const { data: rawList, isLoading, isError, refetch } = useQuery<WatchlistEntry[]>({
     queryKey: ['security', 'watchlist'],
     queryFn: () => watchlistService.getCommunityWatchlist(),
     staleTime: 60_000,
@@ -161,7 +162,7 @@ export default function WatchlistScreen() {
         contentContainerStyle={s.listContent}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.primary} colors={[COLORS.primary]} />}
-        ListEmptyComponent={
+        ListEmptyComponent={isError ? <LoadFailed onRetry={() => { void refetch(); }} /> : 
           isLoading ? (
             <View style={s.empty}><ActivityIndicator size="large" color={COLORS.primary} /></View>
           ) : (

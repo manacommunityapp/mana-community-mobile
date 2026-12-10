@@ -6,77 +6,30 @@ import type {
   TriggerSosRequest,
   WearableDeviceDto,
   WearableHealthEventDto,
+  HealthProviderStatusDto,
+  HealthDataConsentDto,
+  HealthObservationDto,
+  HealthObservationBatchRequest,
+  ProviderConnectUrlResponse,
+  ProviderSyncResponse,
 } from '../types/healthguard';
 
 const BASE = '/api/healthguard';
 
-// Seed data for offline/demo mode
-const SEED_PROFILE: HealthProfileDto = {
-  id: 1,
-  userId: 1,
-  bloodGroup: 'O_POSITIVE',
-  allergies: 'Penicillin',
-  medicalConditions: 'None',
-  emergencyNotes: 'Carry EpiPen',
-  heightCm: 170,
-  weightKg: 70,
-  organDonorConsent: false,
-  physicianName: 'Dr. Sharma',
-  physicianPhone: '+91-9876543210',
-};
-
-const SEED_CONTACTS: EmergencyContactDto[] = [
-  { id: 1, name: 'Priya Sharma', phone: '+91-9876543210', relationship: 'SPOUSE', priority: 1, notifyOnSos: true, notifyOnAlert: true, consentGiven: true, isActive: true },
-  { id: 2, name: 'Raj Kumar', phone: '+91-9765432109', relationship: 'PARENT', priority: 2, notifyOnSos: true, notifyOnAlert: false, consentGiven: true, isActive: true },
-];
-
-const SEED_INCIDENTS: EmergencyIncidentDto[] = [
-  {
-    id: 1,
-    incidentUuid: 'demo-uuid-001',
-    severity: 'LEVEL_3_POSSIBLE_EMERGENCY',
-    status: 'RESOLVED',
-    description: 'Chest pain reported',
-    triggerType: 'MANUAL_SOS',
-    triggeredAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-    resolvedAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000 + 3600000).toISOString(),
-    alertsSent: 2,
-  },
-];
-
-// In-memory state for seed mode
-let profileState: HealthProfileDto = { ...SEED_PROFILE };
-let contactsState: EmergencyContactDto[] = [...SEED_CONTACTS];
-let incidentsState: EmergencyIncidentDto[] = [...SEED_INCIDENTS];
-let activeIncident: EmergencyIncidentDto | null = null;
-
 export const healthGuardService = {
-  async getProfile(): Promise<HealthProfileDto> {
-    try {
-      const res = await apiClient.get<HealthProfileDto>(`${BASE}/profile`);
-      return res.data;
-    } catch {
-      return profileState;
-    }
+  async getProfile(): Promise<HealthProfileDto | null> {
+    const res = await apiClient.get<HealthProfileDto>(`${BASE}/profile`);
+    return res.status === 204 ? null : (res.data ?? null);
   },
 
   async saveProfile(dto: HealthProfileDto): Promise<HealthProfileDto> {
-    try {
-      const res = await apiClient.put<HealthProfileDto>(`${BASE}/profile`, dto);
-      return res.data;
-    } catch {
-      profileState = { ...profileState, ...dto };
-      return profileState;
-    }
+    const res = await apiClient.put<HealthProfileDto>(`${BASE}/profile`, dto);
+    return res.data;
   },
 
   async getContacts(): Promise<EmergencyContactDto[]> {
-    try {
-      const res = await apiClient.get<EmergencyContactDto[]>(`${BASE}/contacts`);
-      return res.data;
-    } catch {
-      return contactsState.filter(c => c.isActive !== false);
-    }
+    const res = await apiClient.get<EmergencyContactDto[]>(`${BASE}/contacts`);
+    return Array.isArray(res.data) ? res.data : [];
   },
 
   async addContact(dto: EmergencyContactDto): Promise<EmergencyContactDto> {
@@ -103,21 +56,13 @@ export const healthGuardService = {
   },
 
   async getActiveIncident(): Promise<EmergencyIncidentDto | null> {
-    try {
-      const res = await apiClient.get<EmergencyIncidentDto>(`${BASE}/incidents/active`);
-      return res.status === 204 ? null : res.data;
-    } catch {
-      return activeIncident;
-    }
+    const res = await apiClient.get<EmergencyIncidentDto>(`${BASE}/incidents/active`);
+    return res.status === 204 ? null : (res.data ?? null);
   },
 
   async getIncidentHistory(): Promise<EmergencyIncidentDto[]> {
-    try {
-      const res = await apiClient.get<EmergencyIncidentDto[]>(`${BASE}/incidents`);
-      return res.data;
-    } catch {
-      return incidentsState;
-    }
+    const res = await apiClient.get<EmergencyIncidentDto[]>(`${BASE}/incidents`);
+    return Array.isArray(res.data) ? res.data : [];
   },
 
   async resolveIncident(id: number, notes?: string): Promise<EmergencyIncidentDto> {
@@ -211,6 +156,90 @@ export const healthGuardService = {
 
   async submitWearableEvent(dto: WearableHealthEventDto): Promise<WearableHealthEventDto> {
     const res = await apiClient.post<WearableHealthEventDto>(`${BASE}/wearables/events`, dto);
+    return res.data;
+  },
+
+  // Provider Adapters & OAuth Sync
+  async getWearableProviders(): Promise<HealthProviderStatusDto[]> {
+    try {
+      const res = await apiClient.get<HealthProviderStatusDto[]>(`${BASE}/wearables/providers`);
+      return Array.isArray(res.data) ? res.data : [];
+    } catch { return []; }
+  },
+
+  async createProviderConnectUrl(provider: string, redirectUri: string): Promise<ProviderConnectUrlResponse> {
+    const res = await apiClient.post<ProviderConnectUrlResponse>(
+      `${BASE}/wearables/providers/${provider}/connect-url`,
+      { redirectUri },
+    );
+    return res.data;
+  },
+
+  async completeProviderOAuth(
+    provider: string,
+    code: string,
+    state: string,
+    redirectUri: string,
+  ): Promise<HealthProviderStatusDto> {
+    const res = await apiClient.post<HealthProviderStatusDto>(
+      `${BASE}/wearables/providers/${provider}/oauth-callback`,
+      { code, state, redirectUri },
+    );
+    return res.data;
+  },
+
+  async syncWearableProvider(provider: string): Promise<ProviderSyncResponse> {
+    const res = await apiClient.post<ProviderSyncResponse>(`${BASE}/wearables/providers/${provider}/sync`, {});
+    return res.data;
+  },
+
+  async disconnectWearableProvider(provider: string): Promise<void> {
+    await apiClient.delete(`${BASE}/wearables/providers/${provider}`);
+  },
+
+  // Health Data Consents & Observations
+  async getHealthConsents(): Promise<HealthDataConsentDto[]> {
+    try {
+      const res = await apiClient.get<HealthDataConsentDto[]>(`${BASE}/health-data/consents`);
+      return Array.isArray(res.data) ? res.data : [];
+    } catch { return []; }
+  },
+
+  async saveHealthConsents(
+    provider: string,
+    consentVersion: string,
+    grantedScopes: string[],
+  ): Promise<HealthDataConsentDto[]> {
+    const res = await apiClient.put<HealthDataConsentDto[]>(`${BASE}/health-data/consents`, {
+      provider,
+      consentVersion,
+      grantedScopes,
+    });
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  async revokeHealthConsent(provider: string, scope: string): Promise<void> {
+    await apiClient.delete(`${BASE}/health-data/consents/${provider}/${scope}`);
+  },
+
+  async saveHealthObservations(batch: HealthObservationBatchRequest): Promise<{ accepted: number }> {
+    const res = await apiClient.post<{ accepted: number }>(`${BASE}/health-data/observations`, batch);
+    return res.data;
+  },
+
+  async getHealthObservations(from: string, to: string, provider?: string): Promise<HealthObservationDto[]> {
+    try {
+      const params = new URLSearchParams({ from, to });
+      if (provider) params.set('provider', provider);
+      const res = await apiClient.get<HealthObservationDto[]>(`${BASE}/health-data/observations?${params.toString()}`);
+      return Array.isArray(res.data) ? res.data : [];
+    } catch { return []; }
+  },
+
+  async deleteHealthObservations(scope: string): Promise<{ deleted: number }> {
+    const res = await apiClient.delete<{ deleted: number }>(
+      `${BASE}/health-data/observations?scope=${encodeURIComponent(scope)}`,
+    );
     return res.data;
   },
 };

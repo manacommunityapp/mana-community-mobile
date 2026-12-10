@@ -33,6 +33,9 @@ export default function InteriorsHome() {
 
   const [projects, setProjects] = useState<InteriorProject[]>([]);
   const [designers, setDesigners] = useState<InteriorDesigner[]>([]);
+  const [savedDesignerIds, setSavedDesignerIds] = useState<number[]>([]);
+  const [onlySavedDesigners, setOnlySavedDesigners] = useState(false);
+  const [selectedDesigners, setSelectedDesigners] = useState<InteriorDesigner[]>([]);
   const [ideas, setIdeas] = useState<SavedInspiration[]>([]);
 
   // Brief Form State
@@ -53,13 +56,15 @@ export default function InteriorsHome() {
 
   const load = useCallback(async () => {
     try {
-      const [p, d, i] = await Promise.all([
+      const [p, d, sd, i] = await Promise.all([
         service.projects(),
         service.designers(),
+        service.savedDesigners().catch(() => [] as InteriorDesigner[]),
         service.inspirations(),
       ]);
       setProjects(p);
       setDesigners(d);
+      setSavedDesignerIds(sd.map((item) => item.id));
       setIdeas(i);
     } catch (e: any) {
       Alert.alert('Interiors', e?.response?.data?.message || 'Could not load interiors data.');
@@ -101,9 +106,11 @@ export default function InteriorsHome() {
         budgetMin: Number(budgetMin) || undefined,
         budgetMax: Number(budgetMax) || undefined,
         projectScope: scope.trim(),
+        designerIds: selectedDesigners.length > 0 ? selectedDesigners.map((d) => d.id) : undefined,
       });
       setBriefTitle('');
       setScope('');
+      setSelectedDesigners([]);
       Alert.alert('Project Brief Created', 'Your brief has been published to verified designers.');
       await load();
       router.push(`/interiors/${p.id}` as any);
@@ -132,11 +139,25 @@ export default function InteriorsHome() {
 
   const handleSaveDesigner = async (id: number) => {
     try {
-      await service.saveDesigner(id);
-      Alert.alert('Saved', 'Designer added to your shortlisted list.');
+      if (savedDesignerIds.includes(id)) {
+        await service.removeDesigner(id);
+        setSavedDesignerIds((prev) => prev.filter((item) => item !== id));
+      } else {
+        await service.saveDesigner(id);
+        setSavedDesignerIds((prev) => [...prev, id]);
+      }
     } catch (e: any) {
-      Alert.alert('Error', e?.response?.data?.message || 'Could not save designer.');
+      Alert.alert('Error', e?.response?.data?.message || 'Could not update saved designer.');
     }
+  };
+
+  const toggleInviteDesigner = (designer: InteriorDesigner) => {
+    setSelectedDesigners((prev) =>
+      prev.some((d) => d.id === designer.id)
+        ? prev.filter((d) => d.id !== designer.id)
+        : [...prev, designer]
+    );
+    setActiveTab('new_brief');
   };
 
   if (busy) {
@@ -163,13 +184,22 @@ export default function InteriorsHome() {
         </View>
         <Text style={s.heroTitle}>Interiors & Renovation</Text>
         <Text style={s.heroSub}>Verified community designers, escrow milestone payments & BOQ tracking</Text>
-        <TouchableOpacity
-          style={s.providerBtn}
-          onPress={() => router.push('/interiors/credentials' as any)}
-        >
-          <Ionicons name="shield-checkmark" size={12} color="#FFFFFF" />
-          <Text style={s.providerBtnText}>Are you an Interior Designer? Register Here</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
+          <TouchableOpacity
+            style={[s.providerBtn, { marginTop: 0 }]}
+            onPress={() => router.push('/interiors/credentials' as any)}
+          >
+            <Ionicons name="shield-checkmark" size={12} color="#FFFFFF" />
+            <Text style={s.providerBtnText}>Designer Credentials</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[s.providerBtn, { marginTop: 0, backgroundColor: 'rgba(5,150,105,0.45)', borderColor: '#34D399' }]}
+            onPress={() => router.push('/interiors/designer' as any)}
+          >
+            <Ionicons name="briefcase-outline" size={12} color="#FFFFFF" />
+            <Text style={s.providerBtnText}>Designer Workspace</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* ── Tabs ── */}
@@ -266,54 +296,80 @@ export default function InteriorsHome() {
       {/* ════════ TAB 2: VERIFIED DESIGNERS ════════ */}
       {activeTab === 'designers' && (
         <View style={s.section}>
-          {designers.length === 0 ? (
+          <View style={s.chipsRow}>
+            <TouchableOpacity
+              style={[s.chip, !onlySavedDesigners && s.chipActive]}
+              onPress={() => setOnlySavedDesigners(false)}
+            >
+              <Text style={[s.chipText, !onlySavedDesigners && s.chipTextActive]}>
+                All Designers ({designers.length})
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[s.chip, onlySavedDesigners && s.chipActive]}
+              onPress={() => setOnlySavedDesigners(true)}
+            >
+              <Text style={[s.chipText, onlySavedDesigners && s.chipTextActive]}>
+                Saved ({savedDesignerIds.length})
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {designers.filter((d) => !onlySavedDesigners || savedDesignerIds.includes(d.id)).length === 0 ? (
             <View style={s.emptyBox}>
               <Ionicons name="people-outline" size={44} color={COLORS.textMuted} />
               <Text style={s.emptyTitle}>No Designers Found</Text>
-              <Text style={s.emptySubtitle}>Verified community interior studios and freelance designers will appear here.</Text>
+              <Text style={s.emptySubtitle}>
+                {onlySavedDesigners
+                  ? 'Tap the heart icon on any studio to save them to your shortlist.'
+                  : 'Verified community interior studios and freelance designers will appear here.'}
+              </Text>
             </View>
           ) : (
-            designers.map((d) => (
-              <View key={d.id} style={s.designerCard}>
-                <View style={s.designerHeader}>
-                  <View style={s.avatarBox}>
-                    <Text style={s.avatarInitial}>{(d.businessName || d.userName || 'D')[0].toUpperCase()}</Text>
-                  </View>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <View style={s.rowAlign}>
-                      <Text style={s.designerName}>{d.businessName || d.userName || 'Studio Designer'}</Text>
-                      <Ionicons name="checkmark-circle" size={14} color="#059669" />
+            designers
+              .filter((d) => !onlySavedDesigners || savedDesignerIds.includes(d.id))
+              .map((d) => {
+                const isSaved = savedDesignerIds.includes(d.id);
+                const isInvited = selectedDesigners.some((item) => item.id === d.id);
+                return (
+                  <View key={d.id} style={s.designerCard}>
+                    <View style={s.designerHeader}>
+                      <View style={s.avatarBox}>
+                        <Text style={s.avatarInitial}>{(d.businessName || d.userName || 'D')[0].toUpperCase()}</Text>
+                      </View>
+                      <View style={{ flex: 1, marginLeft: 12 }}>
+                        <View style={s.rowAlign}>
+                          <Text style={s.designerName}>{d.businessName || d.userName || 'Studio Designer'}</Text>
+                          <Ionicons name="checkmark-circle" size={14} color="#059669" />
+                        </View>
+                        <Text style={s.designerMeta}>
+                          {d.verifiedCredentialLevel ? `${d.verifiedCredentialLevel} Level • ` : ''}
+                          {d.avgRating ? `★ ${d.avgRating.toFixed(1)} / 5.0` : 'Verified Studio'}
+                        </Text>
+                      </View>
+                      <TouchableOpacity style={s.saveBtn} onPress={() => handleSaveDesigner(d.id)}>
+                        <Ionicons name={isSaved ? 'heart' : 'heart-outline'} size={18} color="#4F46E5" />
+                      </TouchableOpacity>
                     </View>
-                    <Text style={s.designerMeta}>
-                      {d.verifiedCredentialLevel ? `${d.verifiedCredentialLevel} Level • ` : ''}
-                      {d.avgRating ? `★ ${d.avgRating.toFixed(1)} / 5.0` : 'Verified Studio'}
-                    </Text>
+
+                    {d.bio && <Text style={s.designerBio} numberOfLines={2}>{d.bio}</Text>}
+
+                    {d.serviceAreas && (
+                      <View style={s.areasRow}>
+                        <Ionicons name="location-outline" size={12} color={COLORS.textMuted} />
+                        <Text style={s.areasText} numberOfLines={1}>{d.serviceAreas}</Text>
+                      </View>
+                    )}
+
+                    <TouchableOpacity
+                      style={[s.inviteBtn, isInvited && { backgroundColor: '#EEF2FF', borderColor: '#4F46E5' }]}
+                      onPress={() => toggleInviteDesigner(d)}
+                    >
+                      <Text style={s.inviteBtnText}>{isInvited ? 'Invited in Brief ✓' : 'Invite to Quote'}</Text>
+                    </TouchableOpacity>
                   </View>
-                  <TouchableOpacity style={s.saveBtn} onPress={() => handleSaveDesigner(d.id)}>
-                    <Ionicons name="heart-outline" size={18} color="#4F46E5" />
-                  </TouchableOpacity>
-                </View>
-
-                {d.bio && <Text style={s.designerBio} numberOfLines={2}>{d.bio}</Text>}
-
-                {d.serviceAreas && (
-                  <View style={s.areasRow}>
-                    <Ionicons name="location-outline" size={12} color={COLORS.textMuted} />
-                    <Text style={s.areasText} numberOfLines={1}>{d.serviceAreas}</Text>
-                  </View>
-                )}
-
-                <TouchableOpacity
-                  style={s.inviteBtn}
-                  onPress={() => {
-                    setActiveTab('new_brief');
-                    Alert.alert('Invite Designer', `${d.businessName || 'Designer'} selected. Complete the brief to send an invitation.`);
-                  }}
-                >
-                  <Text style={s.inviteBtnText}>Invite to Quote</Text>
-                </TouchableOpacity>
-              </View>
-            ))
+                );
+              })
           )}
         </View>
       )}
@@ -378,6 +434,23 @@ export default function InteriorsHome() {
           <View style={s.inputCard}>
             <Text style={s.formHeader}>Post a Project Brief</Text>
             <Text style={s.formSub}>Get transparent quotes with itemized BOQ breakdowns.</Text>
+
+            {selectedDesigners.length > 0 && (
+              <View style={{ marginBottom: 6 }}>
+                <Text style={s.label}>Invited Designers</Text>
+                <View style={s.chipsRow}>
+                  {selectedDesigners.map((d) => (
+                    <TouchableOpacity
+                      key={d.id}
+                      style={[s.chip, s.chipActive]}
+                      onPress={() => setSelectedDesigners((prev) => prev.filter((item) => item.id !== d.id))}
+                    >
+                      <Text style={s.chipTextActive}>{d.businessName || d.userName || `Designer #${d.id}`} ×</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            )}
 
             <Text style={s.label}>Project Name / Flat</Text>
             <TextInput

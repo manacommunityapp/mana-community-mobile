@@ -182,16 +182,16 @@ describe('App-Wide Route, Button & Functionality Audit Spec', () => {
     );
   });
 
-  it('8. Confirms split-bill title edit and select-all toggles work properly', () => {
+  it('8. Confirms split-bill screen wires live splitBillService queries and mutations', () => {
     const splitFile = path.join(rootDir, 'app/split-bill/index.tsx');
     const content = fs.readFileSync(splitFile, 'utf-8');
     assert.ok(
-      content.includes('setExpenseTitle'),
-      'Pencil icon must enable expense title updating'
+      content.includes('splitBillService.getSplits'),
+      'Split-bill screen must fetch live splits via splitBillService.getSplits'
     );
     assert.ok(
-      content.includes('setSelectedItemIds'),
-      'Select All button must toggle line item selection'
+      content.includes('splitBillService.createSplit') && content.includes('splitBillService.settle'),
+      'Split-bill screen must wire createSplit and settle actions'
     );
   });
 

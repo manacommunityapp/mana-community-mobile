@@ -7,6 +7,7 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { RADIUS, SHADOWS, FONTS } from "@/constants/config";
+import { useAuth } from "@/hooks/useAuth";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -21,31 +22,22 @@ interface AbhaRecord {
   createdOn: string;
 }
 
-// ── Seed Data ─────────────────────────────────────────────────────────────────
+interface ConsentRequest {
+  id: string;
+  from: string;
+  purpose: string;
+  date: string;
+  status: string;
+}
 
-const SEED_ABHA: AbhaRecord = {
-  id: "abha1",
-  abhaNumber: "23-4521-6789-0012",
-  name: "Raghunath Krishnamurthy",
-  dob: "15/08/1985",
-  gender: "Male",
-  linkedHospitals: 4,
-  linkedRecords: 12,
-  createdOn: "March 2025",
-};
+interface LinkedAbhaRecord {
+  type: string;
+  title: string;
+  date: string;
+  hospital: string;
+}
 
-const CONSENT_REQUESTS = [
-  { id: "c1", from: "Apollo Hospital", purpose: "View OPD Records", date: "21 Oct 2026", status: "Pending" },
-  { id: "c2", from: "Yashoda Hospital", purpose: "Upload Discharge Summary", date: "10 Sep 2026", status: "Approved" },
-  { id: "c3", from: "Star Lab Diagnostics", purpose: "Share Lab Reports", date: "5 Aug 2026", status: "Approved" },
-];
-
-const LINKED_RECORDS = [
-  { type: "Prescription", title: "Antibiotic Course — Dr. Mehta", date: "12 Oct 2026", hospital: "Apollo Hospital" },
-  { type: "Lab Report", title: "HbA1c & Lipid Panel", date: "3 Sep 2026", hospital: "Star Lab Diagnostics" },
-  { type: "Discharge", title: "Appendectomy Discharge Summary", date: "15 Aug 2026", hospital: "Yashoda Hospital" },
-  { type: "Scan", title: "Chest X-Ray (PA view)", date: "29 Jul 2026", hospital: "Care Hospitals" },
-];
+const LINKED_RECORDS: LinkedAbhaRecord[] = [];
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -54,13 +46,14 @@ type Tab = "card" | "records" | "consent";
 
 export default function AbhaScreen() {
   const router = useRouter();
+  const { user } = useAuth();
   const [isLinked, setIsLinked] = useState(false);
   const [flowStep, setFlowStep] = useState<FlowStep>("home");
   const [tab, setTab] = useState<Tab>("card");
   const [aadhar, setAadhar] = useState("");
   const [otp, setOtp] = useState("");
   const [abhaInput, setAbhaInput] = useState("");
-  const [consentRequests, setConsentRequests] = useState(CONSENT_REQUESTS);
+  const [consentRequests, setConsentRequests] = useState<ConsentRequest[]>([]);
 
   const handleApproveConsent = (id: string) => {
     setConsentRequests(prev => prev.map(c => c.id === id ? { ...c, status: "Approved" } : c));
@@ -220,7 +213,16 @@ export default function AbhaScreen() {
 
   // ── Flow: Linked (Dashboard) ─────────────────────────────────────────────
 
-  const abha = SEED_ABHA;
+  const abha: AbhaRecord = {
+    id: "abha-user",
+    abhaNumber: abhaInput || "Pending ABHA Sync",
+    name: user?.fullName || "Verified Resident",
+    dob: "—",
+    gender: "—",
+    linkedHospitals: 0,
+    linkedRecords: LINKED_RECORDS.length,
+    createdOn: new Date().toLocaleDateString("en-IN", { month: "short", year: "numeric" }),
+  };
 
   return (
     <View style={styles.container}>

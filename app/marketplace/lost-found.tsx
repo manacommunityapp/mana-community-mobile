@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   FlatList, RefreshControl, TextInput, Modal,
@@ -28,7 +29,7 @@ export default function LostFoundScreen() {
   // per-item claim state: itemId -> 'confirming' | 'success' | 'error'
   const [claimState, setClaimState] = useState<Record<string, 'confirming' | 'success' | 'error'>>({});
 
-  const { data: items = [], isFetching, refetch } = useQuery({
+  const { data: items = [], isFetching, isError, refetch } = useQuery({
     queryKey: ['lostFound'],
     queryFn: () => lostFoundService.getItems(),
   });
@@ -194,7 +195,7 @@ export default function LostFoundScreen() {
             </View>
           );
         }}
-        ListEmptyComponent={
+        ListEmptyComponent={isError ? <LoadFailed onRetry={() => { void refetch(); }} /> : 
           <View style={styles.emptyBox}>
             <Text style={styles.emptyTitle}>No lost & found notices</Text>
             <Text style={styles.emptySub}>Report missing or found items in the community</Text>

@@ -19,50 +19,11 @@ import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, SPACING, RADIUS, SHADOWS, FONTS } from '@/constants/config';
 import { governanceService } from '@/services/governanceService';
+import { useAuth } from '@/hooks/useAuth';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import type { ProposalDto } from '@/types/governance';
 
 const { width: SCREEN_W } = Dimensions.get('window');
-
-// ── Managing Committee Leaders ──────────────────────────────────────
-
-const COMMITTEE_MEMBERS = [
-  {
-    name: 'Col. Rajesh Sharma',
-    role: 'Hon. Secretary',
-    unit: 'Tower B - 101',
-    tenure: '2023 - 2025',
-    avatar: 'RS',
-    color: '#4F46E5',
-    bg: '#EEF2FF',
-  },
-  {
-    name: 'Mrs. Sunita Venkat',
-    role: 'Treasurer',
-    unit: 'Tower C - 304',
-    tenure: '2023 - 2025',
-    avatar: 'SV',
-    color: '#059669',
-    bg: '#DCFCE7',
-  },
-  {
-    name: 'Dr. Arvind Menon',
-    role: 'President',
-    unit: 'Tower A - 802',
-    tenure: '2023 - 2025',
-    avatar: 'AM',
-    color: '#D97706',
-    bg: '#FEF3C7',
-  },
-  {
-    name: 'Adv. P. K. Nair',
-    role: 'Legal & Election Officer',
-    unit: 'Tower D - 502',
-    tenure: '2023 - 2025',
-    avatar: 'PN',
-    color: '#7C3AED',
-    bg: '#EDE9FE',
-  },
-];
 
 const PROPOSAL_CATEGORIES: ProposalDto['category'][] = [
   'AMENITIES',
@@ -76,6 +37,10 @@ const PROPOSAL_CATEGORIES: ProposalDto['category'][] = [
 export default function GovernanceOverviewScreen() {
   const router = useRouter();
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const residentUnitLabel = user?.tower && user?.flatNumber
+    ? `${user.tower} - ${user.flatNumber}`
+    : user?.flatNumber || user?.tower || 'Verified Resident';
 
   // Create Proposal Modal State
   const [createModalVisible, setCreateModalVisible] = useState(false);
@@ -160,12 +125,14 @@ export default function GovernanceOverviewScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={statsRefetching} onRefresh={onRefresh} tintColor={COLORS.primary} />}
       >
+        <ScreenLoadError keys={['governanceStats', 'governanceMeetings', 'governanceBallots', 'governanceResolutions']} />
+
         {/* ── 1. Resident Civic Passport (Voter Eligibility) ────────── */}
         <View style={s.civicPassportCard}>
           <View style={s.civicPassportLeft}>
             <View style={s.civicUnitBadge}>
               <Ionicons name="home" size={13} color={COLORS.primary} />
-              <Text style={s.civicUnitText}>Tower B - 1204</Text>
+              <Text style={s.civicUnitText}>{residentUnitLabel}</Text>
             </View>
             <Text style={s.civicStatus}>Verified Owner · 1 Flat = 1 Vote</Text>
             <View style={s.civicMetricsRow}>
@@ -176,7 +143,7 @@ export default function GovernanceOverviewScreen() {
               <View style={[s.civicMetricPill, { backgroundColor: '#EEF2FF' }]}>
                 <Ionicons name="finger-print" size={12} color={COLORS.primary} />
                 <Text style={[s.civicMetricText, { color: COLORS.primary }]}>
-                  {stats?.myVotesRecorded ?? 8} Votes Cast
+                  {stats?.myVotesRecorded ?? 0} Votes Cast
                 </Text>
               </View>
             </View>
@@ -528,34 +495,7 @@ export default function GovernanceOverviewScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* ── 6. Managing Committee Office Bearers Carousel ─────────── */}
-        <View style={s.committeeSection}>
-          <View style={s.committeeHeaderRow}>
-            <Text style={s.sectionTitle}>MANAGING COMMITTEE REPRESENTATIVES</Text>
-            <Text style={s.committeeTenureText}>Term 2023–25</Text>
-          </View>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={s.committeeScroll}
-          >
-            {COMMITTEE_MEMBERS.map((m) => (
-              <View key={m.name} style={s.committeeCard}>
-                <View style={[s.committeeAvatar, { backgroundColor: m.bg }]}>
-                  <Text style={[s.committeeAvatarText, { color: m.color }]}>{m.avatar}</Text>
-                </View>
-                <Text style={s.committeeName}>{m.name}</Text>
-                <Text style={s.committeeRole}>{m.role}</Text>
-                <View style={s.committeeUnitPill}>
-                  <Text style={s.committeeUnitText}>📍 {m.unit}</Text>
-                </View>
-              </View>
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* ── 7. Latest Passed Resolution Highlight ─────────────────── */}
+        {/* ── 6. Latest Passed Resolution Highlight ─────────────────── */}
         {latestResolution && (
           <View style={s.latestResCard}>
             <View style={s.latestResHeader}>

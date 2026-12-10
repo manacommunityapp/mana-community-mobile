@@ -36,88 +36,58 @@ export interface EntryLogPage {
   page: number;
 }
 
-const MOCK_LOGS: EntryLogEntry[] = [
-  { id: 1, type: 'VISITOR', action: 'ENTRY', personName: 'Swiggy Delivery', gate: 'Main Gate', timestamp: new Date(Date.now() - 30 * 60000).toISOString(), passCode: 'MANA-5501', purpose: 'Food Delivery', verificationMethod: 'OTP' },
-  { id: 2, type: 'RESIDENT', action: 'EXIT', personName: 'Rajesh Kumar', flatNumber: '302', gate: 'Main Gate', timestamp: new Date(Date.now() - 2 * 3600000).toISOString(), verificationMethod: 'FACE' },
-  { id: 3, type: 'VEHICLE', action: 'ENTRY', personName: 'Rajan (Driver)', vehicleNumber: 'KA-01-AB-1234', flatNumber: '302', gate: 'Parking Gate', timestamp: new Date(Date.now() - 3 * 3600000).toISOString(), verificationMethod: 'VEHICLE' },
-  { id: 4, type: 'RESIDENT', action: 'ENTRY', personName: 'Rajesh Kumar', flatNumber: '302', gate: 'Main Gate', timestamp: new Date(Date.now() - 8 * 3600000).toISOString(), verificationMethod: 'FACE' },
-  { id: 5, type: 'STAFF', action: 'ENTRY', personName: 'Kamla (Maid)', flatNumber: '302', gate: 'Staff Gate', timestamp: new Date(Date.now() - 9 * 3600000).toISOString(), verificationMethod: 'QR' },
-  { id: 6, type: 'VISITOR', action: 'EXIT', personName: 'Amazon Courier', gate: 'Main Gate', timestamp: new Date(Date.now() - 5 * 3600000).toISOString(), passCode: 'MANA-5498', verificationMethod: 'MANUAL' },
-];
+function passType(pass: any): EntryLogType {
+  const raw = (pass.passType || 'VISITOR').toUpperCase();
+  if (raw === 'DELIVERY') return 'DELIVERY';
+  return raw === 'CAB' || pass.vehicleNumber ? 'VEHICLE' : 'VISITOR';
+}
+
+/** One line for each time someone actually came in or went out. A pass nobody has used yet is not an entry. */
+function events(passes: any[]): EntryLogEntry[] {
+  const lines: EntryLogEntry[] = [];
+  for (const p of passes) {
+    const base = {
+      type: passType(p),
+      personName: p.visitorName || 'Guest',
+      vehicleNumber: p.vehicleNumber || undefined,
+      flatNumber: p.flatNumber || undefined,
+      passCode: p.passCode,
+      purpose: p.purpose,
+      photoUrl: p.visitorPhoto,
+      verificationMethod: (p.passCode ? 'OTP' : 'MANUAL') as 'OTP' | 'MANUAL',
+    };
+    if (p.checkedInAt) {
+      lines.push({ ...base, id: p.id * 2, action: 'ENTRY', timestamp: p.checkedInAt, gate: p.gateIn || '—', guardName: p.guardIn || undefined });
+    }
+    if (p.checkedOutAt) {
+      lines.push({ ...base, id: p.id * 2 + 1, action: 'EXIT', timestamp: p.checkedOutAt, gate: p.gateOut || '—', guardName: p.guardOut || undefined });
+    }
+  }
+  return lines.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
+async function myPasses(): Promise<any[]> {
+  const res = await api.get<any[]>('/visitors/mine');
+  return Array.isArray(res.data) ? res.data : [];
+}
 
 export const entryLogService = {
   async getMyEntryLog(filter?: EntryLogFilter): Promise<EntryLogPage> {
-    try {
-      const res = await api.get<EntryLogPage>('/access/my-log', { params: filter });
-      if (res.data?.content && res.data.content.length > 0) {
-        return res.data;
-      }
-    } catch {}
-
-    try {
-      const res = await api.get<any[]>('/visitors/mine');
-      if (Array.isArray(res.data) && res.data.length > 0) {
-        const mapped: EntryLogEntry[] = res.data.map((p) => {
-          const isExit = Boolean(p.checkedOutAt);
-          const rawType = (p.passType || 'VISITOR').toUpperCase();
-          const type: EntryLogType =
-            rawType === 'DELIVERY'
-              ? 'DELIVERY'
-              : rawType === 'CAB' || p.vehicleNumber
-              ? 'VEHICLE'
-              : 'VISITOR';
-          return {
-            id: p.id,
-            type,
-            action: isExit ? 'EXIT' : 'ENTRY',
-            personName: p.visitorName || 'Guest',
-            vehicleNumber: p.vehicleNumber || undefined,
-            flatNumber: p.flatNumber || undefined,
-            gate: (isExit ? p.gateOut : p.gateIn) || 'Main Gate',
-            timestamp:
-              (isExit ? p.checkedOutAt : (p.checkedInAt || p.createdAt || p.expectedAt)) ||
-              new Date().toISOString(),
-            guardName: (isExit ? p.guardOut : p.guardIn) || undefined,
-            passCode: p.passCode,
-            purpose: p.purpose,
-            photoUrl: p.visitorPhoto,
-            verificationMethod: p.passCode ? 'OTP' : 'MANUAL',
-          };
-        });
-
-        const filtered = mapped.filter((l) => {
-          if (filter?.type && l.type !== filter.type) return false;
-          if (filter?.action && l.action !== filter.action) return false;
-          return true;
-        });
-
-        return { content: filtered, totalElements: filtered.length, totalPages: 1, page: 0 };
-      }
-    } catch {}
-
-    const filtered = MOCK_LOGS.filter((l) => {
-      if (filter?.type && l.type !== filter.type) return false;
-      if (filter?.action && l.action !== filter.action) return false;
-      return true;
-    });
-    return { content: filtered, totalElements: filtered.length, totalPages: 1, page: 0 };
+    const content = events(await myPasses()).filter(
+      l => (!filter?.type || l.type === filter.type) && (!filter?.action || l.action === filter.action),
+    );
+    return { content, totalElements: content.length, totalPages: 1, page: 0 };
   },
 
-  async getSocietyLog(filter?: EntryLogFilter): Promise<EntryLogPage> {
-    try {
-      const res = await api.get<EntryLogPage>('/access/society-log', { params: filter });
-      return res.data;
-    } catch {
-      return { content: MOCK_LOGS, totalElements: MOCK_LOGS.length, totalPages: 1, page: 0 };
-    }
-  },
-
+  /** Today's movements for this home's visitors, and who has come in and not yet left. */
   async getStats(): Promise<{ totalToday: number; currentlyInside: number; visitorEntriesToday: number }> {
-    try {
-      const res = await api.get('/access/stats');
-      return res.data;
-    } catch {
-      return { totalToday: 24, currentlyInside: 7, visitorEntriesToday: 6 };
-    }
+    const passes = await myPasses();
+    const today = new Date().toDateString();
+    const todays = events(passes).filter(l => new Date(l.timestamp).toDateString() === today);
+    return {
+      totalToday: todays.length,
+      currentlyInside: passes.filter(p => p.checkedInAt && !p.checkedOutAt).length,
+      visitorEntriesToday: todays.filter(l => l.action === 'ENTRY' && l.type === 'VISITOR').length,
+    };
   },
 };

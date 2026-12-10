@@ -19,6 +19,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { insuranceService } from '@/services/insuranceService';
 import { CATEGORIES, renewalBucket, maskPolicyNumber, categoryLabel } from '@/constants/insurance';
 import { FONTS, COLORS, SHADOWS } from '@/constants/config';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import type { PolicyView, InsuranceCategory, PolicyCreateInput } from '@/types/insurance';
 
 const CATEGORY_COLORS: Record<string, { bg: string; color: string; badge?: string }> = {
@@ -42,50 +43,6 @@ const BUCKET_STYLE: Record<BucketKey, { bg: string; text: string; label: string 
   UNKNOWN: { bg: '#F1F5F9', text: '#64748B', label: 'Unknown' },
 };
 
-interface CashlessHospital {
-  id: string;
-  name: string;
-  address: string;
-  distance: string;
-  tpaPhone: string;
-  emergencyPhone: string;
-  rating: string;
-  insurers: string[];
-}
-
-const NEARBY_HOSPITALS: CashlessHospital[] = [
-  {
-    id: 'h1',
-    name: 'Manipal Hospital',
-    address: 'HAL Old Airport Rd, Kodihalli',
-    distance: '2.4 km (8 mins)',
-    tpaPhone: '080-2502-4444',
-    emergencyPhone: '080-2502-3333',
-    rating: '4.8 ★',
-    insurers: ['HDFC ERGO', 'Star Health', 'ICICI Lombard', 'Care'],
-  },
-  {
-    id: 'h2',
-    name: 'Apollo Hospital & Cradle',
-    address: 'Sarjapur Main Road, Bellandur',
-    distance: '3.6 km (11 mins)',
-    tpaPhone: '080-2630-4050',
-    emergencyPhone: '1066',
-    rating: '4.7 ★',
-    insurers: ['HDFC ERGO', 'Tata AIG', 'Star Health'],
-  },
-  {
-    id: 'h3',
-    name: 'Sakra World Hospital',
-    address: 'Marathahalli - Sarjapur Outer Ring Rd',
-    distance: '4.2 km (14 mins)',
-    tpaPhone: '080-4969-4969',
-    emergencyPhone: '080-4969-4000',
-    rating: '4.9 ★',
-    insurers: ['HDFC ERGO', 'ICICI Lombard', 'Star Health', 'Max Bupa'],
-  },
-];
-
 export default function InsuranceIndexScreen() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -93,7 +50,6 @@ export default function InsuranceIndexScreen() {
   const [activeTab, setActiveTab] = useState<'explore' | 'vault'>('explore');
   const [selectedPolicy, setSelectedPolicy] = useState<PolicyView | null>(null);
   const [showHealthCardModal, setShowHealthCardModal] = useState(false);
-  const [showHospitalsModal, setShowHospitalsModal] = useState(false);
   const [showAddPolicyModal, setShowAddPolicyModal] = useState(false);
   const [showEmergencyModal, setShowEmergencyModal] = useState(false);
   const [vaultCategoryFilter, setVaultCategoryFilter] = useState<string>('ALL');
@@ -237,6 +193,7 @@ export default function InsuranceIndexScreen() {
       </View>
 
       <ScrollView contentContainerStyle={s.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScreenLoadError keys={['insurance-policies']} />
 
         {/* ═══════════════════════════════════════════════════════ */}
         {/* TAB 1: EXPLORE & GROUP DEALS                            */}
@@ -326,7 +283,7 @@ export default function InsuranceIndexScreen() {
 
               <TouchableOpacity
                 style={s.hospitalsBannerHalf}
-                onPress={() => setShowHospitalsModal(true)}
+                onPress={() => router.push('/health/hospitals' as any)}
                 activeOpacity={0.88}
               >
                 <View style={s.hospitalIconBox}>
@@ -334,7 +291,7 @@ export default function InsuranceIndexScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.hospitalTitle}>Nearby Hospitals</Text>
-                  <Text style={s.hospitalSubCompact}>3 within 5km</Text>
+                  <Text style={s.hospitalSubCompact}>Find network hospitals</Text>
                 </View>
               </TouchableOpacity>
             </View>
@@ -934,76 +891,6 @@ export default function InsuranceIndexScreen() {
         </View>
       </Modal>
 
-      {/* ── Nearby Cashless Network Hospitals Modal (Option B) ─── */}
-      <Modal
-        visible={showHospitalsModal}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setShowHospitalsModal(false)}
-      >
-        <View style={s.modalOverlay}>
-          <View style={s.hospitalsSheet}>
-            <View style={s.sheetHandle} />
-
-            <View style={s.sheetHeaderRow}>
-              <View>
-                <Text style={s.sheetProductTitle}>Nearby Cashless Hospitals</Text>
-                <Text style={s.sheetInsurerSub}>Within 5km radius of Mana Community</Text>
-              </View>
-              <TouchableOpacity
-                onPress={() => setShowHospitalsModal(false)}
-                style={s.modalCloseBtn}
-              >
-                <Ionicons name="close" size={20} color={COLORS.textSecondary} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
-              {NEARBY_HOSPITALS.map((hosp) => (
-                <View key={hosp.id} style={s.hospitalListItem}>
-                  <View style={s.hospTopRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.hospName}>{hosp.name}</Text>
-                      <Text style={s.hospAddress}>{hosp.address} · {hosp.distance}</Text>
-                    </View>
-                    <View style={s.hospRatingTag}>
-                      <Text style={s.hospRatingText}>{hosp.rating}</Text>
-                    </View>
-                  </View>
-
-                  <View style={s.hospInsurersRow}>
-                    <Text style={s.hospInsurersLabel}>Cashless with:</Text>
-                    {hosp.insurers.map((ins) => (
-                      <View key={ins} style={s.hospInsurerPill}>
-                        <Text style={s.hospInsurerText}>{ins}</Text>
-                      </View>
-                    ))}
-                  </View>
-
-                  <View style={s.hospActionsRow}>
-                    <TouchableOpacity
-                      style={s.hospCallBtn}
-                      onPress={() => Linking.openURL(`tel:${hosp.tpaPhone}`)}
-                    >
-                      <Ionicons name="call" size={13} color={COLORS.primary} />
-                      <Text style={s.hospCallText}>Call TPA Desk ({hosp.tpaPhone})</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={s.hospDirectionsBtn}
-                      onPress={() => Linking.openURL(`https://maps.google.com/?q=${encodeURIComponent(hosp.name + ' Bangalore')}`)}
-                    >
-                      <Ionicons name="navigate" size={13} color="#059669" />
-                      <Text style={s.hospDirectionsText}>Directions</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ))}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
       {/* ── Add Policy Bottom Sheet Modal ──────────────────────── */}
       <Modal
         visible={showAddPolicyModal}
@@ -1163,7 +1050,7 @@ export default function InsuranceIndexScreen() {
             <View style={s.nearbyNotice}>
               <Ionicons name="location" size={16} color={COLORS.primary} />
               <Text style={s.nearbyText}>
-                3 Network Cashless Hospitals within 5km of your society (Manipal, Apollo, Sakra).
+                Browse empaneled cashless hospitals in the Health Hospital Directory.
               </Text>
             </View>
 

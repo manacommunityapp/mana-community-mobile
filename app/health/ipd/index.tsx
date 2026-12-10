@@ -18,21 +18,6 @@ const WARD_OPTIONS: { type: WardType; label: string; desc: string; price: string
   { type: "ICU", label: "ICU / Critical", desc: "24x7 monitoring, ventilator support.", price: "₹8,000+/day", icon: "pulse", color: "#DC2626", bg: "#FEF2F2" },
 ];
 
-const HOSPITALS = [
-  "Apollo Hospital", "Fortis Healthcare", "Max Super Specialty",
-  "AIIMS", "Manipal Hospital", "Narayana Health", "Community General Hospital"
-];
-
-const HOSPITAL_BED_DATA: Record<string, Record<WardType, number>> = {
-  "Apollo Hospital":           { GENERAL: 14, SEMI_PRIVATE: 6, PRIVATE: 4, ICU: 3 },
-  "Fortis Healthcare":         { GENERAL: 8,  SEMI_PRIVATE: 4, PRIVATE: 2, ICU: 1 },
-  "Max Super Specialty":       { GENERAL: 12, SEMI_PRIVATE: 5, PRIVATE: 3, ICU: 2 },
-  "AIIMS":                     { GENERAL: 20, SEMI_PRIVATE: 0, PRIVATE: 0, ICU: 4 },
-  "Manipal Hospital":          { GENERAL: 10, SEMI_PRIVATE: 4, PRIVATE: 3, ICU: 2 },
-  "Narayana Health":           { GENERAL: 16, SEMI_PRIVATE: 7, PRIVATE: 5, ICU: 3 },
-  "Community General Hospital":{ GENERAL: 6,  SEMI_PRIVATE: 2, PRIVATE: 1, ICU: 0 },
-};
-
 export default function IpdAdmissionScreen() {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -48,32 +33,14 @@ export default function IpdAdmissionScreen() {
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async () => {
-    if (!patientName.trim() || !department || !hospital || !contactPhone.trim()) {
+    if (!patientName.trim() || !department || !hospital.trim() || !contactPhone.trim()) {
       Alert.alert("Missing Info", "Patient name, department, hospital and contact phone are required.");
       return;
     }
-    setLoading(true);
-    try {
-      await new Promise(r => setTimeout(r, 900));
-      const fakeAdmission: IpdAdmissionDto = {
-        id: String(Date.now()),
-        admissionUuid: crypto.randomUUID?.() ?? "ipd-uuid",
-        patientName,
-        hospitalName: hospital,
-        department,
-        admissionReason,
-        wardType,
-        status: "REQUESTED",
-        expectedAdmissionDate: expectedDate,
-        attendingDoctorName: doctorName,
-        requestedAt: new Date().toISOString(),
-      };
-      setAdmission(fakeAdmission);
-    } catch {
-      Alert.alert("Error", "Could not submit IPD request. Please call the hospital directly.");
-    } finally {
-      setLoading(false);
-    }
+    Alert.alert(
+      "Direct Hospital Coordination Required",
+      `Online IPD bed reservation is not active for ${hospital.trim()}. Please call the hospital admission desk directly to confirm ${wardType} availability.`
+    );
   };
 
   if (admission) {
@@ -155,35 +122,20 @@ export default function IpdAdmissionScreen() {
               ))}
             </View>
 
-            <Text style={styles.sectionTitle}>Select Hospital</Text>
-            {HOSPITALS.map(h => {
-              const bedData = HOSPITAL_BED_DATA[h];
-              const totalBeds = bedData ? Object.values(bedData).reduce((s, n) => s + n, 0) : 0;
-              const bedColor = totalBeds > 10 ? "#059669" : totalBeds > 4 ? "#D97706" : "#DC2626";
-              return (
-                <TouchableOpacity
-                  key={h}
-                  style={[styles.hospitalCard, hospital === h && styles.hospitalCardActive]}
-                  onPress={() => setHospital(h)}
-                >
-                  <Ionicons name="business" size={18} color={hospital === h ? "#0D9488" : "#6B7280"} />
-                  <Text style={[styles.hospitalName, hospital === h && styles.hospitalNameActive]}>{h}</Text>
-                  <View style={{ flex: 1 }} />
-                  <View style={[styles.bedBadge, { backgroundColor: bedColor + "20", borderColor: bedColor }]}>
-                    <Ionicons name="bed-outline" size={11} color={bedColor} />
-                    <Text style={[styles.bedBadgeText, { color: bedColor }]}>
-                      {totalBeds > 0 ? `${totalBeds} beds` : "Full"}
-                    </Text>
-                  </View>
-                  {hospital === h && <Ionicons name="checkmark-circle" size={18} color="#0D9488" />}
-                </TouchableOpacity>
-              );
-            })}
+            <Text style={styles.sectionTitle}>Hospital Name</Text>
+            <View style={styles.inputGroup}>
+              <TextInput
+                style={styles.input}
+                value={hospital}
+                onChangeText={setHospital}
+                placeholder="Enter hospital name"
+              />
+            </View>
 
             <TouchableOpacity
-              style={[styles.nextBtn, (!department || !hospital) && styles.nextBtnDisabled]}
+              style={[styles.nextBtn, (!department || !hospital.trim()) && styles.nextBtnDisabled]}
               onPress={() => setStep(2)}
-              disabled={!department || !hospital}
+              disabled={!department || !hospital.trim()}
             >
               <Text style={styles.nextBtnText}>Next: Patient Info →</Text>
             </TouchableOpacity>
@@ -226,10 +178,7 @@ export default function IpdAdmissionScreen() {
         {step === 3 && (
           <>
             <Text style={styles.sectionTitle}>Ward Preference</Text>
-            {WARD_OPTIONS.map(w => {
-              const bedsAvail = hospital ? (HOSPITAL_BED_DATA[hospital]?.[w.type] ?? 0) : null;
-              const wardBedColor = bedsAvail === null ? "#94A3B8" : bedsAvail > 3 ? "#059669" : bedsAvail > 0 ? "#D97706" : "#DC2626";
-              return (
+            {WARD_OPTIONS.map(w => (
                 <TouchableOpacity
                   key={w.type}
                   style={[styles.wardCard, wardType === w.type && styles.wardCardActive]}
@@ -243,18 +192,9 @@ export default function IpdAdmissionScreen() {
                     <Text style={styles.wardDesc}>{w.desc}</Text>
                     <Text style={[styles.wardPrice, { color: w.color }]}>{w.price}</Text>
                   </View>
-                  {bedsAvail !== null && (
-                    <View style={[styles.bedBadge, { backgroundColor: wardBedColor + "20", borderColor: wardBedColor }]}>
-                      <Ionicons name="bed-outline" size={11} color={wardBedColor} />
-                      <Text style={[styles.bedBadgeText, { color: wardBedColor }]}>
-                        {bedsAvail > 0 ? `${bedsAvail} avail` : "Full"}
-                      </Text>
-                    </View>
-                  )}
                   {wardType === w.type && <Ionicons name="checkmark-circle" size={20} color="#0D9488" />}
                 </TouchableOpacity>
-              );
-            })}
+            ))}
 
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Expected Admission Date</Text>

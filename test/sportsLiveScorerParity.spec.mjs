@@ -174,4 +174,65 @@ test('Sports Live Scorer & Race Scoring Mobile Parity Spec', async (t) => {
     assert.doesNotMatch(sportsServiceContent, /\/sports\/matches\/\$\{matchId\}\/events/, 'sportsService must not call nonexistent /sports/matches/{id}/events');
     assert.match(sportsServiceContent, /\/tournament\/match\/\$\{matchId\}\/events/, 'sportsService.getMatchEvents must fall back to /tournament/match/{id}/events');
   });
+
+  await t.test('12. Verifies useScorerLease syncs matchVersion, sends heartbeat, and fails closed without compatibility fallback', () => {
+    const leaseContent = fs.readFileSync(path.join(rootDir, 'hooks', 'useScorerLease.ts'), 'utf8');
+    assert.match(leaseContent, /matchVersion/, 'useScorerLease must track matchVersion');
+    assert.match(leaseContent, /heartbeatScorerLease/, 'useScorerLease must send periodic lease heartbeat');
+    assert.match(leaseContent, /releaseScorerLease/, 'useScorerLease must release active lease on unmount');
+    assert.doesNotMatch(leaseContent, /do not block scoring/i, 'useScorerLease must not permit unleased compatibility fallback');
+  });
+
+  await t.test('13. Verifies useLiveScore WebSocket delta parsing and sportsService generic/race endpoints', () => {
+    const liveScoreContent = fs.readFileSync(path.join(rootDir, 'hooks', 'useLiveScore.ts'), 'utf8');
+    assert.match(liveScoreContent, /\/generic-state/, 'useLiveScore must subscribe to generic-state topic');
+    assert.match(liveScoreContent, /scoreTeamA/, 'useLiveScore must map SportsGenericMatchStateResponse scoreTeamA');
+    assert.match(liveScoreContent, /periodsWonA/, 'useLiveScore must map SportsGenericMatchStateResponse periodsWonA');
+    assert.match(liveScoreContent, /liveMeta/, 'useLiveScore must expose cricket liveMeta context');
+
+    const sportsServiceContent = fs.readFileSync(path.join(rootDir, 'services', 'sportsService.ts'), 'utf8');
+    assert.match(sportsServiceContent, /async getGenericMatchState\(/, 'sportsService must expose getGenericMatchState');
+    assert.match(sportsServiceContent, /async getMatchParticipants\(/, 'sportsService must expose getMatchParticipants');
+    assert.match(sportsServiceContent, /async completeRace\(/, 'sportsService must expose completeRace');
+    assert.match(sportsServiceContent, /!== 404 && [a-zA-Z]+ !== 405/, 'updateMatchStatus must only fallback on 404/405');
+  });
+
+  await t.test('14. Verifies isCricketSport variant handling and lease-conflict UI lock across scoring screens', async () => {
+    const { isCricketSport } = await import('../constants/sports.ts');
+    assert.equal(isCricketSport('CRICKET'), true);
+    assert.equal(isCricketSport('BOX_CRICKET'), true);
+    assert.equal(isCricketSport('GULLY_CRICKET'), true);
+    assert.equal(isCricketSport('FOOTBALL', 'Box Cricket League'), true);
+    assert.equal(isCricketSport('FOOTBALL'), false);
+
+    for (const relPath of [
+      ['components', 'sports', 'LiveScoringModal.tsx'],
+      ['app', 'sports', 'match', 'score', '[id].tsx'],
+      ['app', 'sports', 'match', '[id].tsx'],
+    ]) {
+      const content = fs.readFileSync(path.join(rootDir, ...relPath), 'utf8');
+      assert.match(content, /isCricketSport\(/, `${relPath.join('/')} must use isCricketSport()`);
+    }
+
+    for (const relPath of [
+      ['components', 'sports', 'LiveScoringModal.tsx'],
+      ['app', 'sports', 'match', 'score', '[id].tsx'],
+    ]) {
+      const content = fs.readFileSync(path.join(rootDir, ...relPath), 'utf8');
+      assert.match(content, /scoringLocked\s*=.*leaseStatus !== 'active'.*fencingToken == null/, `${relPath.join('/')} must fail closed and require an active scorer lease + fencing token`);
+      assert.match(content, /KeyboardAvoidingView/, `${relPath.join('/')} must wrap inputs in KeyboardAvoidingView`);
+    }
+  });
+
+  await t.test('15. Verifies ScorecardEntryScreen hoisted InningsSection and RaceScoringScreen completeRace + participant picker', () => {
+    const scorecardEntryContent = fs.readFileSync(path.join(rootDir, 'app', 'sports', 'scorecard', 'entry', '[id].tsx'), 'utf8');
+    const inningsIdx = scorecardEntryContent.indexOf('function InningsSection');
+    const screenIdx = scorecardEntryContent.indexOf('export default function ScorecardEntryScreen');
+    assert.ok(inningsIdx > 0 && screenIdx > inningsIdx, 'InningsSection must be defined outside ScorecardEntryScreen');
+
+    const raceScoreContent = fs.readFileSync(path.join(rootDir, 'app', 'sports', 'race', 'score', '[id].tsx'), 'utf8');
+    assert.match(raceScoreContent, /sportsService\.completeRace\(matchId\)/, 'RaceScoringScreen must call completeRace(matchId)');
+    assert.match(raceScoreContent, /sportsService\.getMatchParticipants\(matchId\)/, 'RaceScoringScreen must load match participants for runner picker');
+    assert.doesNotMatch(raceScoreContent, /useState\('1'\);[\s\S]*?const \[heatNumber/, 'RaceScoringScreen should not hardcode initial playerId to 1');
+  });
 });

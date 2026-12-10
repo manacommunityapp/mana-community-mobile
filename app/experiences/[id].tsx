@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View, Text, ScrollView, TouchableOpacity, ActivityIndicator,
   Alert, Platform, StatusBar, TextInput, Modal, Linking, Switch,
@@ -920,6 +921,7 @@ export default function ExperienceDetailScreen() {
 
       {showRegModal && <RegistrationModal exp={exp} visible={showRegModal} onClose={() => setShowRegModal(false)} />}
       {showWaitlist && <WaitlistModal exp={exp} visible={showWaitlist} onClose={() => setShowWaitlist(false)} />}
+      <ScreenLoadError keys={['experience', 'experience-reviews', 'experiences', 'my-bookings']} />
     </View>
   );
 }

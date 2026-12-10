@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View, Text, ScrollView, TouchableOpacity, TextInput,
   KeyboardAvoidingView, Platform, ActivityIndicator,
@@ -746,6 +747,7 @@ export default function BuddyScreen() {
           </View>
         </>
       )}
+      <ScreenLoadError keys={['buddy-recommendations', 'interest-matches', 'user-interests']} />
     </KeyboardAvoidingView>
   );
 }

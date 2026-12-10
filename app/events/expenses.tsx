@@ -10,6 +10,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { eventExpenseService } from '@/services/eventExpenseService';
 import { useAppBack } from '@/hooks/useAppBack';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 
 const CATEGORIES = ['Venue & Stage', 'Sound & Lights', 'Catering / Food', 'Prizes & Trophies', 'Decorations', 'Security & Permissions', 'Miscellaneous'];
 
@@ -77,6 +78,7 @@ export default function EventExpensesScreen() {
       </View>
 
       <ScrollView contentContainerStyle={s.content}>
+        <ScreenLoadError keys={['event-expenses']} />
         {/* Total Spent Card */}
         <View style={s.totalCard}>
           <Text style={s.totalLabel}>TOTAL EXPENDITURE</Text>

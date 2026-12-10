@@ -36,53 +36,10 @@ export interface SettleResult {
   amount: number;
 }
 
-const FALLBACK_SPLITS: SplitBill[] = [
-  {
-    id: 'split-1',
-    title: 'Annual Day Event — Decoration',
-    description: 'Community hall decoration for Annual Day 2025',
-    total_amount: 12000,
-    split_type: 'EQUAL',
-    created_by: 'u-001',
-    created_by_name: 'Rajesh Kumar (A-201)',
-    members: [
-      { user_id: 'u-001', name: 'Rajesh Kumar', flat: 'A-201', share_amount: 4000, status: 'PAID' },
-      { user_id: 'u-002', name: 'Priya Sharma',  flat: 'A-202', share_amount: 4000, status: 'PENDING' },
-      { user_id: 'u-003', name: 'Amit Verma',    flat: 'B-101', share_amount: 4000, status: 'PENDING' },
-    ],
-    settled_amount: 4000,
-    pending_amount: 8000,
-    status: 'PARTIALLY_SETTLED',
-    created_at: new Date(Date.now() - 3 * 86400000).toISOString(),
-    category: 'EVENT',
-  },
-  {
-    id: 'split-2',
-    title: 'Generator Diesel — October',
-    total_amount: 8500,
-    split_type: 'EQUAL',
-    created_by: 'u-004',
-    created_by_name: 'Society Treasurer',
-    members: [
-      { user_id: 'u-002', name: 'Priya Sharma',  flat: 'A-202', share_amount: 2833, status: 'PENDING' },
-      { user_id: 'u-003', name: 'Amit Verma',    flat: 'B-101', share_amount: 2833, status: 'PAID' },
-      { user_id: 'u-001', name: 'Rajesh Kumar',  flat: 'A-201', share_amount: 2834, status: 'PENDING' },
-    ],
-    settled_amount: 2833,
-    pending_amount: 5667,
-    status: 'PARTIALLY_SETTLED',
-    created_at: new Date(Date.now() - 7 * 86400000).toISOString(),
-    category: 'UTILITY',
-  },
-];
-
 export const splitBillService = {
   async getSplits(): Promise<SplitBill[]> {
-    try {
-      const res = await api.get<SplitBill[]>('/v1/split/my-splits');
-      if (Array.isArray(res.data)) return res.data;
-    } catch {}
-    return FALLBACK_SPLITS;
+    const res = await api.get<SplitBill[]>('/v1/split/my-splits');
+    return Array.isArray(res.data) ? res.data : [];
   },
 
   async createSplit(payload: {

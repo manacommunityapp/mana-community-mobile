@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { tripsService, TripBookingDto } from '@/services/tripsService';
 import { COLORS, SPACING, RADIUS, SHADOWS, FONTS } from '@/constants/config';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import { THEME } from '@/constants/theme';
 
 export default function TripRosterScreen() {
@@ -75,6 +76,7 @@ export default function TripRosterScreen() {
       </View>
 
       {/* Roster Stats Bar */}
+      <ScreenLoadError keys={['trip-manifest']} />
       <View style={s.statsStrip}>
         <View style={s.statBox}>
           <Text style={s.statVal}>{totalSeats}</Text>

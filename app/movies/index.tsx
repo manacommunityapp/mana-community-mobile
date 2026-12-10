@@ -6,6 +6,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { movieService, Movie, Showtime } from '@/services/movieService';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import { THEME, FONTS, SHADOWS } from '@/constants/config';
 
 const LANG_FILTERS = ['All', 'Hindi', 'Telugu', 'Tamil', 'English', 'Malayalam'];
@@ -274,6 +275,7 @@ export default function MoviesScreen() {
         </View>
       ) : (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 32 }}>
+          <ScreenLoadError keys={['movies']} />
           {/* Now Showing */}
           {nowShowing.length > 0 && (
             <View style={{ marginTop: 20 }}>

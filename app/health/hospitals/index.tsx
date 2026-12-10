@@ -25,14 +25,7 @@ interface Hospital {
   estWait: string;
 }
 
-const HOSPITALS: Hospital[] = [
-  { id: "h1", name: "Apollo Hospitals", address: "Bannerghatta Road, Bengaluru", distance: "1.2 km", rating: 4.9, beds: 280, cashless: true, nabl: true, nabh: true, specialties: ["Cardiology", "Oncology", "Neurology", "Multi-specialty"], network: "Apollo Network", emergencyAvail: true, estWait: "< 15 min" },
-  { id: "h2", name: "Manipal Hospital", address: "HAL Airport Road, Bengaluru", distance: "3.4 km", rating: 4.8, beds: 350, cashless: true, nabl: true, nabh: true, specialties: ["Ortho", "Cardiology", "Maternity", "Multi-specialty"], network: "Manipal Network", emergencyAvail: true, estWait: "< 20 min" },
-  { id: "h3", name: "Fortis Hospital", address: "Cunningham Road, Bengaluru", distance: "4.1 km", rating: 4.7, beds: 190, cashless: true, nabl: true, nabh: false, specialties: ["Oncology", "Neurology", "Multi-specialty"], network: "Fortis Network", emergencyAvail: true, estWait: "< 25 min" },
-  { id: "h4", name: "BGS Gleneagles Global", address: "Kengeri, Bengaluru", distance: "5.8 km", rating: 4.6, beds: 165, cashless: true, nabl: false, nabh: true, specialties: ["Cardiology", "Ortho", "Maternity"], network: "Global Network", emergencyAvail: false, estWait: "30–45 min" },
-  { id: "h5", name: "Narayana Health City", address: "Bommasandra, Bengaluru", distance: "7.2 km", rating: 4.8, beds: 540, cashless: true, nabl: true, nabh: true, specialties: ["Cardiology", "Oncology", "Maternity", "Multi-specialty"], network: "Narayana Network", emergencyAvail: true, estWait: "< 15 min" },
-  { id: "h6", name: "Sagar Hospitals", address: "Tilaknagar, Bengaluru", distance: "2.3 km", rating: 4.5, beds: 120, cashless: false, nabl: true, nabh: false, specialties: ["Ortho", "Maternity", "Multi-specialty"], network: "Independent", emergencyAvail: true, estWait: "< 30 min" },
-];
+const HOSPITALS: Hospital[] = [];
 
 export default function HospitalFinderScreen() {
   const router = useRouter();

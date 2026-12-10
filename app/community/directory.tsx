@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList, SectionList,
   ActivityIndicator, TextInput, ScrollView, Linking,
@@ -37,7 +38,7 @@ export default function DirectoryScreen() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const { data: raw, isLoading } = useQuery<ResidentEntry[]>({
+  const { data: raw, isLoading, isError, refetch } = useQuery<ResidentEntry[]>({
     queryKey: ['directory', debouncedSearch, activeBlock === 'All' ? undefined : activeBlock],
     queryFn: () => directoryService.getDirectory(
       debouncedSearch || undefined,
@@ -185,7 +186,7 @@ export default function DirectoryScreen() {
           contentContainerStyle={s.listContent}
           showsVerticalScrollIndicator={false}
           stickySectionHeadersEnabled={false}
-          ListEmptyComponent={<View style={s.empty}><Text style={s.emptyTitle}>No residents found</Text></View>}
+          ListEmptyComponent={isError ? <LoadFailed onRetry={() => { void refetch(); }} /> : <View style={s.empty}><Text style={s.emptyTitle}>No residents found</Text></View>}
         />
       ) : (
         <FlatList
@@ -194,7 +195,7 @@ export default function DirectoryScreen() {
           renderItem={({ item }) => renderResidentCard(item)}
           contentContainerStyle={s.listContent}
           showsVerticalScrollIndicator={false}
-          ListEmptyComponent={
+          ListEmptyComponent={isError ? <LoadFailed onRetry={() => { void refetch(); }} /> : 
             <View style={s.empty}>
               <Ionicons name="search-outline" size={40} color={COLORS.textMuted} />
               <Text style={s.emptyTitle}>No residents found</Text>

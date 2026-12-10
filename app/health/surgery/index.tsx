@@ -34,13 +34,6 @@ const PROCEDURES: SurgeryProcedure[] = [
   { id: "bariatric", name: "Bariatric / Weight Loss", category: "Bariatric", icon: "body", color: "#059669", bg: "#D1FAE5", minCost: 150000, maxCost: 350000, stayDays: "3–5 days" },
 ];
 
-const HOSPITALS = [
-  { name: "Apollo Hospital", rating: 4.9, cashless: true, nabl: true, estCost: 1.0, beds: 14 },
-  { name: "Yashoda Super Speciality", rating: 4.7, cashless: true, nabl: true, estCost: 0.85, beds: 8 },
-  { name: "Care Hospitals", rating: 4.6, cashless: true, nabl: false, estCost: 0.75, beds: 12 },
-  { name: "Star Hospitals", rating: 4.5, cashless: false, nabl: true, estCost: 0.7, beds: 5 },
-];
-
 const POST_SURGERY_CHECKLIST = [
   { id: "1", title: "Rest & Recovery", desc: "Bed rest for 24–48 hrs, avoid strain", done: false, day: "Day 1–2" },
   { id: "2", title: "Medications", desc: "Take prescribed antibiotics & pain relief", done: false, day: "Day 1–7" },
@@ -64,15 +57,13 @@ const CONDITION_SHORTCUTS = [
   { label: "Hernia", icon: "body", color: "#DB2777", category: "General Surgery" },
 ] as const;
 
-// ── Component ─────────────────────────────────────────────────────────────────
-
 type Step = "select" | "plan" | "confirm" | "done";
 
 export default function SurgeryCareScreen() {
   const router = useRouter();
   const [step, setStep] = useState<Step>("select");
   const [selected, setSelected] = useState<SurgeryProcedure | null>(null);
-  const [selectedHospital, setSelectedHospital] = useState(HOSPITALS[0]);
+  const [hospitalName, setHospitalName] = useState("");
   const [emiMonths, setEmiMonths] = useState(6);
   const [checklist, setChecklist] = useState(POST_SURGERY_CHECKLIST);
   const [filter, setFilter] = useState<string>("All");
@@ -82,7 +73,7 @@ export default function SurgeryCareScreen() {
   const filteredProcs = filter === "All" ? PROCEDURES : PROCEDURES.filter(p => p.category === filter);
 
   const estimatedCost = selected
-    ? Math.round(((selected.minCost + selected.maxCost) / 2) * selectedHospital.estCost)
+    ? Math.round((selected.minCost + selected.maxCost) / 2)
     : 0;
   const emiAmount = Math.round(estimatedCost / emiMonths);
 
@@ -108,12 +99,9 @@ export default function SurgeryCareScreen() {
             <Ionicons name="person" size={22} color="#7C3AED" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.buddyTitle}>Your Care Buddy: Priya Sharma</Text>
-            <Text style={styles.buddySub}>Dedicated coordinator · Available 24×7 · Free service</Text>
+            <Text style={styles.buddyTitle}>Surgery Care Coordinator</Text>
+            <Text style={styles.buddySub}>Pre-op estimates, insurance checklist & post-op guide</Text>
           </View>
-          <TouchableOpacity onPress={() => Alert.alert("Care Buddy", "Priya Sharma will coordinate your pre-op tests, hospital admission, paperwork, and post-surgery follow-ups.\n\nCall: +91 98765 43210")} style={styles.buddyCallBtn}>
-            <Ionicons name="call" size={14} color="#7C3AED" />
-          </TouchableOpacity>
         </View>
 
         {/* Condition Shortcuts */}
@@ -204,45 +192,26 @@ export default function SurgeryCareScreen() {
             </View>
           </View>
 
-          {/* Insurance Coverage Check */}
+          {/* Insurance Coverage Note */}
           <View style={styles.insuranceCard}>
             <View style={styles.insuranceHeader}>
               <Ionicons name="shield-checkmark" size={18} color="#0D9488" />
               <Text style={styles.insuranceTitle}>Insurance Coverage Check</Text>
-              <View style={styles.coveredBadge}><Text style={styles.coveredText}>✓ COVERED</Text></View>
             </View>
             <Text style={styles.insuranceSub}>
-              {selected.name} is covered under your Star Health policy (SH-2026-XXXXX)
+              Review your active policy in Insurance Hub or Health Benefits before admission.
             </Text>
-            <View style={styles.insuranceDetails}>
-              <View style={styles.insDetailItem}><Text style={styles.insDetailLabel}>Sum Insured</Text><Text style={styles.insDetailVal}>₹5,00,000</Text></View>
-              <View style={styles.insDetailItem}><Text style={styles.insDetailLabel}>Used</Text><Text style={styles.insDetailVal}>₹1,20,000</Text></View>
-              <View style={styles.insDetailItem}><Text style={styles.insDetailLabel}>Available</Text><Text style={styles.insDetailVal}>₹3,80,000</Text></View>
-            </View>
-            <Text style={styles.insuranceNote}>Cashless pre-authorization will be submitted by your Care Buddy.</Text>
           </View>
 
-          {/* Hospital Selector */}
-          <Text style={styles.sectionLabel}>Cashless Empanelled Hospitals</Text>
-          {HOSPITALS.map((h, i) => (
-            <TouchableOpacity key={i} style={[styles.hospitalCard, selectedHospital.name === h.name && styles.hospitalCardSelected]} onPress={() => setSelectedHospital(h)} activeOpacity={0.85}>
-              <View style={styles.hospitalRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.hospitalName}>{h.name}</Text>
-                  <View style={styles.hospitalBadges}>
-                    {h.cashless && <View style={styles.badge}><Text style={styles.badgeText}>Cashless</Text></View>}
-                    {h.nabl && <View style={[styles.badge, { backgroundColor: "#EEF2FF" }]}><Text style={[styles.badgeText, { color: "#4F46E5" }]}>NABH</Text></View>}
-                    <Text style={styles.hospitalBeds}>{h.beds} beds avail</Text>
-                  </View>
-                </View>
-                <View style={styles.hospitalRightCol}>
-                  <Text style={styles.hospitalRating}>⭐ {h.rating}</Text>
-                  <Text style={styles.hospitalCost}>₹{(estimatedCost * h.estCost / 1000).toFixed(0)}K est</Text>
-                  {selectedHospital.name === h.name && <Ionicons name="checkmark-circle" size={18} color="#0D9488" />}
-                </View>
-              </View>
-            </TouchableOpacity>
-          ))}
+          {/* Preferred Hospital Input */}
+          <Text style={styles.sectionLabel}>Preferred Hospital</Text>
+          <TextInput
+            style={{ backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: "#0F172A" }}
+            value={hospitalName}
+            onChangeText={setHospitalName}
+            placeholder="Enter preferred hospital or clinic name"
+            placeholderTextColor="#94A3B8"
+          />
 
           {/* EMI Section */}
           <View style={styles.emiCard}>
@@ -296,25 +265,14 @@ export default function SurgeryCareScreen() {
             <Text style={styles.summaryTitle}>Surgery Summary</Text>
             <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Procedure</Text><Text style={styles.summaryVal}>{selected.name}</Text></View>
             <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Category</Text><Text style={styles.summaryVal}>{selected.category}</Text></View>
-            <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Hospital</Text><Text style={styles.summaryVal}>{selectedHospital.name}</Text></View>
+            <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Hospital</Text><Text style={styles.summaryVal}>{hospitalName.trim() || "To be selected"}</Text></View>
             <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Est. Stay</Text><Text style={styles.summaryVal}>{selected.stayDays}</Text></View>
             <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Est. Cost</Text><Text style={[styles.summaryVal, { color: "#0D9488", fontWeight: "800" }]}>₹{(estimatedCost / 1000).toFixed(0)}K</Text></View>
-            <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Payment</Text><Text style={styles.summaryVal}>{selectedHospital.cashless ? "Cashless (Insurance)" : `EMI ₹${(emiAmount / 1000).toFixed(1)}K/mo for ${emiMonths} months`}</Text></View>
+            <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Est. EMI</Text><Text style={styles.summaryVal}>₹{(emiAmount / 1000).toFixed(1)}K/mo for {emiMonths} months</Text></View>
           </View>
 
-          {/* What happens next */}
-          <View style={styles.nextStepsCard}>
-            <Text style={styles.nextStepsTitle}>What Happens Next</Text>
-            {["Your Care Buddy Priya will call within 2 hrs", "Pre-op tests arranged at home or clinic", "Surgery slot confirmed within 24–48 hrs", "Insurance / cashless pre-auth submitted", "Admission process managed end-to-end"].map((step, i) => (
-              <View key={i} style={styles.nextStep}>
-                <View style={styles.stepDot}><Text style={styles.stepNum}>{i + 1}</Text></View>
-                <Text style={styles.stepText}>{step}</Text>
-              </View>
-            ))}
-          </View>
-
-          <TouchableOpacity style={styles.primaryBtn} onPress={() => { Alert.alert("Request Submitted!", "Your Care Buddy Priya Sharma will contact you within 2 hours to begin coordination.", [{ text: "OK", onPress: () => setStep("done") }]); }} activeOpacity={0.85}>
-            <Text style={styles.primaryBtnText}>Submit Surgery Request</Text>
+          <TouchableOpacity style={styles.primaryBtn} onPress={() => setStep("done")} activeOpacity={0.85}>
+            <Text style={styles.primaryBtnText}>View Post-Surgery Recovery Checklist</Text>
           </TouchableOpacity>
           <View style={{ height: 24 }} />
         </ScrollView>

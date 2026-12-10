@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { t } from '@/utils/i18n';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   ScrollView, RefreshControl, ActivityIndicator, Modal,
@@ -23,9 +24,9 @@ type IoniconsName = keyof typeof Ionicons.glyphMap;
 const CP_META: Record<CheckpointStatus, {
   color: string; bg: string; border: string; icon: IoniconsName; label: string;
 }> = {
-  COMPLETED: { color: '#059669', bg: '#D1FAE5', border: '#6EE7B7', icon: 'checkmark-circle', label: 'Done'    },
-  PENDING:   { color: COLORS.textMuted, bg: COLORS.surfaceAlt, border: COLORS.border, icon: 'ellipse-outline', label: 'Pending' },
-  SKIPPED:   { color: '#D97706', bg: '#FEF3C7', border: '#FCD34D', icon: 'play-skip-forward', label: 'Skipped' },
+  COMPLETED: { color: '#059669', bg: '#D1FAE5', border: '#6EE7B7', icon: 'checkmark-circle', label: 'guardPatrol.done'    },
+  PENDING:   { color: COLORS.textMuted, bg: COLORS.surfaceAlt, border: COLORS.border, icon: 'ellipse-outline', label: 'guardPatrol.pending' },
+  SKIPPED:   { color: '#D97706', bg: '#FEF3C7', border: '#FCD34D', icon: 'play-skip-forward', label: 'guardPatrol.skipped' },
 };
 
 function pad(n: number) { return String(n).padStart(2, '0'); }
@@ -51,7 +52,7 @@ function EmptyPatrol({ starting, onStart }: EmptyPatrolProps) {
       <View style={s.emptyIconBox}>
         <Ionicons name="shield-outline" size={52} color={GUARD_COLORS.accent} />
       </View>
-      <Text style={s.emptyTitle}>No Active Patrol</Text>
+      <Text style={s.emptyTitle}>{t('guardPatrol.noActive')}</Text>
       <Text style={s.emptyDesc}>
         Start a patrol round to begin scanning checkpoints and logging your route.
       </Text>
@@ -65,7 +66,7 @@ function EmptyPatrol({ starting, onStart }: EmptyPatrolProps) {
         ) : (
           <>
             <Ionicons name="play-circle" size={18} color="#fff" />
-            <Text style={s.startPatrolBtnText}>Start Patrol Round</Text>
+            <Text style={s.startPatrolBtnText}>{t('guardPatrol.startRound')}</Text>
           </>
         )}
       </TouchableOpacity>
@@ -119,7 +120,7 @@ function CheckpointRow({ cp, isNext, isLast, scanningId, onScan, onSkip, scanErr
             </Text>
             {isNext && (
               <View style={s.nextPill}>
-                <Text style={s.nextPillText}>NEXT</Text>
+                <Text style={s.nextPillText}>{t('guardPatrol.next')}</Text>
               </View>
             )}
           </View>
@@ -148,12 +149,12 @@ function CheckpointRow({ cp, isNext, isLast, scanningId, onScan, onSkip, scanErr
               disabled={!!scanningId}
             >
               <Ionicons name="qr-code-outline" size={14} color={isNext ? '#fff' : GUARD_COLORS.accent} />
-              <Text style={[s.scanBtnText, isNext && s.scanBtnTextPrimary]}>Scan</Text>
+              <Text style={[s.scanBtnText, isNext && s.scanBtnTextPrimary]}>{t('guardPatrol.scan')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <View style={[s.statusChip, { backgroundColor: meta.bg, borderColor: meta.border, borderWidth: 1 }]}>
-            <Text style={[s.statusChipText, { color: meta.color }]}>{meta.label}</Text>
+            <Text style={[s.statusChipText, { color: meta.color }]}>{t(meta.label)}</Text>
           </View>
         )}
       </View>
@@ -316,7 +317,7 @@ export default function GuardPatrolScreen() {
     return (
       <SafeAreaView style={s.container} edges={['top']}>
         <View style={s.header}>
-          <Text style={s.headerTitle}>Patrol</Text>
+          <Text style={s.headerTitle}>{t('guardPatrol.title')}</Text>
         </View>
         <View style={s.loadingWrap}>
           <ActivityIndicator size="large" color={GUARD_COLORS.accent} />
@@ -329,7 +330,7 @@ export default function GuardPatrolScreen() {
     return (
       <SafeAreaView style={s.container} edges={['top']}>
         <View style={s.header}>
-          <Text style={s.headerTitle}>Patrol</Text>
+          <Text style={s.headerTitle}>{t('guardPatrol.title')}</Text>
         </View>
         {startError ? (
           <View style={s.errorBanner}>
@@ -354,7 +355,7 @@ export default function GuardPatrolScreen() {
     <SafeAreaView style={s.container} edges={['top']}>
       {/* Header */}
       <View style={s.header}>
-        <Text style={s.headerTitle}>Patrol</Text>
+        <Text style={s.headerTitle}>{t('guardPatrol.title')}</Text>
         <TouchableOpacity
           style={[s.endBtn, ending && { opacity: 0.6 }]}
           onPress={handleEnd}
@@ -365,7 +366,7 @@ export default function GuardPatrolScreen() {
           ) : (
             <>
               <Ionicons name="stop-circle-outline" size={14} color={COLORS.error} />
-              <Text style={s.endBtnText}>End Patrol</Text>
+              <Text style={s.endBtnText}>{t('guardPatrol.endPatrol')}</Text>
             </>
           )}
         </TouchableOpacity>
@@ -388,7 +389,7 @@ export default function GuardPatrolScreen() {
         <View style={s.timerCard}>
           <View style={s.timerRow}>
             <View style={s.timerLeft}>
-              <Text style={s.timerLabel}>Patrol Duration</Text>
+              <Text style={s.timerLabel}>{t('guardPatrol.duration')}</Text>
               <Text style={s.timerValue}>{elapsed}</Text>
               {session.guardName ? (
                 <Text style={s.guardNameText}>{session.guardName}</Text>
@@ -398,12 +399,12 @@ export default function GuardPatrolScreen() {
               {allDone ? (
                 <View style={[s.statusPill, { backgroundColor: '#D1FAE5' }]}>
                   <Ionicons name="checkmark-circle" size={12} color="#059669" />
-                  <Text style={[s.statusPillText, { color: '#059669' }]}>Complete</Text>
+                  <Text style={[s.statusPillText, { color: '#059669' }]}>{t('guardPatrol.complete')}</Text>
                 </View>
               ) : (
                 <View style={[s.statusPill, { backgroundColor: GUARD_COLORS.accentLight }]}>
                   <View style={s.activeDot} />
-                  <Text style={[s.statusPillText, { color: GUARD_COLORS.accentDark }]}>Active</Text>
+                  <Text style={[s.statusPillText, { color: GUARD_COLORS.accentDark }]}>{t('guardPatrol.active')}</Text>
                 </View>
               )}
               <Text style={s.statsText}>{completed}/{total} done{skipped > 0 ? ` · ${skipped} skipped` : ''}</Text>
@@ -426,7 +427,7 @@ export default function GuardPatrolScreen() {
         </View>
 
         <TouchableOpacity style={{ alignSelf: 'flex-start', paddingVertical: 8 }} onPress={() => { setTagError(''); setTagOpen(true); }}>
-          <Text style={{ color: GUARD_COLORS.accentDark, fontWeight: '800' }}>Scan checkpoint tag</Text>
+          <Text style={{ color: GUARD_COLORS.accentDark, fontWeight: '800' }}>{t('guardPatrol.scanTag')}</Text>
         </TouchableOpacity>
 
         {/* Next checkpoint highlight */}
@@ -442,7 +443,7 @@ export default function GuardPatrolScreen() {
                 <Ionicons name="navigate" size={22} color={GUARD_COLORS.accent} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={s.nextLabel}>NEXT CHECKPOINT</Text>
+                <Text style={s.nextLabel}>{t('guardPatrol.nextCheckpoint')}</Text>
                 <Text style={s.nextName}>{nextCp.name}</Text>
                 <Text style={s.nextLocation}>{nextCp.location}</Text>
               </View>
@@ -452,7 +453,7 @@ export default function GuardPatrolScreen() {
             ) : (
               <View style={s.nextScanBtn}>
                 <Ionicons name="qr-code" size={18} color="#fff" />
-                <Text style={s.nextScanBtnText}>Scan</Text>
+                <Text style={s.nextScanBtnText}>{t('guardPatrol.scan')}</Text>
               </View>
             )}
           </TouchableOpacity>
@@ -462,7 +463,7 @@ export default function GuardPatrolScreen() {
         {allDone && (
           <View style={s.allDoneBanner}>
             <Ionicons name="checkmark-circle" size={20} color="#059669" />
-            <Text style={s.allDoneText}>All checkpoints completed! Tap "End Patrol" to finish.</Text>
+            <Text style={s.allDoneText}>{t('guardPatrol.allDone')}</Text>
           </View>
         )}
 
@@ -498,12 +499,12 @@ export default function GuardPatrolScreen() {
             />
           ) : (
             <TouchableOpacity style={{ padding: 24 }} onPress={() => requestCameraPermission()}>
-              <Text style={{ color: '#fff', fontWeight: '800' }}>Allow camera to scan checkpoint tags</Text>
+              <Text style={{ color: '#fff', fontWeight: '800' }}>{t('guardPatrol.allowCamera')}</Text>
             </TouchableOpacity>
           )}
           {tagError ? <Text style={{ color: '#FCA5A5', padding: 16 }}>{tagError}</Text> : null}
           <TouchableOpacity style={{ padding: 20 }} onPress={() => setTagOpen(false)}>
-            <Text style={{ color: '#fff', fontWeight: '800', textAlign: 'center' }}>Close</Text>
+            <Text style={{ color: '#fff', fontWeight: '800', textAlign: 'center' }}>{t('guardPatrol.close')}</Text>
           </TouchableOpacity>
         </SafeAreaView>
       </Modal>
@@ -517,17 +518,17 @@ export default function GuardPatrolScreen() {
         <TouchableOpacity style={s.modalOverlay} onPress={() => setConfirmEndVisible(false)} activeOpacity={1} />
         <View style={s.confirmSheet}>
           <View style={s.sheetHandle} />
-          <Text style={s.confirmTitle}>End Patrol</Text>
+          <Text style={s.confirmTitle}>{t('guardPatrol.endPatrol')}</Text>
           <Text style={s.confirmMsg}>
             {session && session.checkpoints.filter(c => c.status === 'PENDING').length > 0
               ? `${session.checkpoints.filter(c => c.status === 'PENDING').length} checkpoint(s) still pending. End patrol anyway?`
               : 'Mark this patrol round as complete?'}
           </Text>
           <TouchableOpacity style={s.confirmDangerBtn} onPress={doEndPatrol}>
-            <Text style={s.confirmDangerBtnText}>End Patrol</Text>
+            <Text style={s.confirmDangerBtnText}>{t('guardPatrol.endPatrol')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={s.confirmCancelBtn} onPress={() => setConfirmEndVisible(false)}>
-            <Text style={s.confirmCancelBtnText}>Cancel</Text>
+            <Text style={s.confirmCancelBtnText}>{t('guardPatrol.cancel')}</Text>
           </TouchableOpacity>
         </View>
       </Modal>
@@ -542,13 +543,13 @@ export default function GuardPatrolScreen() {
         <TouchableOpacity style={s.modalOverlay} onPress={() => setConfirmSkip(null)} activeOpacity={1} />
         <View style={s.confirmSheet}>
           <View style={s.sheetHandle} />
-          <Text style={s.confirmTitle}>Skip Checkpoint</Text>
+          <Text style={s.confirmTitle}>{t('guardPatrol.skipCheckpoint')}</Text>
           <Text style={s.confirmMsg}>Skip "{confirmSkip?.name}"?</Text>
           <TouchableOpacity style={s.confirmDangerBtn} onPress={doSkip}>
-            <Text style={s.confirmDangerBtnText}>Skip</Text>
+            <Text style={s.confirmDangerBtnText}>{t('guardPatrol.skip')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={s.confirmCancelBtn} onPress={() => setConfirmSkip(null)}>
-            <Text style={s.confirmCancelBtnText}>Cancel</Text>
+            <Text style={s.confirmCancelBtnText}>{t('guardPatrol.cancel')}</Text>
           </TouchableOpacity>
         </View>
       </Modal>

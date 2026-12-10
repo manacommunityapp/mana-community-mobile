@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { t } from '@/utils/i18n';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator,
-} from 'react-native';
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { getProjectById, advanceProjectStage, type CommunityProjectDto } from '@/services/projectsService';
 
@@ -27,19 +28,29 @@ export default function ProjectDetailScreen() {
   const [project, setProject] = useState<CommunityProjectDto | null>(null);
   const [tab, setTab] = useState('Overview');
   const [advancing, setAdvancing] = useState(false);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    if (id) getProjectById(id).then(setProject);
-  }, [id]);
+  const load = () => {
+    setFailed(false);
+    if (id) getProjectById(id).then(setProject).catch(() => setFailed(true));
+  };
+
+  useEffect(load, [id]);
 
   async function handleAdvance() {
     if (!project) return;
     setAdvancing(true);
-    const updated = await advanceProjectStage(project.id);
-    if (updated) setProject(updated);
-    setAdvancing(false);
+    try {
+      const updated = await advanceProjectStage(project.id);
+      if (updated) setProject(updated);
+    } catch {
+      Alert.alert(t('common.error'), t('common.notSaved'));
+    } finally {
+      setAdvancing(false);
+    }
   }
 
+  if (failed) return <LoadFailed onRetry={load} />;
   if (!project) return <ActivityIndicator style={{ flex:1 }} size='large' color='#1565c0' />;
 
   const stageIdx = STAGES.indexOf(project.status);

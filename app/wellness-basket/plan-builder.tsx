@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -11,13 +11,11 @@ import {
 } from 'react-native';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import { COLORS, SPACING, RADIUS } from '@/constants/config';
-import {
-  wellnessBasketService,
-  SEED_WELLNESS_PLANS,
-  SEED_CLUSTERS,
-} from '@/services/wellnessBasketService';
+import { wellnessBasketService } from '@/services/wellnessBasketService';
 import type {
+  WellnessPlan,
   WellnessPlanType,
   WellnessGoalType,
   PortionSize,
@@ -35,6 +33,9 @@ export default function PlanBuilderScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ planType?: string }>();
 
+  const [plans, setPlans] = useState<WellnessPlan[]>([]);
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [plansFailed, setPlansFailed] = useState(false);
   const [step, setStep] = useState(1);
   const [planType, setPlanType] = useState<WellnessPlanType>(
     (params.planType?.toUpperCase() as WellnessPlanType) || 'PREMIUM'
@@ -42,12 +43,29 @@ export default function PlanBuilderScreen() {
   const [goalType, setGoalType] = useState<WellnessGoalType>('WEIGHT_LOSS');
   const [portionSize, setPortionSize] = useState<PortionSize>('STANDARD');
   const [dislikes, setDislikes] = useState<string[]>([]);
-  const [society, setSociety] = useState('Mana Premiere Residences');
+  const [society, setSociety] = useState('');
   const [block, setBlock] = useState('');
   const [flatNo, setFlatNo] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const selectedPlan = SEED_WELLNESS_PLANS.find((p) => p.planType === planType) || SEED_WELLNESS_PLANS[0];
+  const loadPlans = async () => {
+    setPlansLoading(true);
+    setPlansFailed(false);
+    try {
+      const data = await wellnessBasketService.getPlans();
+      setPlans(data);
+    } catch {
+      setPlansFailed(true);
+    } finally {
+      setPlansLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadPlans();
+  }, []);
+
+  const selectedPlan = plans.find((p) => p.planType === planType) || plans[0];
 
   const handleSubscribe = async () => {
     setLoading(true);
@@ -63,7 +81,7 @@ export default function PlanBuilderScreen() {
       });
       Alert.alert(
         'Subscription Activated!',
-        `Your ${selectedPlan.displayName} has been activated with Cashfree auto-debit. Doorstep delivery begins tomorrow at 6:00 AM.`,
+        `Your ${selectedPlan?.displayName || planType} has been activated with Cashfree auto-debit. Doorstep delivery begins tomorrow at 6:00 AM.`,
         [{ text: 'Great!', onPress: () => router.replace('/wellness-basket') }]
       );
     } catch {
@@ -72,6 +90,22 @@ export default function PlanBuilderScreen() {
       setLoading(false);
     }
   };
+
+  if (plansLoading) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color="#059669" />
+      </View>
+    );
+  }
+
+  if (plansFailed || plans.length === 0) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <LoadFailed onRetry={loadPlans} />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -89,7 +123,7 @@ export default function PlanBuilderScreen() {
           <View style={styles.stepContainer}>
             <Text style={styles.sectionTitle}>1. Choose Your Plan</Text>
             <View style={styles.planSelectorRow}>
-              {SEED_WELLNESS_PLANS.map((p) => {
+              {plans.map((p) => {
                 const isSelected = planType === p.planType;
                 return (
                   <TouchableOpacity

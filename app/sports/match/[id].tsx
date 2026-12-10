@@ -208,7 +208,7 @@ export default function LiveMatchScreen() {
   const [showScorer, setShowScorer] = useState(false);
   const [startingMatch, setStartingMatch] = useState(false);
 
-  const { match, events, isLoading, connected, refetch } = useLiveScore(Number(id));
+  const { match, events, liveMeta, isLoading, connected, refetch } = useLiveScore(Number(id));
 
   // Derive venue string for ride search
   const venueStr = match ? getVenueName(match.venue) : '';
@@ -349,6 +349,34 @@ export default function LiveMatchScreen() {
             <Scoreboard match={match} />
           </Animated.View>
 
+          {isCricketSport(match.sport, match.rawSportName) && liveMeta && (liveMeta.strikerName || liveMeta.bowlerName || (liveMeta.thisOver && liveMeta.thisOver.length > 0)) && (
+            <View style={scr.liveMetaBox}>
+              {(liveMeta.strikerName || liveMeta.bowlerName) && (
+                <View style={scr.liveMetaTop}>
+                  {liveMeta.strikerName && (
+                    <Text style={scr.liveMetaText} numberOfLines={1}>
+                      🏏 {liveMeta.strikerName}*{liveMeta.nonStrikerName ? ` · ${liveMeta.nonStrikerName}` : ''}
+                    </Text>
+                  )}
+                  {liveMeta.bowlerName && (
+                    <Text style={scr.liveMetaText} numberOfLines={1}>
+                      🎯 {liveMeta.bowlerName}
+                    </Text>
+                  )}
+                </View>
+              )}
+              {(liveMeta.runRate || liveMeta.target != null || (liveMeta.thisOver && liveMeta.thisOver.length > 0)) && (
+                <View style={scr.liveMetaBottom}>
+                  {liveMeta.runRate && <Text style={scr.liveMetaPill}>CRR {liveMeta.runRate}</Text>}
+                  {liveMeta.target != null && liveMeta.target > 0 && <Text style={scr.liveMetaPill}>Target {liveMeta.target}</Text>}
+                  {liveMeta.thisOver && liveMeta.thisOver.length > 0 && (
+                    <Text style={scr.liveMetaPill}>This over: {liveMeta.thisOver.join(' · ')}</Text>
+                  )}
+                </View>
+              )}
+            </View>
+          )}
+
           {/* Official Scorer trigger buttons */}
           {canScore && !isDone && (
             <View style={{ gap: 8, marginTop: 10 }}>
@@ -431,7 +459,7 @@ export default function LiveMatchScreen() {
           >
             <Text style={scr.actionBtnText}>📸 Photos</Text>
           </TouchableOpacity>
-          {match.sport === 'CRICKET' && (
+          {isCricketSport(match.sport, match.rawSportName) && (
             <TouchableOpacity
               style={scr.actionBtn}
               onPress={() => router.push(`/sports/scorecard/${match.id}`)}
@@ -447,7 +475,7 @@ export default function LiveMatchScreen() {
               <Text style={scr.actionBtnText}>⭐ Rate Players</Text>
             </TouchableOpacity>
           )}
-          {((match.sport as string) === 'ATHLETICS' || match.sport === 'SWIMMING') ? (
+          {isRaceSport ? (
             <TouchableOpacity
               style={scr.actionBtn}
               onPress={() => router.push(`/sports/match/race-results?id=${match.id}` as never)}
@@ -567,6 +595,11 @@ const scr = StyleSheet.create({
   doneBadge:      { fontSize: 12, fontWeight: '700', color: COLORS.textMuted, backgroundColor: '#F3F4F6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
   scoreSection:   { backgroundColor: COLORS.surface, padding: 20, gap: 10, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   period:         { fontSize: 13, fontWeight: '700', color: COLORS.error, textAlign: 'center', letterSpacing: 0.5 },
+  liveMetaBox:    { backgroundColor: '#F8FAFC', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, gap: 6, borderWidth: 1, borderColor: '#E2E8F0' },
+  liveMetaTop:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  liveMetaText:   { fontSize: 12, fontWeight: '700', color: COLORS.text, textAlign: 'center' },
+  liveMetaBottom: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
+  liveMetaPill:   { fontSize: 11, fontWeight: '600', color: COLORS.primary, backgroundColor: '#EEF2FF', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   scheduledTime:  { fontSize: 13, color: COLORS.textMuted, textAlign: 'center' },
   venue:          { fontSize: 12, color: COLORS.textMuted, textAlign: 'center' },
   scoreboard:     { paddingVertical: 8 },

@@ -35,8 +35,9 @@ const ROUTE_ALLOWLIST: RouteRule[] = [
   { kind: 'exact', match: ['/payment/success', '/payment/callback'], target: '/finance/payment-success' },
   { kind: 'exact', match: ['/payment/failed'], target: '/finance/payment-failed' },
 
-  // 2. Emergency SOS
+  // 2. Emergency SOS & Wearable OAuth callback
   { kind: 'exact', match: ['/emergency', '/sos'], target: '/emergency' },
+  { kind: 'exact', match: ['/healthguard/wearable'], target: '/healthguard/wearable' },
 
   // 3-6. Resource routes, passed through only under a known-safe prefix.
   { kind: 'prefix', prefix: '/services/ticket/' },

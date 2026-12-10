@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from "react";
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
+import React, { useState, useEffect, useCallback } from "react";
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { healthService } from "@/services/healthService";
+import { LoadFailed } from "@/components/common/LoadFailed";
 import { LabPackageDto } from "@/types/health";
 
 const LAB_CATEGORIES = [
@@ -16,32 +17,33 @@ const LAB_CATEGORIES = [
   { id: "Vitamin", label: "Vitamin", icon: "sunny" },
   { id: "Senior Citizen", label: "Senior", icon: "people" },
   { id: "Kids", label: "Kids", icon: "happy" },
-  { id: "individual", label: "Individual Tests", icon: "flask" },
 ] as const;
-
-const INDIVIDUAL_TESTS = [
-  { id: "vit-b12", name: "Vitamin B12 – Serum", price: 822, originalPrice: 1259, turnaround: "8–72 Hrs", availability: ["Home", "Center"] },
-  { id: "vit-d", name: "Vitamin D (25-OH)", price: 1225, originalPrice: 2519, turnaround: "8–72 Hrs", availability: ["Home", "Center"] },
-  { id: "hba1c", name: "HbA1c (Glycosylated Haemoglobin)", price: 549, originalPrice: 839, turnaround: "8–72 Hrs", availability: ["Home", "Center"] },
-  { id: "thyroid", name: "Thyroid Profile (T3, T4 & TSH)", price: 601, originalPrice: 839, turnaround: "8–72 Hrs", availability: ["Home", "Center"] },
-  { id: "cbc", name: "Complete Blood Count (CBC)", price: 416, originalPrice: 839, turnaround: "8–72 Hrs", availability: ["Home", "Center"] },
-  { id: "lipid", name: "Lipid Profile", price: 380, originalPrice: 650, turnaround: "8–72 Hrs", availability: ["Home", "Center"] },
-  { id: "lft", name: "Liver Function Test (LFT)", price: 480, originalPrice: 750, turnaround: "8–72 Hrs", availability: ["Home", "Center"] },
-  { id: "kft", name: "Kidney Function Test (KFT)", price: 520, originalPrice: 800, turnaround: "8–72 Hrs", availability: ["Home", "Center"] },
-  { id: "uric-acid", name: "Uric Acid – Serum", price: 220, originalPrice: 380, turnaround: "8–72 Hrs", availability: ["Center"] },
-  { id: "dengue", name: "Dengue NS1 Antigen", price: 350, originalPrice: 600, turnaround: "4–24 Hrs", availability: ["Home", "Center"] },
-];
 
 type CategoryId = typeof LAB_CATEGORIES[number]["id"];
 
 export default function LabsScreen() {
   const router = useRouter();
   const [packages, setPackages] = useState<LabPackageDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [activeCategory, setActiveCategory] = useState<CategoryId>("all");
 
-  useEffect(() => {
-    healthService.getLabPackages().then(setPackages);
+  const loadPackages = useCallback(async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const data = await healthService.getLabPackages();
+      setPackages(data);
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadPackages();
+  }, [loadPackages]);
 
   const handleBook = (pkg: LabPackageDto) => {
     router.push({
@@ -56,7 +58,7 @@ export default function LabsScreen() {
     } as any);
   };
 
-  const visiblePackages = activeCategory === "all" || activeCategory === "individual"
+  const visiblePackages = activeCategory === "all"
     ? packages
     : packages.filter(p => p.name.toLowerCase().includes(activeCategory.toLowerCase()) || p.category?.toLowerCase() === activeCategory.toLowerCase());
 
@@ -88,41 +90,12 @@ export default function LabsScreen() {
       </ScrollView>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-        {/* Individual Tests Section */}
-        {activeCategory === "individual" ? (
-          <>
-            <Text style={styles.sectionHeader}>Popular Individual Tests</Text>
-            {INDIVIDUAL_TESTS.map(test => (
-              <View key={test.id} style={styles.testCard}>
-                <View style={styles.testTop}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.testName}>{test.name}</Text>
-                    <Text style={styles.testSub}>Reports in {test.turnaround}</Text>
-                  </View>
-                  <View style={{ alignItems: "flex-end" }}>
-                    <Text style={styles.testPrice}>₹{test.price}/-</Text>
-                    <Text style={styles.testOrig}>₹{test.originalPrice}</Text>
-                    <View style={styles.discountBadge}>
-                      <Text style={styles.discountText}>{discountPct(test.originalPrice, test.price)}% OFF</Text>
-                    </View>
-                  </View>
-                </View>
-                <View style={styles.testFooter}>
-                  <View style={{ flexDirection: "row", gap: 6 }}>
-                    {test.availability.map(a => (
-                      <View key={a} style={styles.availBadge}>
-                        <Ionicons name={a === "Home" ? "home" : "business"} size={11} color="#059669" />
-                        <Text style={styles.availText}>{a}</Text>
-                      </View>
-                    ))}
-                  </View>
-                  <TouchableOpacity style={styles.addBtn} onPress={() => router.push("/health/labs/book" as any)}>
-                    <Text style={styles.addBtnText}>+ Add</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ))}
-          </>
+        {loading ? (
+          <View style={styles.emptyState}>
+            <ActivityIndicator size="large" color="#D97706" />
+          </View>
+        ) : failed ? (
+          <LoadFailed onRetry={loadPackages} message="Could not load lab packages." />
         ) : (
           <>
             <Text style={styles.sectionHeader}>

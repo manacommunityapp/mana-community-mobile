@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View,
   Text,
@@ -308,6 +309,7 @@ export default function PartnersDirectoryScreen() {
           </View>
         </View>
       </Modal>
+      <ScreenLoadError keys={['businessPartners', 'offerCategories']} />
     </View>
   );
 }

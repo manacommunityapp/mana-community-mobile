@@ -13,7 +13,7 @@ function keys(node: unknown, prefix = ''): string[] {
 }
 
 describe('guard-facing translations', () => {
-  for (const section of ['guard', 'guardVisitors', 'gate', 'childExit']) {
+  for (const section of ['guard', 'guardVisitors', 'guardIncidents', 'guardVehicles', 'guardParcels', 'guardPatrol', 'guardSos', 'guardAttendance', 'guardWalkIn', 'guardLog', 'guardHandover', 'guardProfile', 'guardScan', 'guardCctv', 'guardCrew', 'gate', 'childExit']) {
     it(`${section} has the same keys in every language, none empty`, () => {
       const wanted = keys((en as Record<string, unknown>)[section]).sort();
       expect(wanted.length).toBeGreaterThan(5);

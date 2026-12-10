@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useMemo } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View, Text, ScrollView, TouchableOpacity, TextInput,
   ActivityIndicator, StatusBar, Platform, Dimensions, RefreshControl,
@@ -512,6 +513,7 @@ export default function ExperiencesScreen() {
           </TouchableOpacity>
         </ScrollView>
       )}
+      <ScreenLoadError keys={['experiences', 'experiences-featured']} />
     </View>
   );
 }

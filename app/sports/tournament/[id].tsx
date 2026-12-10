@@ -484,7 +484,7 @@ export default function TournamentDetailScreen() {
                       onRegister={ev.myRegistrationId == null && (ev.registrationStatus ?? '').toUpperCase() === 'REGISTRATION_OPEN'
                         ? () => router.push('/sports/tournaments' as any)
                         : undefined}
-                      onAuction={() => router.push(`/sports/auction/${ev.id}` as any)}
+                      onAuction={() => router.push(`/sports/auction/${ev.id}?byEvent=1` as any)}
                     />
                   ))}
                 </View>

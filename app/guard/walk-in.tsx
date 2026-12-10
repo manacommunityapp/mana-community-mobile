@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { t } from '@/utils/i18n';
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
   ScrollView, ActivityIndicator, Vibration,
@@ -16,10 +17,10 @@ type Phase = 'form' | 'waiting' | 'approved' | 'denied' | 'timeout';
 const TYPE_CONFIG: Record<VisitorType, {
   label: string; icon: keyof typeof Ionicons.glyphMap; color: string; bg: string; defaultPurpose: string;
 }> = {
-  GUEST:    { label: 'Guest',        icon: 'person-outline',    color: COLORS.primary, bg: '#EEF2FF', defaultPurpose: 'Guest Visit' },
-  DELIVERY: { label: 'Delivery',     icon: 'cube-outline',      color: '#D97706',      bg: '#FEF3C7', defaultPurpose: 'Package Delivery' },
-  CAB:      { label: 'Cab / Taxi',   icon: 'car-outline',       color: '#2563EB',      bg: '#DBEAFE', defaultPurpose: 'Cab Pickup / Drop' },
-  SERVICE:  { label: 'Service Tech', icon: 'construct-outline', color: '#059669',      bg: '#D1FAE5', defaultPurpose: 'Home Service' },
+  GUEST:    { label: 'guardWalkIn.guest',        icon: 'person-outline',    color: COLORS.primary, bg: '#EEF2FF', defaultPurpose: 'Guest Visit' },
+  DELIVERY: { label: 'guardWalkIn.delivery',     icon: 'cube-outline',      color: '#D97706',      bg: '#FEF3C7', defaultPurpose: 'Package Delivery' },
+  CAB:      { label: 'guardWalkIn.cab',   icon: 'car-outline',       color: '#2563EB',      bg: '#DBEAFE', defaultPurpose: 'Cab Pickup / Drop' },
+  SERVICE:  { label: 'guardWalkIn.service', icon: 'construct-outline', color: '#059669',      bg: '#D1FAE5', defaultPurpose: 'Home Service' },
 };
 
 const TIMEOUT_SECS = 120;
@@ -176,7 +177,7 @@ export default function GuardWalkInScreen() {
           <View style={[s.resultIcon, { backgroundColor: '#D1FAE5' }]}>
             <Ionicons name="checkmark-circle" size={64} color="#059669" />
           </View>
-          <Text style={[s.resultTitle, { color: '#059669' }]}>Entry Approved</Text>
+          <Text style={[s.resultTitle, { color: '#059669' }]}>{t('guardWalkIn.entryApproved')}</Text>
           <Text style={s.resultSub}>
             The resident has approved entry for{' '}
             <Text style={{ fontWeight: '800' }}>{visitorName}</Text>
@@ -189,10 +190,10 @@ export default function GuardWalkInScreen() {
           )}
           <TouchableOpacity style={[s.primaryBtn, { backgroundColor: '#059669' }]} onPress={handleCheckIn}>
             <Ionicons name="checkmark" size={20} color="#fff" />
-            <Text style={s.primaryBtnText}>Check In Visitor</Text>
+            <Text style={s.primaryBtnText}>{t('guardWalkIn.checkInVisitor')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={s.secondaryBtn} onPress={() => router.back()}>
-            <Text style={s.secondaryBtnText}>Back to Visitor Log</Text>
+            <Text style={s.secondaryBtnText}>{t('guardWalkIn.backToLog')}</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -207,22 +208,22 @@ export default function GuardWalkInScreen() {
           <View style={[s.resultIcon, { backgroundColor: '#FEE2E2' }]}>
             <Ionicons name="close-circle" size={64} color="#DC2626" />
           </View>
-          <Text style={[s.resultTitle, { color: '#DC2626' }]}>Entry Denied</Text>
+          <Text style={[s.resultTitle, { color: '#DC2626' }]}>{t('guardWalkIn.entryDenied')}</Text>
           <Text style={s.resultSub}>
             The resident has denied entry for{' '}
             <Text style={{ fontWeight: '800' }}>{visitorName}</Text>
           </Text>
           {approvalResult?.denialReason ? (
             <View style={s.reasonBox}>
-              <Text style={s.reasonLabel}>Reason from resident</Text>
+              <Text style={s.reasonLabel}>{t('guardWalkIn.reasonFromResident')}</Text>
               <Text style={s.reasonText}>{approvalResult.denialReason}</Text>
             </View>
           ) : null}
           <TouchableOpacity style={[s.primaryBtn, { backgroundColor: '#DC2626' }]} onPress={() => router.back()}>
-            <Text style={s.primaryBtnText}>Return to Gate</Text>
+            <Text style={s.primaryBtnText}>{t('guardWalkIn.returnToGate')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={s.secondaryBtn} onPress={resetForm}>
-            <Text style={s.secondaryBtnText}>Try Another Flat</Text>
+            <Text style={s.secondaryBtnText}>{t('guardWalkIn.tryAnotherFlat')}</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -237,12 +238,12 @@ export default function GuardWalkInScreen() {
           <View style={[s.resultIcon, { backgroundColor: '#FEF3C7' }]}>
             <Ionicons name="time" size={64} color="#D97706" />
           </View>
-          <Text style={[s.resultTitle, { color: '#D97706' }]}>No Response</Text>
+          <Text style={[s.resultTitle, { color: '#D97706' }]}>{t('guardWalkIn.noResponse')}</Text>
           <Text style={s.resultSub}>
             The resident did not respond within {TIMEOUT_SECS} seconds.
           </Text>
           <View style={s.timeoutOptions}>
-            <Text style={s.timeoutOptionsLabel}>What would you like to do?</Text>
+            <Text style={s.timeoutOptionsLabel}>{t('guardWalkIn.whatToDo')}</Text>
             <TouchableOpacity
               style={[s.primaryBtn, { backgroundColor: '#D97706' }]}
               onPress={handleCallResident}
@@ -258,10 +259,10 @@ export default function GuardWalkInScreen() {
             ) : null}
             <TouchableOpacity style={[s.primaryBtn, { backgroundColor: COLORS.textMuted }]} onPress={resetForm}>
               <Ionicons name="refresh" size={18} color="#fff" />
-              <Text style={s.primaryBtnText}>Send Again</Text>
+              <Text style={s.primaryBtnText}>{t('guardWalkIn.sendAgain')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={s.secondaryBtn} onPress={() => router.back()}>
-              <Text style={s.secondaryBtnText}>Cancel — Turn Away Visitor</Text>
+              <Text style={s.secondaryBtnText}>{t('guardWalkIn.turnAway')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -279,7 +280,7 @@ export default function GuardWalkInScreen() {
           <TouchableOpacity onPress={() => { stopPolling(); router.back(); }}>
             <Ionicons name="arrow-back" size={22} color={GUARD_COLORS.accent} />
           </TouchableOpacity>
-          <Text style={s.waitHeaderTitle}>Awaiting Resident</Text>
+          <Text style={s.waitHeaderTitle}>{t('guardWalkIn.awaiting')}</Text>
           <View style={{ width: 22 }} />
         </View>
         <View style={s.waitContainer}>
@@ -322,7 +323,7 @@ export default function GuardWalkInScreen() {
             style={s.cancelWait}
             onPress={() => { stopPolling(); router.back(); }}
           >
-            <Text style={s.cancelWaitText}>Cancel request</Text>
+            <Text style={s.cancelWaitText}>{t('guardWalkIn.cancelRequest')}</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -337,7 +338,7 @@ export default function GuardWalkInScreen() {
         <TouchableOpacity onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={22} color={COLORS.text} />
         </TouchableOpacity>
-        <Text style={s.formHeaderTitle}>Walk-in Visitor</Text>
+        <Text style={s.formHeaderTitle}>{t('guardWalkIn.formTitle')}</Text>
         <View style={{ width: 22 }} />
       </View>
 
@@ -347,49 +348,49 @@ export default function GuardWalkInScreen() {
         </Text>
 
         {/* Visitor type selector */}
-        <Text style={s.label}>Visitor Type</Text>
+        <Text style={s.label}>{t('guardWalkIn.visitorType')}</Text>
         <View style={s.typeRow}>
-          {(Object.keys(TYPE_CONFIG) as VisitorType[]).map(t => {
-            const tc = TYPE_CONFIG[t];
-            const active = visitorType === t;
+          {(Object.keys(TYPE_CONFIG) as VisitorType[]).map(kind => {
+            const tc = TYPE_CONFIG[kind];
+            const active = visitorType === kind;
             return (
               <TouchableOpacity
-                key={t}
+                key={kind}
                 style={[s.typeChip, active && { borderColor: tc.color, backgroundColor: tc.bg }]}
                 onPress={() => {
-                  setVisitorType(t);
+                  setVisitorType(kind);
                   if (!purpose) setPurpose(tc.defaultPurpose);
                   else setPurpose(tc.defaultPurpose);
                 }}
               >
                 <Ionicons name={tc.icon} size={18} color={active ? tc.color : COLORS.textMuted} />
-                <Text style={[s.typeChipText, active && { color: tc.color, fontWeight: '700' }]}>{tc.label}</Text>
+                <Text style={[s.typeChipText, active && { color: tc.color, fontWeight: '700' }]}>{t(tc.label)}</Text>
               </TouchableOpacity>
             );
           })}
         </View>
 
-        <Text style={s.label}>Visitor Name *</Text>
+        <Text style={s.label}>{t('guardWalkIn.visitorName')}</Text>
         <TextInput
           style={s.input}
-          placeholder="e.g. Ravi Kumar"
+          placeholder={t('guardWalkIn.namePlaceholder')}
           placeholderTextColor={COLORS.textMuted}
           value={visitorName}
           onChangeText={setVisitorName}
           autoCapitalize="words"
         />
 
-        <Text style={s.label}>Resident's Flat Number *</Text>
+        <Text style={s.label}>{t('guardWalkIn.flatLabel')}</Text>
         <TextInput
           style={s.input}
-          placeholder="e.g. A-1204 or Tower B-502"
+          placeholder={t('guardWalkIn.flatPlaceholder')}
           placeholderTextColor={COLORS.textMuted}
           value={flatNumber}
           onChangeText={setFlatNumber}
           autoCapitalize="characters"
         />
 
-        <Text style={s.label}>Purpose</Text>
+        <Text style={s.label}>{t('guardWalkIn.purpose')}</Text>
         <TextInput
           style={s.input}
           placeholder={config.defaultPurpose}
@@ -399,20 +400,20 @@ export default function GuardWalkInScreen() {
           autoCapitalize="sentences"
         />
 
-        <Text style={s.label}>Vehicle Number (Optional)</Text>
+        <Text style={s.label}>{t('guardWalkIn.vehicle')}</Text>
         <TextInput
           style={s.input}
-          placeholder="e.g. KA-01-AB-1234"
+          placeholder={t('guardWalkIn.vehiclePlaceholder')}
           placeholderTextColor={COLORS.textMuted}
           value={vehicleNumber}
           onChangeText={setVehicleNumber}
           autoCapitalize="characters"
         />
 
-        <Text style={s.label}>Visitor Phone (Optional)</Text>
+        <Text style={s.label}>{t('guardWalkIn.phone')}</Text>
         <TextInput
           style={s.input}
-          placeholder="e.g. 9876543210"
+          placeholder={t('guardWalkIn.phonePlaceholder')}
           placeholderTextColor={COLORS.textMuted}
           value={visitorPhone}
           onChangeText={setVisitorPhone}
@@ -444,7 +445,7 @@ export default function GuardWalkInScreen() {
           ) : (
             <>
               <Ionicons name="paper-plane-outline" size={20} color="#fff" />
-              <Text style={s.submitBtnText}>Send Approval Request</Text>
+              <Text style={s.submitBtnText}>{t('guardWalkIn.sendApproval')}</Text>
             </>
           )}
         </TouchableOpacity>

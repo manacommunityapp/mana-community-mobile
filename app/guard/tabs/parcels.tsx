@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { t } from '@/utils/i18n';
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
   ScrollView, RefreshControl, ActivityIndicator, Modal, Platform,
@@ -20,17 +21,17 @@ type IoniconsName = keyof typeof Ionicons.glyphMap;
 type FilterTab = 'PENDING' | 'NOTIFIED' | 'COLLECTED';
 
 const FILTER_TABS: { key: FilterTab; label: string }[] = [
-  { key: 'PENDING', label: 'Pending' },
-  { key: 'NOTIFIED', label: 'Notified' },
-  { key: 'COLLECTED', label: 'Collected' },
+  { key: 'PENDING', label: 'guardParcels.pending' },
+  { key: 'NOTIFIED', label: 'guardParcels.notified' },
+  { key: 'COLLECTED', label: 'guardParcels.collected' },
 ];
 
 const STATUS_META: Record<PackageStatus, { color: string; bg: string; icon: IoniconsName; label: string }> = {
-  RECEIVED:  { color: '#D97706', bg: '#FEF3C7', icon: 'cube',             label: 'Received' },
-  NOTIFIED:  { color: '#2563EB', bg: '#DBEAFE', icon: 'notifications',    label: 'Notified' },
-  COLLECTED: { color: '#059669', bg: '#D1FAE5', icon: 'checkmark-circle', label: 'Collected' },
-  RETURNED:  { color: '#6B7280', bg: '#F3F4F6', icon: 'return-up-back',   label: 'Returned' },
-  DISPUTED:  { color: '#DC2626', bg: '#FEE2E2', icon: 'alert-circle',     label: 'Disputed' },
+  RECEIVED:  { color: '#D97706', bg: '#FEF3C7', icon: 'cube',             label: 'guardParcels.received' },
+  NOTIFIED:  { color: '#2563EB', bg: '#DBEAFE', icon: 'notifications',    label: 'guardParcels.notified' },
+  COLLECTED: { color: '#059669', bg: '#D1FAE5', icon: 'checkmark-circle', label: 'guardParcels.collected' },
+  RETURNED:  { color: '#6B7280', bg: '#F3F4F6', icon: 'return-up-back',   label: 'guardParcels.returned' },
+  DISPUTED:  { color: '#DC2626', bg: '#FEE2E2', icon: 'alert-circle',     label: 'guardParcels.disputed' },
 };
 
 const COURIER_COLORS: Record<string, string> = {
@@ -105,7 +106,7 @@ function PackageCard({ pkg, expanded, onToggle, onGenerateOtp, onVerifyOtp, gene
         </View>
         <View style={ps.pkgRight}>
           <View style={[ps.statusPill, { backgroundColor: meta.bg }]}>
-            <Text style={[ps.statusPillText, { color: meta.color }]}>{meta.label}</Text>
+            <Text style={[ps.statusPillText, { color: meta.color }]}>{t(meta.label)}</Text>
           </View>
           <Text style={ps.pkgTime}>{timeAgo(pkg.receivedAt)}</Text>
         </View>
@@ -126,24 +127,24 @@ function PackageCard({ pkg, expanded, onToggle, onGenerateOtp, onVerifyOtp, gene
         <View style={ps.pkgExpanded}>
           <View style={ps.pkgDetailGrid}>
             <View style={ps.pkgDetailItem}>
-              <Text style={ps.pkgDetailLabel}>Received</Text>
+              <Text style={ps.pkgDetailLabel}>{t('guardParcels.received')}</Text>
               <Text style={ps.pkgDetailVal}>{fmtDateTime(pkg.receivedAt)}</Text>
             </View>
             {pkg.packageCount > 1 && (
               <View style={ps.pkgDetailItem}>
-                <Text style={ps.pkgDetailLabel}>Items</Text>
+                <Text style={ps.pkgDetailLabel}>{t('guardParcels.items')}</Text>
                 <Text style={ps.pkgDetailVal}>{pkg.packageCount} items</Text>
               </View>
             )}
             {pkg.description && (
               <View style={ps.pkgDetailItem}>
-                <Text style={ps.pkgDetailLabel}>Description</Text>
+                <Text style={ps.pkgDetailLabel}>{t('guardParcels.description')}</Text>
                 <Text style={ps.pkgDetailVal}>{pkg.description}</Text>
               </View>
             )}
             {pkg.collectionOtp && pkg.status !== 'COLLECTED' && (
               <View style={ps.pkgDetailItem}>
-                <Text style={ps.pkgDetailLabel}>OTP</Text>
+                <Text style={ps.pkgDetailLabel}>{t('guardParcels.otp')}</Text>
                 <Text style={[ps.pkgDetailVal, { fontFamily: 'DMSans-Bold', letterSpacing: 2 }]}>{pkg.collectionOtp}</Text>
               </View>
             )}
@@ -162,7 +163,7 @@ function PackageCard({ pkg, expanded, onToggle, onGenerateOtp, onVerifyOtp, gene
                 ) : (
                   <>
                     <Ionicons name="key-outline" size={14} color="#fff" />
-                    <Text style={ps.pkgActionBtnText}>Generate OTP</Text>
+                    <Text style={ps.pkgActionBtnText}>{t('guardParcels.generateOtp')}</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -173,7 +174,7 @@ function PackageCard({ pkg, expanded, onToggle, onGenerateOtp, onVerifyOtp, gene
                 onPress={() => onVerifyOtp(pkg)}
               >
                 <Ionicons name="checkmark-done-outline" size={14} color="#fff" />
-                <Text style={ps.pkgActionBtnText}>Verify Collection</Text>
+                <Text style={ps.pkgActionBtnText}>{t('guardParcels.verifyCollection')}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -223,16 +224,16 @@ function NewParcelModal({ visible, onClose, onSave }: NewParcelModalProps) {
           <View style={ps.modalHandle} />
           <View style={ps.modalHeader}>
             <Ionicons name="cube" size={20} color={GUARD_COLORS.accent} />
-            <Text style={ps.modalTitle}>Log New Parcel</Text>
+            <Text style={ps.modalTitle}>{t('guardParcels.logNewParcel')}</Text>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <View style={ps.modalFields}>
               <View style={ps.field}>
-                <Text style={ps.fieldLabel}>Flat Number *</Text>
+                <Text style={ps.fieldLabel}>{t('guardParcels.flatNumberReq')}</Text>
                 <TextInput
                   style={ps.fieldInput}
-                  placeholder="e.g. A-1204"
+                  placeholder={t('guardParcels.flatPlaceholder')}
                   placeholderTextColor={COLORS.textMuted}
                   value={flatNumber}
                   onChangeText={setFlatNumber}
@@ -241,7 +242,7 @@ function NewParcelModal({ visible, onClose, onSave }: NewParcelModalProps) {
               </View>
 
               <View style={ps.field}>
-                <Text style={ps.fieldLabel}>Courier / Sender</Text>
+                <Text style={ps.fieldLabel}>{t('guardParcels.courier')}</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ps.courierPicker}>
                   {couriers.map(c => (
                     <TouchableOpacity
@@ -256,10 +257,10 @@ function NewParcelModal({ visible, onClose, onSave }: NewParcelModalProps) {
               </View>
 
               <View style={ps.field}>
-                <Text style={ps.fieldLabel}>Tracking Number</Text>
+                <Text style={ps.fieldLabel}>{t('guardParcels.tracking')}</Text>
                 <TextInput
                   style={ps.fieldInput}
-                  placeholder="Optional"
+                  placeholder={t('guardParcels.optional')}
                   placeholderTextColor={COLORS.textMuted}
                   value={trackingNumber}
                   onChangeText={setTrackingNumber}
@@ -268,10 +269,10 @@ function NewParcelModal({ visible, onClose, onSave }: NewParcelModalProps) {
               </View>
 
               <View style={ps.field}>
-                <Text style={ps.fieldLabel}>Shelf Number</Text>
+                <Text style={ps.fieldLabel}>{t('guardParcels.shelf')}</Text>
                 <TextInput
                   style={ps.fieldInput}
-                  placeholder="e.g. A-12"
+                  placeholder={t('guardParcels.shelfPlaceholder')}
                   placeholderTextColor={COLORS.textMuted}
                   value={shelfNumber}
                   onChangeText={setShelfNumber}
@@ -280,10 +281,10 @@ function NewParcelModal({ visible, onClose, onSave }: NewParcelModalProps) {
               </View>
 
               <View style={ps.field}>
-                <Text style={ps.fieldLabel}>Description</Text>
+                <Text style={ps.fieldLabel}>{t('guardParcels.description')}</Text>
                 <TextInput
                   style={[ps.fieldInput, { height: 72, textAlignVertical: 'top', paddingTop: 10 }]}
-                  placeholder="Optional description"
+                  placeholder={t('guardParcels.descPlaceholder')}
                   placeholderTextColor={COLORS.textMuted}
                   value={description}
                   onChangeText={setDescription}
@@ -295,7 +296,7 @@ function NewParcelModal({ visible, onClose, onSave }: NewParcelModalProps) {
 
           <View style={ps.modalActions}>
             <TouchableOpacity style={ps.cancelBtn} onPress={onClose} disabled={saving}>
-              <Text style={ps.cancelBtnText}>Cancel</Text>
+              <Text style={ps.cancelBtnText}>{t('guardParcels.cancel')}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[ps.submitBtn, (!flatNumber.trim() || saving) && { opacity: 0.6 }]}
@@ -307,7 +308,7 @@ function NewParcelModal({ visible, onClose, onSave }: NewParcelModalProps) {
               ) : (
                 <>
                   <Ionicons name="add-circle-outline" size={16} color="#fff" />
-                  <Text style={ps.submitBtnText}>Log Parcel</Text>
+                  <Text style={ps.submitBtnText}>{t('guardParcels.logParcel')}</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -356,7 +357,7 @@ function OtpVerifyModal({ visible, pkg, onClose, onVerify }: OtpVerifyModalProps
           <View style={ps.modalHandle} />
           <View style={ps.modalHeader}>
             <Ionicons name="checkmark-done" size={20} color="#059669" />
-            <Text style={ps.modalTitle}>Verify Collection</Text>
+            <Text style={ps.modalTitle}>{t('guardParcels.verifyCollection')}</Text>
           </View>
 
           {pkg && (
@@ -367,10 +368,10 @@ function OtpVerifyModal({ visible, pkg, onClose, onVerify }: OtpVerifyModalProps
           )}
 
           <View style={ps.field}>
-            <Text style={ps.fieldLabel}>Enter OTP provided by resident</Text>
+            <Text style={ps.fieldLabel}>{t('guardParcels.enterOtp')}</Text>
             <TextInput
               style={[ps.fieldInput, ps.otpInput]}
-              placeholder="6-digit OTP"
+              placeholder={t('guardParcels.otpPlaceholder')}
               placeholderTextColor={COLORS.textMuted}
               value={otp}
               onChangeText={v => { setOtp(v.replace(/[^0-9]/g, '')); setError(''); }}
@@ -389,7 +390,7 @@ function OtpVerifyModal({ visible, pkg, onClose, onVerify }: OtpVerifyModalProps
 
           <View style={[ps.modalActions, { marginTop: 16 }]}>
             <TouchableOpacity style={ps.cancelBtn} onPress={onClose} disabled={verifying}>
-              <Text style={ps.cancelBtnText}>Cancel</Text>
+              <Text style={ps.cancelBtnText}>{t('guardParcels.cancel')}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[ps.submitBtn, ps.submitBtnGreen, (otp.length < 4 || verifying) && { opacity: 0.6 }]}
@@ -401,7 +402,7 @@ function OtpVerifyModal({ visible, pkg, onClose, onVerify }: OtpVerifyModalProps
               ) : (
                 <>
                   <Ionicons name="checkmark-circle-outline" size={16} color="#fff" />
-                  <Text style={ps.submitBtnText}>Confirm Collection</Text>
+                  <Text style={ps.submitBtnText}>{t('guardParcels.confirmCollection')}</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -499,8 +500,8 @@ export default function GuardParcelsScreen() {
             <Ionicons name="cube" size={20} color={GUARD_COLORS.accent} />
           </View>
           <View>
-            <Text style={ps.headerTitle}>Package Room</Text>
-            <Text style={ps.headerSub}>Guard · parcel intake &amp; collection</Text>
+            <Text style={ps.headerTitle}>{t('guardParcels.title')}</Text>
+            <Text style={ps.headerSub}>{t('guardParcels.subtitle')}</Text>
           </View>
         </View>
         <TouchableOpacity style={ps.addBtn} onPress={() => setNewParcelVisible(true)}>
@@ -517,18 +518,18 @@ export default function GuardParcelsScreen() {
 
       {/* ── Filter tabs ── */}
       <View style={ps.tabRow}>
-        {FILTER_TABS.map(t => {
-          const count = packages.filter(p => filterStatusMap[t.key].includes(p.status)).length;
+        {FILTER_TABS.map(tab => {
+          const count = packages.filter(p => filterStatusMap[tab.key].includes(p.status)).length;
           return (
             <TouchableOpacity
-              key={t.key}
-              style={[ps.tabBtn, filterTab === t.key && ps.tabBtnActive]}
-              onPress={() => setFilterTab(t.key)}
+              key={tab.key}
+              style={[ps.tabBtn, filterTab === tab.key && ps.tabBtnActive]}
+              onPress={() => setFilterTab(tab.key)}
             >
-              <Text style={[ps.tabBtnText, filterTab === t.key && ps.tabBtnTextActive]}>{t.label}</Text>
+              <Text style={[ps.tabBtnText, filterTab === tab.key && ps.tabBtnTextActive]}>{t(tab.label)}</Text>
               {count > 0 && (
-                <View style={[ps.tabBadge, filterTab === t.key && ps.tabBadgeActive]}>
-                  <Text style={[ps.tabBadgeText, filterTab === t.key && ps.tabBadgeTextActive]}>{count}</Text>
+                <View style={[ps.tabBadge, filterTab === tab.key && ps.tabBadgeActive]}>
+                  <Text style={[ps.tabBadgeText, filterTab === tab.key && ps.tabBadgeTextActive]}>{count}</Text>
                 </View>
               )}
             </TouchableOpacity>
@@ -561,7 +562,7 @@ export default function GuardParcelsScreen() {
             {filterTab === 'PENDING' && (
               <TouchableOpacity style={ps.emptyAddBtn} onPress={() => setNewParcelVisible(true)}>
                 <Ionicons name="add-circle-outline" size={16} color="#fff" />
-                <Text style={ps.emptyAddBtnText}>Log New Parcel</Text>
+                <Text style={ps.emptyAddBtnText}>{t('guardParcels.logNewParcel')}</Text>
               </TouchableOpacity>
             )}
           </View>

@@ -91,12 +91,8 @@ export const visitorService = {
   },
 
   async getMyVisitors(): Promise<VisitorDto[]> {
-    try {
-      const res = await api.get<VisitorDto[]>('/visitors/mine');
-      return res.data ?? [];
-    } catch {
-      return [];
-    }
+    const res = await api.get<VisitorDto[]>('/visitors/mine');
+    return res.data ?? [];
   },
 
   async getPendingApprovals(): Promise<VisitorDto[]> {

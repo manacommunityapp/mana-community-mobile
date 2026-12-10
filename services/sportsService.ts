@@ -983,6 +983,31 @@ export const sportsService = {
     }
   },
 
+  async getGenericMatchState(matchId: number): Promise<any> {
+    try {
+      const res = await api.get<any>(`/tournament/match/generic/${matchId}/state`);
+      return res.data;
+    } catch (err) { logApiWarn('api', err);
+      return null;
+    }
+  },
+
+  async getMatchParticipants(matchId: number): Promise<Array<{
+    playerId: number;
+    userId?: number | null;
+    playerName: string;
+    teamId?: number | null;
+    teamName?: string;
+  }>> {
+    try {
+      const res = await api.get<any[]>(`/sports/matches/${matchId}/participants`);
+      return Array.isArray(res.data) ? res.data : [];
+    } catch (err) {
+      logApiWarn('api', err);
+      return [];
+    }
+  },
+
   async getMissedEvents(matchId: number, afterSequence = 0): Promise<any[]> {
     try {
       const res = await api.get<any[]>(`/tournament/match/${matchId}/events`, {
@@ -1002,15 +1027,36 @@ export const sportsService = {
     return res.data;
   },
 
+  async heartbeatScorerLease(matchId: number, fencingToken?: number): Promise<any> {
+    const res = await api.post(`/tournament/match/${matchId}/scorer-lease/heartbeat`, null, {
+      params: fencingToken != null ? { fencingToken } : undefined,
+    });
+    return res.data;
+  },
+
+  async releaseScorerLease(matchId: number, fencingToken?: number): Promise<void> {
+    await api.post(`/tournament/match/${matchId}/scorer-lease/release`, null, {
+      params: fencingToken != null ? { fencingToken } : undefined,
+    });
+  },
+
   async recordCricketBall(matchId: number, data: import('@/types/api').BallEventRequest): Promise<any> {
     const payload = { ...data, commandId: data.commandId || generateCommandId() };
     const res = await api.post(`/tournament/match/${matchId}/ball`, payload);
     return res.data;
   },
 
-  async undoCricketBall(matchId: number, inningsNumber = 1): Promise<any> {
+  async undoCricketBall(
+    matchId: number,
+    inningsNumber = 1,
+    concurrency?: { expectedVersion?: number; fencingToken?: number },
+  ): Promise<any> {
     const res = await api.post(`/tournament/match/${matchId}/undo`, null, {
-      params: { inningsNumber },
+      params: {
+        inningsNumber,
+        ...(concurrency?.expectedVersion != null ? { expectedVersion: concurrency.expectedVersion } : {}),
+        ...(concurrency?.fencingToken != null ? { fencingToken: concurrency.fencingToken } : {}),
+      },
     });
     return res.data;
   },
@@ -1021,17 +1067,45 @@ export const sportsService = {
     return res.data;
   },
 
-  async undoGenericScore(matchId: number): Promise<any> {
-    const res = await api.post(`/tournament/match/generic/${matchId}/undo`);
+  async undoGenericScore(
+    matchId: number,
+    concurrency?: { expectedVersion?: number; fencingToken?: number },
+  ): Promise<any> {
+    const res = await api.post(`/tournament/match/generic/${matchId}/undo`, null, {
+      params: {
+        ...(concurrency?.expectedVersion != null ? { expectedVersion: concurrency.expectedVersion } : {}),
+        ...(concurrency?.fencingToken != null ? { fencingToken: concurrency.fencingToken } : {}),
+      },
+    });
     return res.data;
   },
 
-  async completeGenericPeriod(matchId: number, periodNumber: number): Promise<void> {
-    await api.post(`/tournament/match/generic/${matchId}/period/${periodNumber}/complete`);
+  async completeGenericPeriod(
+    matchId: number,
+    periodNumber: number,
+    concurrency?: { expectedVersion?: number; fencingToken?: number },
+  ): Promise<void> {
+    await api.post(`/tournament/match/generic/${matchId}/period/${periodNumber}/complete`, null, {
+      params: {
+        ...(concurrency?.expectedVersion != null ? { expectedVersion: concurrency.expectedVersion } : {}),
+        ...(concurrency?.fencingToken != null ? { fencingToken: concurrency.fencingToken } : {}),
+      },
+    });
   },
 
-  async recordPeriodScore(matchId: number, periodNumber: number, scoreA: number, scoreB: number): Promise<any> {
-    const res = await api.post(`/tournament/match/generic/${matchId}/period/${periodNumber}/score`, { scoreA, scoreB });
+  async recordPeriodScore(
+    matchId: number,
+    periodNumber: number,
+    scoreA: number,
+    scoreB: number,
+    concurrency?: { expectedVersion?: number; fencingToken?: number },
+  ): Promise<any> {
+    const res = await api.post(`/tournament/match/generic/${matchId}/period/${periodNumber}/score`, {
+      scoreA,
+      scoreB,
+      ...(concurrency?.expectedVersion != null ? { expectedVersion: concurrency.expectedVersion } : {}),
+      ...(concurrency?.fencingToken != null ? { fencingToken: concurrency.fencingToken } : {}),
+    });
     return res.data;
   },
 
@@ -1039,7 +1113,12 @@ export const sportsService = {
     try {
       const res = await api.put<any>(`/sports/matches/${matchId}/status`, { status });
       return feedMatchToMatchDto(res.data);
-    } catch { /* fallback */ }
+    } catch (err: any) {
+      const code = err?.response?.status;
+      if (code && code !== 404 && code !== 405) {
+        throw err;
+      }
+    }
     const res = await api.patch<MatchDto>(`/sports/matches/${matchId}`, { status });
     return res.data;
   },
@@ -1569,6 +1648,9 @@ export const sportsService = {
   async recalculateRaceRanks(matchId: number): Promise<SportsRaceResultResponse[]> {
     const res = await api.post<SportsRaceResultResponse[]>(`/api/tournament/match/race/${matchId}/recalculate-ranks`, {});
     return res.data;
+  },
+  async completeRace(matchId: number): Promise<void> {
+    await api.post(`/api/tournament/match/race/${matchId}/complete`);
   },
 
   // ── Tournament Content ────────────────────────────────────────

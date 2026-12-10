@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, FlatList, TouchableOpacity,
   ActivityIndicator, Alert, Modal,
@@ -11,6 +11,7 @@ import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
 import { useAuth } from '@/hooks/useAuth';
 import { useModuleGuard } from '@/hooks/useRoleGuard';
 import { sportsAuctionService } from '@/services/sportsAuctionService';
+import { websocketManager } from '@/services/websocketManager';
 import type {
   SportsAuctionConfigResponse,
   SportsAuctionPlayerResponse,
@@ -22,10 +23,11 @@ type Tab = 'live' | 'players' | 'teams';
 
 export default function SportsAuctionDetailScreen() {
   useModuleGuard('SPORTS');
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, byEvent } = useLocalSearchParams<{ id: string; byEvent?: string }>();
   const router  = useRouter();
   const { user, isAnyAdmin, hasRole } = useAuth();
-  const configId = Number(id);
+  const routeId = Number(id);
+  const preferEventMatch = byEvent === '1' || byEvent === 'true';
   const qc = useQueryClient();
 
   const isAuctionAdmin = Boolean(
@@ -39,29 +41,34 @@ export default function SportsAuctionDetailScreen() {
   const [bidding, setBidding]               = useState(false);
   const [selectedTeamId, setSelectedTeamId] = useState<number | null>(null);
   const [showTeamPicker, setShowTeamPicker] = useState(false);
+  const [showRtmPicker, setShowRtmPicker]   = useState(false);
+  const [statusBusy, setStatusBusy]         = useState(false);
 
   const { data: baseData, isLoading: loading } = useQuery({
-    queryKey: ['auction-detail', configId],
+    queryKey: ['auction-detail', routeId, preferEventMatch],
     queryFn: async () => {
-      const [cfg, st, pl, tm, myTeams] = await Promise.all([
-        sportsAuctionService.getConfig(configId).catch(() => null),
-        sportsAuctionService.getStats(configId),
-        sportsAuctionService.getPlayers(configId),
-        sportsAuctionService.getTeams(configId),
+      const cfg = await sportsAuctionService.getConfig(routeId, preferEventMatch).catch(() => null);
+      const resolvedConfigId = cfg?.id ?? routeId;
+      const [st, pl, tm, myTeams] = await Promise.all([
+        sportsAuctionService.getStats(resolvedConfigId),
+        sportsAuctionService.getPlayers(resolvedConfigId),
+        sportsAuctionService.getTeams(resolvedConfigId),
         sportsAuctionService.getMyCaptainRegistrations(),
       ]);
       return {
         config: cfg,
+        resolvedConfigId,
         stats: st,
         players: pl,
         teams: tm,
-        myTeam: myTeams.find((t) => t.configId === configId) ?? null,
+        myTeam: myTeams.find((t) => t.configId === resolvedConfigId) ?? null,
       };
     },
-    enabled: !!configId,
+    enabled: !!routeId,
   });
 
   const config  = baseData?.config ?? null;
+  const configId = baseData?.resolvedConfigId ?? routeId;
   const stats   = baseData?.stats ?? null;
   const players = baseData?.players ?? [];
   const teams   = baseData?.teams ?? [];
@@ -75,13 +82,25 @@ export default function SportsAuctionDetailScreen() {
     teams.find((t) => t.id === selectedTeamId) ??
     (isAuctionAdmin && teams.length > 0 ? teams[0] : null);
 
-  const isLive = config?.status === 'LIVE' || config?.status === 'ACTIVE';
+  const statusUpper = String(config?.status || '').toUpperCase();
+  const isLive = statusUpper === 'LIVE';
+  const isPaused = statusUpper === 'ACTIVE' || statusUpper === 'PAUSED';
+  const isCompleted = statusUpper === 'COMPLETED' || statusUpper === 'ENDED';
+
+  useEffect(() => {
+    if (!configId || (!isLive && !isPaused)) return;
+    const unsub = websocketManager.subscribe(`/topic/sports-auction/${configId}`, () => {
+      qc.invalidateQueries({ queryKey: ['auction-current-player', configId] });
+      qc.invalidateQueries({ queryKey: ['auction-detail', routeId, preferEventMatch] });
+    });
+    return () => unsub();
+  }, [configId, isLive, isPaused, qc, routeId, preferEventMatch]);
 
   const { data: current = null } = useQuery({
     queryKey: ['auction-current-player', configId],
     queryFn: () => sportsAuctionService.getCurrentPlayer(configId),
-    enabled: !!configId,
-    refetchInterval: isLive ? 2000 : 8000,
+    enabled: !!configId && (isLive || isPaused),
+    refetchInterval: isLive ? 4000 : false,
   });
 
   const nextBid = (current?.nextBid && current.nextBid > (current.currentBid ?? 0))
@@ -96,9 +115,10 @@ export default function SportsAuctionDetailScreen() {
      (current.bids && current.bids.length > 0 && current.bids[0].teamId === activeTeam.id))
   );
 
-  const hasEnoughBudget = activeTeam
-    ? (activeTeam.remainingBudget == null || activeTeam.remainingBudget >= nextBid)
-    : true;
+  const activeAvailableBudget = activeTeam
+    ? (activeTeam.availableBudget ?? Math.max(0, (activeTeam.remainingBudget ?? 0) - (activeTeam.reservedBudget ?? 0)))
+    : 0;
+  const hasEnoughBudget = activeTeam ? activeAvailableBudget >= nextBid : true;
 
   const playerStatus = current?.status ?? current?.player?.status;
   const isSold = playerStatus === 'SOLD';
@@ -126,7 +146,7 @@ export default function SportsAuctionDetailScreen() {
             try {
               await sportsAuctionService.placeBid(configId, current.player.id, nextBid, activeTeam.id);
               qc.invalidateQueries({ queryKey: ['auction-current-player', configId] });
-              qc.invalidateQueries({ queryKey: ['auction-detail', configId] });
+              qc.invalidateQueries({ queryKey: ['auction-detail', routeId, preferEventMatch] });
             } catch (e: any) {
               Alert.alert('Bid Failed', e?.message ?? 'Please try again.');
             } finally {
@@ -138,11 +158,43 @@ export default function SportsAuctionDetailScreen() {
     );
   }
 
+  async function handleStatusTransition(target: 'LIVE' | 'ACTIVE' | 'COMPLETED') {
+    if (!configId || statusBusy) return;
+    setStatusBusy(true);
+    try {
+      if (target === 'LIVE' && statusUpper === 'DRAFT') {
+        await sportsAuctionService.updateStatus(configId, 'ACTIVE');
+      }
+      await sportsAuctionService.updateStatus(configId, target);
+      if (target === 'LIVE') {
+        await sportsAuctionService.nextPlayer(configId).catch(() => null);
+      }
+      qc.invalidateQueries({ queryKey: ['auction-current-player', configId] });
+      qc.invalidateQueries({ queryKey: ['auction-detail', routeId, preferEventMatch] });
+    } catch (e: any) {
+      Alert.alert('Status Error', e?.message || `Could not change status to ${target}`);
+    } finally {
+      setStatusBusy(false);
+    }
+  }
+
+  async function handleRequeueUnsold() {
+    if (!configId) return;
+    try {
+      const res = await sportsAuctionService.requeueUnsold(configId);
+      Alert.alert('Unsold Re-queued', `${res.requeuedCount} player(s) moved back to queue.`);
+      qc.invalidateQueries({ queryKey: ['auction-current-player', configId] });
+      qc.invalidateQueries({ queryKey: ['auction-detail', routeId, preferEventMatch] });
+    } catch (e: any) {
+      Alert.alert('Action Error', e?.message || 'Could not re-queue unsold players');
+    }
+  }
+
   async function handleNextPlayer() {
     try {
       await sportsAuctionService.nextPlayer(configId);
       qc.invalidateQueries({ queryKey: ['auction-current-player', configId] });
-      qc.invalidateQueries({ queryKey: ['auction-detail', configId] });
+      qc.invalidateQueries({ queryKey: ['auction-detail', routeId, preferEventMatch] });
     } catch (e: any) {
       Alert.alert('Stage Action', e?.message || 'Could not advance to next player');
     }
@@ -152,7 +204,7 @@ export default function SportsAuctionDetailScreen() {
     if (!current?.player) return;
     const winningTeam = teams.find(t => t.teamName === current.currentTeamName) ||
       (current.bids && current.bids.length > 0 ? teams.find(t => t.id === current.bids[0].teamId) : null);
-    if (!winningTeam || !current.currentBid) {
+    if (!winningTeam || !current.currentBid || current.currentBid <= 0) {
       Alert.alert('Cannot Sell', 'No active bids have been placed on this player yet.');
       return;
     }
@@ -166,9 +218,9 @@ export default function SportsAuctionDetailScreen() {
           style: 'default',
           onPress: async () => {
             try {
-              await sportsAuctionService.markSold(configId, current.player.id, winningTeam.id);
+              await sportsAuctionService.markSold(configId, current.player.id, winningTeam.id, false);
               qc.invalidateQueries({ queryKey: ['auction-current-player', configId] });
-              qc.invalidateQueries({ queryKey: ['auction-detail', configId] });
+              qc.invalidateQueries({ queryKey: ['auction-detail', routeId, preferEventMatch] });
             } catch (e: any) {
               Alert.alert('Sale Error', e?.message || 'Could not complete sale');
             }
@@ -178,11 +230,23 @@ export default function SportsAuctionDetailScreen() {
     );
   }
 
+  async function handleRtmSell(rtmTeam: SportsAuctionTeamResponse) {
+    if (!current?.player || !current.currentBid) return;
+    setShowRtmPicker(false);
+    try {
+      await sportsAuctionService.markSold(configId, current.player.id, rtmTeam.id, true);
+      qc.invalidateQueries({ queryKey: ['auction-current-player', configId] });
+      qc.invalidateQueries({ queryKey: ['auction-detail', routeId, preferEventMatch] });
+    } catch (e: any) {
+      Alert.alert('RTM Error', e?.message || 'Could not complete RTM match');
+    }
+  }
+
   async function handlePassUnsold() {
     if (!current?.player) return;
     Alert.alert(
       'Pass as Unsold',
-      `Pass ${current.player.playerName} as Unsold? Player can return in later rounds.`,
+      `Pass ${current.player.playerName} as Unsold?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -192,7 +256,7 @@ export default function SportsAuctionDetailScreen() {
             try {
               await sportsAuctionService.passUnsold(configId, current.player.id);
               qc.invalidateQueries({ queryKey: ['auction-current-player', configId] });
-              qc.invalidateQueries({ queryKey: ['auction-detail', configId] });
+              qc.invalidateQueries({ queryKey: ['auction-detail', routeId, preferEventMatch] });
             } catch (e: any) {
               Alert.alert('Action Error', e?.message || 'Could not pass player');
             }
@@ -239,6 +303,15 @@ export default function SportsAuctionDetailScreen() {
         </View>
       )}
 
+      {/* Active Config Rules Banner */}
+      {config && (
+        <View style={{ backgroundColor: '#FFFBEB', borderBottomWidth: 1, borderColor: '#FDE68A', paddingHorizontal: 14, paddingVertical: 6 }}>
+          <Text style={{ fontSize: 10, color: '#92400E', fontWeight: '600' }} numberOfLines={2}>
+            Purse {formatBudgetAmount(config.budgetPerTeam)}/team · Base ₹{(config.basePrice ?? 0).toLocaleString()} · +₹{(config.bidIncrementDefault ?? 0).toLocaleString()} (≥₹{(config.bidIncrementThreshold ?? 0).toLocaleString()} → +₹{(config.bidIncrementAbove ?? 0).toLocaleString()}) · {config.bidTimerSeconds}s · {config.rtmEnabled ? 'RTM On' : 'RTM Off'}
+          </Text>
+        </View>
+      )}
+
       {/* Tabs */}
       <View style={s.tabRow}>
         {(['live', 'players', 'teams'] as Tab[]).map((t) => (
@@ -253,6 +326,12 @@ export default function SportsAuctionDetailScreen() {
       {tab === 'live' && (
         <LiveTab
           isLive={isLive}
+          isPaused={isPaused}
+          isCompleted={isCompleted}
+          statusUpper={statusUpper}
+          statusBusy={statusBusy}
+          rtmEnabled={Boolean(config?.rtmEnabled)}
+          passedCount={players.filter(p => p.status === 'PASSED' || p.status === 'UNSOLD').length}
           current={current}
           canBid={canBid}
           bidding={bidding}
@@ -266,10 +345,13 @@ export default function SportsAuctionDetailScreen() {
           isSold={isSold}
           isUnsold={isUnsold}
           onOpenTeamPicker={() => setShowTeamPicker(true)}
+          onOpenRtmPicker={() => setShowRtmPicker(true)}
           onBid={handleBid}
           onNextPlayer={handleNextPlayer}
           onMarkSold={handleMarkSold}
           onPassUnsold={handlePassUnsold}
+          onStatusTransition={handleStatusTransition}
+          onRequeueUnsold={handleRequeueUnsold}
         />
       )}
       {tab === 'players' && <PlayersTab players={players} />}
@@ -307,7 +389,7 @@ export default function SportsAuctionDetailScreen() {
                         {t.teamName}
                       </Text>
                       <Text style={s.teamPickMeta}>
-                        Budget Left: ₹{(t.remainingBudget ?? 0).toLocaleString()} · Spent: ₹{(t.spent ?? 0).toLocaleString()}
+                        Avail: ₹{(t.availableBudget ?? Math.max(0, (t.remainingBudget ?? 0) - (t.reservedBudget ?? 0))).toLocaleString()} · Spent: ₹{(t.spent ?? 0).toLocaleString()}
                       </Text>
                     </View>
                     {activeTeam?.id === t.id && (
@@ -320,6 +402,48 @@ export default function SportsAuctionDetailScreen() {
           </View>
         </TouchableOpacity>
       </Modal>
+
+      {/* RTM Team Selection Modal for Admins */}
+      <Modal visible={showRtmPicker} transparent animationType="fade" onRequestClose={() => setShowRtmPicker(false)}>
+        <TouchableOpacity style={s.modalBackdrop} activeOpacity={1} onPress={() => setShowRtmPicker(false)}>
+          <View style={s.teamPickerSheet}>
+            <View style={s.teamPickerHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="flash" size={16} color="#D97706" />
+                <Text style={s.teamPickerTitle}>Exercise Right to Match (RTM)</Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowRtmPicker(false)} hitSlop={8}>
+                <Ionicons name="close" size={20} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 320 }} showsVerticalScrollIndicator={false}>
+              {teams
+                .filter((t) => t.teamName !== (current?.currentTeamName ?? current?.currentBidTeamName))
+                .map((t) => {
+                  const avail = t.availableBudget ?? Math.max(0, (t.remainingBudget ?? 0) - (t.reservedBudget ?? 0));
+                  const canAfford = avail >= (current?.currentBid ?? 0);
+                  return (
+                    <TouchableOpacity
+                      key={t.id}
+                      style={[s.teamPickItem, !canAfford && { opacity: 0.45 }]}
+                      disabled={!canAfford}
+                      onPress={() => handleRtmSell(t)}
+                      activeOpacity={0.7}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.teamPickName}>{t.teamName}</Text>
+                        <Text style={s.teamPickMeta}>
+                          Avail: ₹{avail.toLocaleString()} {canAfford ? `· Match ₹${(current?.currentBid ?? 0).toLocaleString()}` : '· Insufficient purse'}
+                        </Text>
+                      </View>
+                      <Ionicons name="flash" size={16} color="#D97706" />
+                    </TouchableOpacity>
+                  );
+                })}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -327,12 +451,20 @@ export default function SportsAuctionDetailScreen() {
 // ── Live tab ───────────────────────────────────────────────────
 
 function LiveTab({
-  isLive, current, canBid, bidding, nextBid, activeTeam,
+  isLive, isPaused, isCompleted, statusUpper, statusBusy, rtmEnabled, passedCount,
+  current, canBid, bidding, nextBid, activeTeam,
   isAuctionAdmin, isCaptain, isAuthorizedBidder,
   isAlreadyHighestBidder, hasEnoughBudget, isSold, isUnsold,
-  onOpenTeamPicker, onBid, onNextPlayer, onMarkSold, onPassUnsold,
+  onOpenTeamPicker, onOpenRtmPicker, onBid, onNextPlayer, onMarkSold, onPassUnsold,
+  onStatusTransition, onRequeueUnsold,
 }: {
   isLive: boolean;
+  isPaused: boolean;
+  isCompleted: boolean;
+  statusUpper: string;
+  statusBusy: boolean;
+  rtmEnabled: boolean;
+  passedCount: number;
   current: PlayerWithBidResponse | null;
   canBid: boolean;
   bidding: boolean;
@@ -346,17 +478,62 @@ function LiveTab({
   isSold: boolean;
   isUnsold: boolean;
   onOpenTeamPicker: () => void;
+  onOpenRtmPicker: () => void;
   onBid: () => void;
   onNextPlayer: () => void;
   onMarkSold: () => void;
   onPassUnsold: () => void;
+  onStatusTransition: (target: 'LIVE' | 'ACTIVE' | 'COMPLETED') => void;
+  onRequeueUnsold: () => void;
 }) {
-  if (!isLive) {
+  if (isCompleted) {
+    return (
+      <View style={s.offlineWrap}>
+        <Ionicons name="trophy-outline" size={44} color="#059669" />
+        <Text style={s.offlineTitle}>Auction Completed</Text>
+        <Text style={s.offlineSub}>Check the Players and Teams tabs for final squads and spending.</Text>
+      </View>
+    );
+  }
+  if (!isLive && !isPaused) {
     return (
       <View style={s.offlineWrap}>
         <Ionicons name="timer-outline" size={44} color={COLORS.textMuted} />
-        <Text style={s.offlineTitle}>Auction not live yet</Text>
+        <Text style={s.offlineTitle}>Auction in {statusUpper || 'DRAFT'}</Text>
         <Text style={s.offlineSub}>Live bidding will appear here once the auction starts.</Text>
+        {isAuctionAdmin && (
+          <TouchableOpacity
+            style={[s.conductorMainBtn, statusBusy && { opacity: 0.6 }]}
+            onPress={() => onStatusTransition('LIVE')}
+            disabled={statusBusy}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="play" size={16} color="#fff" />
+            <Text style={s.conductorMainBtnText}>{statusBusy ? 'Starting…' : 'Start Live Auction'}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  }
+  if (isPaused) {
+    return (
+      <View style={s.offlineWrap}>
+        <Ionicons name="pause-circle-outline" size={44} color="#D97706" />
+        <Text style={s.offlineTitle}>Auction Paused ({statusUpper})</Text>
+        <Text style={s.offlineSub}>Bidding is paused until an organizer resumes the session.</Text>
+        {isAuctionAdmin && (
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <TouchableOpacity
+              style={[s.conductorMainBtn, statusBusy && { opacity: 0.6 }]}
+              onPress={() => onStatusTransition('LIVE')}
+              disabled={statusBusy}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="play" size={16} color="#fff" />
+              <Text style={s.conductorMainBtnText}>Resume Live</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
     );
   }
@@ -366,10 +543,18 @@ function LiveTab({
         <Ionicons name="hourglass-outline" size={44} color={COLORS.textMuted} />
         <Text style={s.offlineTitle}>Waiting for next player…</Text>
         {isAuctionAdmin && (
-          <TouchableOpacity style={s.conductorMainBtn} onPress={onNextPlayer} activeOpacity={0.85}>
-            <Ionicons name="play" size={16} color="#fff" />
-            <Text style={s.conductorMainBtnText}>Bring Next Player to Block</Text>
-          </TouchableOpacity>
+          <View style={{ gap: 10, alignItems: 'center' }}>
+            <TouchableOpacity style={s.conductorMainBtn} onPress={onNextPlayer} activeOpacity={0.85}>
+              <Ionicons name="play" size={16} color="#fff" />
+              <Text style={s.conductorMainBtnText}>Bring Next Player to Block</Text>
+            </TouchableOpacity>
+            {passedCount > 0 && (
+              <TouchableOpacity style={[s.passUnsoldBtn, { flex: 0, paddingHorizontal: 16 }]} onPress={onRequeueUnsold} activeOpacity={0.85}>
+                <Ionicons name="refresh" size={14} color="#DC2626" />
+                <Text style={s.passUnsoldBtnText}>Bring {passedCount} Unsold Back to Queue</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         )}
       </View>
     );
@@ -405,7 +590,7 @@ function LiveTab({
               <Text style={s.captainRoleText}>Captain: {activeTeam.teamName}</Text>
             </View>
             <Text style={{ fontSize: 11, color: COLORS.textMuted }}>
-              Purse: ₹{(activeTeam.remainingBudget ?? 0).toLocaleString()}
+              Purse: ₹{(activeTeam.availableBudget ?? Math.max(0, (activeTeam.remainingBudget ?? 0) - (activeTeam.reservedBudget ?? 0))).toLocaleString()}
             </Text>
           </View>
         )}
@@ -426,8 +611,8 @@ function LiveTab({
         {/* Current high bid */}
         <View style={s.bidRow}>
           <View>
-            <Text style={s.bidLabel}>{current.currentBid ? 'Current Bid' : 'Base Price'}</Text>
-            <Text style={s.bidAmount}>₹{(current.currentBid ?? p.basePrice ?? 0).toLocaleString()}</Text>
+            <Text style={s.bidLabel}>{current.currentBid && current.currentBid > 0 ? 'Current Bid' : 'Base Price'}</Text>
+            <Text style={s.bidAmount}>₹{(current.currentBid && current.currentBid > 0 ? current.currentBid : (p.basePrice ?? 0)).toLocaleString()}</Text>
             {current.currentTeamName && (
               <Text style={s.bidTeam}>{current.currentTeamName}</Text>
             )}
@@ -501,13 +686,21 @@ function LiveTab({
             <Text style={s.conductorCardSub}>Mobile Conductor</Text>
           </View>
           <View style={s.conductorBtnRow}>
-            {!isSold && !isUnsold && current.currentBid != null && (
-              <TouchableOpacity style={s.hammerSellBtn} onPress={onMarkSold} activeOpacity={0.85}>
-                <Ionicons name="checkmark-done" size={14} color="#fff" />
-                <Text style={s.hammerSellBtnText}>Hammer Down (Sell)</Text>
-              </TouchableOpacity>
+            {!isSold && !isUnsold && (current.currentBid ?? 0) > 0 && (
+              <>
+                <TouchableOpacity style={s.hammerSellBtn} onPress={onMarkSold} activeOpacity={0.85}>
+                  <Ionicons name="checkmark-done" size={14} color="#fff" />
+                  <Text style={s.hammerSellBtnText}>Hammer Down</Text>
+                </TouchableOpacity>
+                {rtmEnabled && (
+                  <TouchableOpacity style={[s.hammerSellBtn, { backgroundColor: '#D97706' }]} onPress={onOpenRtmPicker} activeOpacity={0.85}>
+                    <Ionicons name="flash" size={14} color="#fff" />
+                    <Text style={s.hammerSellBtnText}>RTM</Text>
+                  </TouchableOpacity>
+                )}
+              </>
             )}
-            {!isSold && !isUnsold && current.currentBid == null && (
+            {!isSold && !isUnsold && (current.currentBid ?? 0) <= 0 && (
               <TouchableOpacity style={s.passUnsoldBtn} onPress={onPassUnsold} activeOpacity={0.85}>
                 <Ionicons name="close" size={14} color="#DC2626" />
                 <Text style={s.passUnsoldBtnText}>Pass Unsold</Text>
@@ -519,6 +712,16 @@ function LiveTab({
                 <Text style={s.nextPlayerBtnText}>Next Player →</Text>
               </TouchableOpacity>
             )}
+          </View>
+          <View style={[s.conductorBtnRow, { marginTop: 4 }]}>
+            <TouchableOpacity style={s.passUnsoldBtn} onPress={() => onStatusTransition('ACTIVE')} activeOpacity={0.85}>
+              <Ionicons name="pause" size={14} color="#DC2626" />
+              <Text style={s.passUnsoldBtnText}>Pause</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[s.nextPlayerBtn, { backgroundColor: '#0F172A' }]} onPress={() => onStatusTransition('COMPLETED')} activeOpacity={0.85}>
+              <Ionicons name="flag" size={14} color="#fff" />
+              <Text style={s.nextPlayerBtnText}>Complete Auction</Text>
+            </TouchableOpacity>
           </View>
         </View>
       )}
@@ -600,12 +803,12 @@ function TeamsTab({ teams, budgetPerTeam }: { teams: SportsAuctionTeamResponse[]
                 <Text style={s.teamName}>{t.teamName}</Text>
                 <Text style={s.teamOwner}>{t.ownerName}</Text>
               </View>
-              <Text style={s.teamBudget}>₹{(t.remainingBudget).toLocaleString()} left</Text>
+              <Text style={s.teamBudget}>₹{(t.availableBudget ?? Math.max(0, (t.remainingBudget ?? 0) - (t.reservedBudget ?? 0))).toLocaleString()} left</Text>
             </View>
             <View style={s.budgetBar}>
               <View style={[s.budgetFill, { width: `${Math.min(usedPct, 100)}%`, backgroundColor: t.colorHex ?? COLORS.primary }]} />
             </View>
-            <Text style={s.budgetMeta}>Spent ₹{t.spent.toLocaleString()} of ₹{budgetPerTeam.toLocaleString()}</Text>
+            <Text style={s.budgetMeta}>Spent ₹{t.spent.toLocaleString()} of ₹{(t.totalBudget ?? budgetPerTeam).toLocaleString()}</Text>
           </View>
         );
       }}

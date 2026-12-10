@@ -57,82 +57,6 @@ interface InstaHelper {
   badge?: string;
 }
 
-interface InsideHelper {
-  id: string;
-  name: string;
-  role: string;
-  serviceType: InstaServiceType;
-  subtask: string;
-  tower: string;
-  freeSlot: string;
-  turnstileIn: string;
-  rating: number;
-  avatar: string;
-  color: string;
-  bg: string;
-}
-
-// ── Helpers Checked In Today (Turnstile RFID Verified) ──────────────
-
-const HELPERS_INSIDE_COMPLEX: InsideHelper[] = [
-  {
-    id: 'h1',
-    name: 'Sunita D.',
-    role: 'Maid & Cook',
-    serviceType: 'MAID',
-    subtask: 'Dishes & Utensils',
-    tower: 'Tower B (Floor 3)',
-    freeSlot: 'Free Now · 45 mins',
-    turnstileIn: '07:18 AM',
-    rating: 4.9,
-    avatar: 'S',
-    color: '#DB2777',
-    bg: '#FCE7F3',
-  },
-  {
-    id: 'h2',
-    name: 'Lakshmi B.',
-    role: 'Deep Cleaning',
-    serviceType: 'CLEANING',
-    subtask: 'Bathroom Deep Scrub & De-scale',
-    tower: 'Tower A Lobby',
-    freeSlot: 'Free until 11:30 AM',
-    turnstileIn: '07:42 AM',
-    rating: 4.9,
-    avatar: 'L',
-    color: '#0284C7',
-    bg: '#E0F2FE',
-  },
-  {
-    id: 'h3',
-    name: 'Rajesh S.',
-    role: 'Express Ironing',
-    serviceType: 'IRONING',
-    subtask: 'Up to 15 Clothes (Quick)',
-    tower: 'Clubhouse Desk',
-    freeSlot: 'Available now',
-    turnstileIn: '08:05 AM',
-    rating: 4.8,
-    avatar: 'R',
-    color: '#7C3AED',
-    bg: '#EDE9FE',
-  },
-  {
-    id: 'h4',
-    name: 'Anita M.',
-    role: 'Home Chef & Meals',
-    serviceType: 'COOKING',
-    subtask: 'South Indian Breakfast / Meals',
-    tower: 'Tower C (Floor 6)',
-    freeSlot: 'Free from 10:00 AM',
-    turnstileIn: '07:30 AM',
-    rating: 4.9,
-    avatar: 'A',
-    color: '#EA580C',
-    bg: '#FFF7ED',
-  },
-];
-
 // ── Service Catalog ─────────────────────────────────────────────────
 
 const INSTA_SERVICES: ServiceItem[] = [
@@ -430,15 +354,6 @@ export default function InstaHelpScreen() {
     setFlowStep('SELECT_DURATION');
   };
 
-  // Direct selection from "Inside Complex" ticker
-  const selectInsideHelper = (helper: InsideHelper) => {
-    setSelectedService(helper.serviceType);
-    setSelectedSubtask(helper.subtask);
-    setSelectedDuration('1h');
-    setNotes(`Direct request for ${helper.name} (${helper.tower})`);
-    setFlowStep('SELECT_DURATION');
-  };
-
   // Hardware Back Handler
   const handleBack = useCallback(() => {
     switch (flowStep) {
@@ -525,59 +440,39 @@ export default function InstaHelpScreen() {
 
         const localHelper: InstaHelper = {
           id: apiRes.bookingRef || `BK-${Date.now().toString().slice(-4)}`,
-          name: apiRes.helperName ?? 'Sunita Devi',
-          avatar: (apiRes.helperName ?? 'S').charAt(0).toUpperCase(),
-          rating: apiRes.helperRating ?? 4.9,
-          reviewCount: 312,
-          experience: '4+ yrs in Mana Foliage',
+          name: apiRes.helperName || 'Assigned Community Helper',
+          avatar: (apiRes.helperName || 'H').charAt(0).toUpperCase(),
+          rating: apiRes.helperRating ?? 4.8,
+          reviewCount: 0,
+          experience: 'Verified Community Pro',
           verified: true,
           policeVerified: true,
           speciality: serviceConf?.label ?? 'Domestic Care Pro',
-          distanceLabel: apiRes.helperDistanceLabel ?? 'Tower B (120m away)',
+          distanceLabel: apiRes.helperDistanceLabel ?? 'Inside Community',
           etaMinutes: apiRes.helperEtaMinutes ?? 10,
-          societyHomes: 18,
-          languages: ['Hindi', 'Kannada', 'English'],
-          gatePassNo: `GP-${Math.floor(1000 + Math.random() * 9000)}`,
-          turnstileTime: '07:18 AM (Main Gate Turnstile)',
-          towerResidents: 'Tower B (Flats 201, 402, 604, 701)',
-          endorsedBy: 'Sharma family, Rao family & 14 neighbors',
-          badge: 'Tower B Resident Pro',
+          societyHomes: 0,
+          languages: [],
+          gatePassNo: apiRes.bookingRef || '',
+          turnstileTime: 'Gate Checked-In',
+          towerResidents: 'Community Pool',
+          endorsedBy: 'Verified by Resident Welfare',
+          badge: 'Community Verified Pro',
         };
 
         setMatchedHelper(localHelper);
         setEtaRemaining(localHelper.etaMinutes * 60);
         setSessionOtp(apiRes.closureOtp ?? generateSessionOtp(localHelper.id));
-      } catch {
-        // Fallback demo data
-        const demoHelper: InstaHelper = {
-          id: `BK-DEMO-${Date.now().toString().slice(-4)}`,
-          name: 'Sunita Devi',
-          avatar: 'S',
-          rating: 4.9,
-          reviewCount: 284,
-          experience: '3 yrs in Mana Foliage',
-          verified: true,
-          policeVerified: true,
-          speciality: serviceConf?.label ?? 'Home Service Pro',
-          distanceLabel: 'Tower B Lobby (110m away)',
-          etaMinutes: 8,
-          societyHomes: 14,
-          languages: ['Hindi', 'Kannada', 'English'],
-          gatePassNo: 'GP-7721',
-          turnstileTime: '07:18 AM (Gate 1 Turnstile)',
-          towerResidents: 'Tower B (Flats 201, 402, 604, 701)',
-          endorsedBy: 'Sharma family, Rao family & 14 neighbors',
-          badge: 'Tower B Resident Pro',
-        };
-        setMatchedHelper(demoHelper);
-        setEtaRemaining(8 * 60);
-        setSessionOtp('6291');
+        setMatchProgress(100);
+        setTimeout(() => {
+          setFlowStep('HELPER_MATCHED');
+        }, 700);
+      } catch (err: any) {
+        Alert.alert(
+          'No Helper Available',
+          err?.message || 'Unable to confirm an Insta-Help booking right now. Please try again.'
+        );
+        setFlowStep('SELECT_DURATION');
       }
-
-      setMatchProgress(100);
-      setTimeout(() => {
-        setFlowStep('HELPER_MATCHED');
-      }, 700);
     };
 
     const apiTimeout = setTimeout(() => {
@@ -873,59 +768,6 @@ export default function InstaHelpScreen() {
           </View>
         </View>
       </LinearGradient>
-
-      {/* 🟢 "Currently Inside Complex" Live Turnstile Ticker */}
-      <View style={s.insideComplexHeaderRow}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <View style={s.turnstileActiveDot} />
-          <Text style={s.insideComplexTitle}>CHECKED IN TODAY (INSIDE SOCIETY)</Text>
-        </View>
-        <Text style={s.insideComplexSubtitle}>Gate 1 Turnstile</Text>
-      </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={s.insideComplexScroll}
-      >
-        {HELPERS_INSIDE_COMPLEX.map((h) => (
-          <TouchableOpacity
-            key={h.id}
-            style={s.insideHelperCard}
-            onPress={() => selectInsideHelper(h)}
-            activeOpacity={0.8}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={[s.insideHelperAvatar, { backgroundColor: h.bg }]}>
-                <Text style={[s.insideHelperAvatarText, { color: h.color }]}>{h.avatar}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Text style={s.insideHelperName}>{h.name}</Text>
-                  <Ionicons name="checkmark-circle" size={12} color="#10B981" />
-                </View>
-                <Text style={s.insideHelperRole}>{h.role}</Text>
-              </View>
-            </View>
-
-            <View style={s.insideHelperMetaRow}>
-              <View style={s.insideHelperTag}>
-                <Text style={s.insideHelperTagText}>📍 {h.tower}</Text>
-              </View>
-              <View style={[s.insideHelperTag, { backgroundColor: '#DCFCE7' }]}>
-                <Text style={[s.insideHelperTagText, { color: '#059669' }]}>⏱️ {h.freeSlot}</Text>
-              </View>
-            </View>
-
-            <View style={s.insideHelperBottom}>
-              <Text style={s.insideHelperClockIn}>Clock-in: {h.turnstileIn}</Text>
-              <View style={s.insideHelperBookBtn}>
-                <Text style={s.insideHelperBookBtnText}>Book →</Text>
-              </View>
-            </View>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
 
       {/* Quick Category Filters */}
       <View style={s.filterRow}>
@@ -1231,9 +1073,9 @@ export default function InstaHelpScreen() {
 
   const renderMatchingRadar = () => {
     const radarMessages = [
-      'Scanning verified domestic helpers inside Mana Foliage...',
+      'Scanning verified domestic helpers inside your community...',
       'Verifying police clearances & active society ratings...',
-      'Connecting with Sunita D. in Tower B (free slot available)...',
+      'Matching you with an available helper nearby...',
       'Generating digital gate pass and pre-approving with Security Desk...',
     ];
 

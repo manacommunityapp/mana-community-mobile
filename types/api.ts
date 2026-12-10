@@ -297,7 +297,21 @@ export interface ChatContactDto {
   avatarInitials?: string;
   isOnline?: boolean;
   online?: boolean;
+  lastSeenAt?: string | null;
   isVerified?: boolean;
+}
+
+export interface ChatPresenceDto {
+  userId: number;
+  isOnline: boolean;
+  lastSeenAt?: string | null;
+}
+
+export interface ChatConversationEventDto {
+  conversationId: number;
+  lastMessage?: string;
+  lastMessageAt?: string;
+  senderId?: number;
 }
 
 export interface ConversationDto {
@@ -321,6 +335,7 @@ export interface ChatParticipantDto {
   photo?: string;
   online?: boolean;
   isOnline?: boolean;
+  lastSeenAt?: string | null;
 }
 
 export interface ChatAttachmentDto {
@@ -1701,6 +1716,8 @@ export interface SportsAuctionTeamResponse {
   colorHex?: string;
   totalBudget: number;
   remainingBudget: number;
+  reservedBudget?: number;
+  availableBudget?: number;
   spent: number;
   captainNomination?: boolean;
   captainConfirmation?: boolean;

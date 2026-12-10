@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { COLORS, SPACING, RADIUS, SHADOWS } from '@/constants/config';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import { useAuth } from '@/hooks/useAuth';
 import {
   personalFinanceService,
@@ -153,8 +154,8 @@ export default function PersonalFinanceDashboard() {
   const activeInstallments = installments.filter(i => i.status !== 'COMPLETED');
   const totalMonthlyEmi = activeInstallments.reduce((sum, i) => sum + i.monthlyEmi, 0);
 
-  const communitySpending = s?.totalCommunitySpending ?? 6350;
-  const otherSpending = s?.totalOtherSpending ?? 12839;
+  const communitySpending = s?.totalCommunitySpending ?? 0;
+  const otherSpending = s?.totalOtherSpending ?? 0;
   const communityBreakdown = s?.communitySpendingBreakdown ?? [];
   const otherBreakdown = s?.otherSpendingBreakdown ?? [];
 
@@ -164,11 +165,13 @@ export default function PersonalFinanceDashboard() {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[COLORS.primary]} tintColor={COLORS.primary} />}
     >
+      <ScreenLoadError keys={['personal-finance-dashboard', 'personal-finance-bills', 'personal-finance-goals', 'personal-finance-installments']} />
+
       {/* ── Greeting ── */}
       <View style={styles.greetingRow}>
         <View>
           <Text style={styles.greetingName}>Hi, {user?.fullName?.split(' ')[0] || user?.name || 'there'} 👋</Text>
-          <Text style={styles.greetingPeriod}>October 2026 overview</Text>
+          <Text style={styles.greetingPeriod}>Monthly overview</Text>
         </View>
         <TouchableOpacity
           style={styles.settingsBtn}
@@ -183,19 +186,19 @@ export default function PersonalFinanceDashboard() {
         <View style={[styles.summaryCard, { borderTopColor: '#10B981' }]}>
           <Text style={styles.summaryCardLabel}>Income</Text>
           <Text style={[styles.summaryCardAmount, { color: '#10B981' }]}>
-            {formatCurrency(s?.totalIncome ?? 97000)}
+            {formatCurrency(s?.totalIncome ?? 0)}
           </Text>
         </View>
         <View style={[styles.summaryCard, { borderTopColor: '#EF4444' }]}>
           <Text style={styles.summaryCardLabel}>Expenses</Text>
           <Text style={[styles.summaryCardAmount, { color: '#EF4444' }]}>
-            {formatCurrency(s?.totalExpenses ?? 19189)}
+            {formatCurrency(s?.totalExpenses ?? 0)}
           </Text>
         </View>
         <View style={[styles.summaryCard, { borderTopColor: COLORS.primary }]}>
           <Text style={styles.summaryCardLabel}>Savings</Text>
           <Text style={[styles.summaryCardAmount, { color: COLORS.primary }]}>
-            {formatCurrency(s?.netSavings ?? 77811)}
+            {formatCurrency(s?.netSavings ?? 0)}
           </Text>
         </View>
       </View>
@@ -204,15 +207,15 @@ export default function PersonalFinanceDashboard() {
       <View style={styles.netWorthCard}>
         <View style={styles.netWorthLeft}>
           <Text style={styles.netWorthLabel}>Net Worth</Text>
-          <Text style={styles.netWorthValue}>{formatCurrency(s?.netWorth ?? 74150)}</Text>
+          <Text style={styles.netWorthValue}>{formatCurrency(s?.netWorth ?? 0)}</Text>
           <View style={styles.netWorthSub}>
             <Text style={styles.netWorthSubText}>
-              Assets {formatCurrency(s?.totalAssets ?? 92550)} • Liabilities {formatCurrency(s?.totalLiabilities ?? 18400)}
+              Assets {formatCurrency(s?.totalAssets ?? 0)} • Liabilities {formatCurrency(s?.totalLiabilities ?? 0)}
             </Text>
           </View>
         </View>
         <View style={styles.savingsRateCircle}>
-          <Text style={styles.savingsRateValue}>{s?.savingsRate ?? 80}%</Text>
+          <Text style={styles.savingsRateValue}>{s?.savingsRate ?? 0}%</Text>
           <Text style={styles.savingsRateLabel}>Saved</Text>
         </View>
       </View>
@@ -232,7 +235,7 @@ export default function PersonalFinanceDashboard() {
             <Ionicons name="pie-chart-outline" size={16} color={COLORS.primary} />
             <Text style={styles.sectionTitle}>Spending Breakdown</Text>
           </View>
-          <Text style={styles.sectionSub}>Total: {formatCurrency(s?.totalExpenses ?? 19189)}</Text>
+          <Text style={styles.sectionSub}>Total: {formatCurrency(s?.totalExpenses ?? 0)}</Text>
         </View>
 
         {/* Tab Switcher */}

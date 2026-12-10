@@ -1,20 +1,14 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, ActivityIndicator
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { RADIUS, SHADOWS, FONTS } from "@/constants/config";
-
-// ── Seed Data ─────────────────────────────────────────────────────────────────
-
-const ONCOLOGISTS = [
-  { id: "o1", name: "Dr. Vikram Desai", specialty: "Medical Oncology", exp: 18, rating: 4.9, fee: 800, hospital: "Apollo Cancer Centre", nextSlot: "Tomorrow 11:00 AM", secondOpinion: true },
-  { id: "o2", name: "Dr. Kavita Sharma", specialty: "Surgical Oncology", exp: 22, rating: 4.8, fee: 900, hospital: "Yashoda Cancer Hospital", nextSlot: "24 Oct 2026", secondOpinion: true },
-  { id: "o3", name: "Dr. Arun Nair", specialty: "Radiation Oncology", exp: 15, rating: 4.7, fee: 750, hospital: "HCG Cancer Centre", nextSlot: "Today 5:30 PM", secondOpinion: false },
-  { id: "o4", name: "Dr. Priya Mehta", specialty: "Gynecological Oncology", exp: 12, rating: 4.8, fee: 700, hospital: "Basavatarakam Indo American Cancer Hospital", nextSlot: "25 Oct 2026", secondOpinion: true },
-];
+import { healthService } from "@/services/healthService";
+import { LoadFailed } from "@/components/common/LoadFailed";
+import type { DoctorDto, CareJourneyDto } from "@/types/health";
 
 const CANCER_TYPES = [
   { name: "Breast Cancer", icon: "ribbon", color: "#DB2777", bg: "#FCE7F3" },
@@ -27,32 +21,6 @@ const CANCER_TYPES = [
   { name: "Bone Sarcoma", icon: "accessibility", color: "#0D9488", bg: "#CCFBF1" },
 ];
 
-interface OncologyJourneyStep {
-  id: string;
-  stage: string;
-  label: string;
-  detail: string;
-  completed: boolean;
-  date?: string;
-}
-
-const ONCOLOGY_JOURNEY: OncologyJourneyStep[] = [
-  { id: "s1", stage: "DIAGNOSIS", label: "Diagnosis Confirmed", detail: "Biopsy / pathology report received", completed: true, date: "5 Sep 2026" },
-  { id: "s2", stage: "STAGING", label: "Cancer Staging", detail: "Stage II — localised, nodes involved", completed: true, date: "12 Sep 2026" },
-  { id: "s3", stage: "SECOND_OPINION", label: "Second Opinion", detail: "Confirmed staging with Dr. Vikram Desai", completed: true, date: "18 Sep 2026" },
-  { id: "s4", stage: "TREATMENT_PLAN", label: "Treatment Plan Ready", detail: "4 cycles chemo + radiation therapy", completed: true, date: "22 Sep 2026" },
-  { id: "s5", stage: "TREATMENT", label: "Treatment In Progress", detail: "Cycle 2 of 4 — Next: 30 Oct 2026", completed: false },
-  { id: "s6", stage: "RESPONSE_EVAL", label: "Response Evaluation", detail: "Mid-treatment CT scan & blood markers", completed: false },
-  { id: "s7", stage: "FOLLOWUP", label: "Follow-up & Remission", detail: "Ongoing surveillance", completed: false },
-];
-
-const CHEMO_SCHEDULE = [
-  { cycle: 1, date: "6 Oct 2026", status: "Completed", drug: "Paclitaxel + Carboplatin" },
-  { cycle: 2, date: "27 Oct 2026", status: "Upcoming", drug: "Paclitaxel + Carboplatin" },
-  { cycle: 3, date: "17 Nov 2026", status: "Scheduled", drug: "Paclitaxel + Carboplatin" },
-  { cycle: 4, date: "8 Dec 2026", status: "Scheduled", drug: "Paclitaxel + Carboplatin" },
-];
-
 const SUPPORT_RESOURCES = [
   { title: "Can Survive Foundation", desc: "Peer support groups for cancer patients", icon: "heart", color: "#DB2777" },
   { title: "National Cancer Helpline", desc: "1800-180-4104 — Free, 24×7", icon: "call", color: "#059669" },
@@ -60,17 +28,40 @@ const SUPPORT_RESOURCES = [
   { title: "Palliative Care Network", desc: "Pain management & quality of life", icon: "medkit", color: "#7C3AED" },
 ];
 
-// ── Component ─────────────────────────────────────────────────────────────────
-
 type Tab = "specialists" | "journey" | "second_opinion" | "support";
 
 export default function CancerCareScreen() {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("specialists");
-  const [journey, setJourney] = useState(ONCOLOGY_JOURNEY);
+  const [oncologists, setOncologists] = useState<DoctorDto[]>([]);
+  const [journeys, setJourneys] = useState<CareJourneyDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [showJourney, setShowJourney] = useState(false);
   const [soType, setSoType] = useState("");
-  const [soSubmitted, setSoSubmitted] = useState(false);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const [docs, careJourneys] = await Promise.all([
+        healthService.getDoctors(),
+        healthService.getCareJourneys().catch(() => [] as CareJourneyDto[]),
+      ]);
+      setOncologists(
+        docs.filter(d => `${d.specialty} ${d.about ?? ""}`.toLowerCase().includes("oncol"))
+      );
+      setJourneys(careJourneys);
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   return (
     <View style={styles.container}>
@@ -112,7 +103,16 @@ export default function CancerCareScreen() {
           </View>
 
           <Text style={styles.sectionLabel}>Oncology Specialists</Text>
-          {ONCOLOGISTS.map(doc => (
+          {loading ? (
+            <ActivityIndicator size="large" color="#7C3AED" style={{ marginTop: 24 }} />
+          ) : failed ? (
+            <LoadFailed onRetry={loadData} message="Could not load oncology specialists." />
+          ) : oncologists.length === 0 ? (
+            <View style={styles.journeyStartCard}>
+              <Text style={styles.journeyStartTitle}>No oncology specialists listed yet</Text>
+              <Text style={styles.journeyStartDesc}>Browse all doctors from the Health Hub.</Text>
+            </View>
+          ) : oncologists.map(doc => (
             <View key={doc.id} style={styles.doctorCard}>
               <View style={styles.doctorHeader}>
                 <View style={styles.avatarWrap}>
@@ -120,18 +120,17 @@ export default function CancerCareScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.doctorName}>{doc.name}</Text>
-                  <Text style={styles.doctorSpec}>{doc.specialty} · {doc.exp} yrs</Text>
-                  <Text style={styles.doctorHospital}>{doc.hospital}</Text>
+                  <Text style={styles.doctorSpec}>{doc.specialty} · {doc.experienceYears} yrs</Text>
+                  <Text style={styles.doctorHospital}>{doc.clinicName || "Community Health Network"}</Text>
                 </View>
                 <Text style={styles.ratingBadge}>⭐ {doc.rating}</Text>
               </View>
               <View style={styles.doctorBadges}>
-                {doc.secondOpinion && <View style={styles.soBadge}><Text style={styles.soBadgeText}>Second Opinion</Text></View>}
-                <Text style={styles.nextSlot}>🕐 {doc.nextSlot}</Text>
+                <Text style={styles.nextSlot}>🕐 {doc.availableSlots?.[0] || "Check slots"}</Text>
               </View>
               <View style={styles.doctorFooter}>
-                <Text style={styles.feeText}>₹{doc.fee} / consult</Text>
-                <TouchableOpacity onPress={() => Alert.alert("Book Consultation", `Booking with ${doc.name}\n${doc.specialty}\n\nNext slot: ${doc.nextSlot}\n\nConfirmation SMS will be sent.`)} style={styles.bookBtn}>
+                <Text style={styles.feeText}>₹{doc.consultationFee} / consult</Text>
+                <TouchableOpacity onPress={() => router.push(`/health/book/${doc.id}` as any)} style={styles.bookBtn}>
                   <Text style={styles.bookBtnText}>Book</Text>
                 </TouchableOpacity>
               </View>
@@ -147,42 +146,24 @@ export default function CancerCareScreen() {
             <View style={styles.journeyStartCard}>
               <Ionicons name="git-merge" size={48} color="#7C3AED" />
               <Text style={styles.journeyStartTitle}>Track Oncology Care Journey</Text>
-              <Text style={styles.journeyStartDesc}>Monitor your cancer treatment stages — from diagnosis to remission. Includes chemo schedule, response evaluations, and follow-ups.</Text>
+              <Text style={styles.journeyStartDesc}>Monitor your treatment stages, follow-ups, and care tasks from your Health Vault.</Text>
               <TouchableOpacity style={styles.primaryBtn} onPress={() => setShowJourney(true)}>
                 <Text style={styles.primaryBtnText}>View My Journey</Text>
               </TouchableOpacity>
             </View>
+          ) : journeys.length === 0 ? (
+            <View style={styles.journeyStartCard}>
+              <Text style={styles.journeyStartTitle}>No care journey synced yet</Text>
+              <Text style={styles.journeyStartDesc}>Your active oncology care milestones will appear here once linked by your physician.</Text>
+            </View>
           ) : (
             <>
-              <Text style={styles.sectionLabel}>Oncology Care Journey</Text>
-              {journey.map((step, i) => (
-                <View key={step.id} style={styles.journeyItem}>
-                  <View style={styles.journeyLeft}>
-                    <View style={[styles.journeyDot, step.completed && styles.journeyDotDone]}>
-                      {step.completed && <Ionicons name="checkmark" size={12} color="#FFFFFF" />}
-                    </View>
-                    {i < journey.length - 1 && <View style={[styles.journeyLine, step.completed && styles.journeyLineDone]} />}
-                  </View>
-                  <View style={[styles.journeyContent, !step.completed && styles.journeyContentPending]}>
-                    <Text style={[styles.journeyLabel, !step.completed && styles.journeyLabelPending]}>{step.label}</Text>
-                    <Text style={styles.journeyDetail}>{step.detail}</Text>
-                    {step.date && <Text style={styles.journeyDate}>{step.date}</Text>}
-                  </View>
-                </View>
-              ))}
-
-              <Text style={styles.sectionLabel}>Chemotherapy Schedule</Text>
-              {CHEMO_SCHEDULE.map((c, i) => (
-                <View key={i} style={styles.chemoCard}>
-                  <View style={[styles.cycleBadge, { backgroundColor: c.status === "Completed" ? "#D1FAE5" : c.status === "Upcoming" ? "#FEF3C7" : "#F1F5F9" }]}>
-                    <Text style={[styles.cycleText, { color: c.status === "Completed" ? "#059669" : c.status === "Upcoming" ? "#D97706" : "#64748B" }]}>Cycle {c.cycle}</Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.chemoDate}>{c.date}</Text>
-                    <Text style={styles.chemoDrug}>{c.drug}</Text>
-                  </View>
-                  <View style={[styles.chemoStatus, { backgroundColor: c.status === "Completed" ? "#D1FAE5" : c.status === "Upcoming" ? "#FEF3C7" : "#F1F5F9" }]}>
-                    <Text style={[styles.chemoStatusText, { color: c.status === "Completed" ? "#059669" : c.status === "Upcoming" ? "#D97706" : "#64748B" }]}>{c.status}</Text>
+              <Text style={styles.sectionLabel}>Active Care Journeys</Text>
+              {journeys.map((j) => (
+                <View key={j.id} style={styles.journeyItem}>
+                  <View style={styles.journeyContent}>
+                    <Text style={styles.journeyLabel}>{j.doctorName} ({j.doctorSpecialty})</Text>
+                    <Text style={styles.journeyDetail}>Stage: {j.currentStage} • {j.appointmentTime}</Text>
                   </View>
                 </View>
               ))}
@@ -194,9 +175,7 @@ export default function CancerCareScreen() {
       {/* ── Tab: Second Opinion ─────────────────────────────────────────────── */}
       {tab === "second_opinion" && (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollContent}>
-          {!soSubmitted ? (
             <>
-              {/* Expert Panel CTA — Navya / Tata Memorial style */}
               <View style={styles.expertPanelCard}>
                 <View style={styles.expertPanelHeader}>
                   <View style={styles.expertPanelIconWrap}>
@@ -204,44 +183,14 @@ export default function CancerCareScreen() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.expertPanelTitle}>Expert Tumor Board Opinion</Text>
-                    <Text style={styles.expertPanelSub}>In partnership with Tata Memorial Centre & National Cancer Grid</Text>
+                    <Text style={styles.expertPanelSub}>Attach diagnostic reports for oncology review</Text>
                   </View>
-                  <View style={styles.expertTurnaroundBadge}>
-                    <Text style={styles.expertTurnaroundText}>1–3 Days</Text>
-                  </View>
-                </View>
-
-                <View style={styles.expertSteps}>
-                  {[
-                    { step: "1", title: "Submit Reports", desc: "Upload your biopsy, scan & pathology reports" },
-                    { step: "2", title: "Expert Review", desc: "Tumor board of 3–5 oncologists analyze your case" },
-                    { step: "3", title: "Receive Opinion", desc: "Personalised Expert Opinion Report in 1–3 days" },
-                  ].map(s => (
-                    <View key={s.step} style={styles.expertStep}>
-                      <View style={styles.expertStepNum}>
-                        <Text style={styles.expertStepNumText}>{s.step}</Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.expertStepTitle}>{s.title}</Text>
-                        <Text style={styles.expertStepDesc}>{s.desc}</Text>
-                      </View>
-                    </View>
-                  ))}
                 </View>
 
                 <TouchableOpacity style={styles.expertSubmitBtn} onPress={() => router.push("/health/records" as any)} activeOpacity={0.85}>
                   <Ionicons name="cloud-upload" size={16} color="#FFFFFF" />
-                  <Text style={styles.expertSubmitBtnText}>Submit Reports for Expert Review</Text>
+                  <Text style={styles.expertSubmitBtnText}>Upload Reports in Health Vault</Text>
                 </TouchableOpacity>
-                <Text style={styles.expertNote}>Your dedicated patient advocate will guide you through the process.</Text>
-              </View>
-
-              <View style={styles.soInfoBanner}>
-                <Ionicons name="chatbubbles" size={24} color="#7C3AED" />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.soInfoTitle}>Why get a Second Opinion?</Text>
-                  <Text style={styles.soInfoDesc}>25% of cancer diagnoses benefit from a second expert review. It's your right — and often covered by insurance.</Text>
-                </View>
               </View>
 
               <Text style={styles.sectionLabel}>Select Cancer Type</Text>
@@ -254,8 +203,10 @@ export default function CancerCareScreen() {
                 ))}
               </View>
 
-              <Text style={styles.sectionLabel}>Available for Second Opinion</Text>
-              {ONCOLOGISTS.filter(d => d.secondOpinion).map(doc => (
+              <Text style={styles.sectionLabel}>Available Specialists</Text>
+              {oncologists.length === 0 ? (
+                <Text style={styles.journeyStartDesc}>No oncology specialists currently connected for second opinion.</Text>
+              ) : oncologists.map(doc => (
                 <View key={doc.id} style={styles.doctorCard}>
                   <View style={styles.doctorHeader}>
                     <View style={styles.avatarWrap}>
@@ -263,33 +214,17 @@ export default function CancerCareScreen() {
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.doctorName}>{doc.name}</Text>
-                      <Text style={styles.doctorSpec}>{doc.specialty} · {doc.hospital}</Text>
+                      <Text style={styles.doctorSpec}>{doc.specialty} · {doc.clinicName || "Community Health Network"}</Text>
                     </View>
                     <Text style={styles.ratingBadge}>⭐ {doc.rating}</Text>
                   </View>
-                  <TouchableOpacity style={styles.soRequestBtn} onPress={() => {
-                    if (!soType) { Alert.alert("Select Cancer Type", "Please choose the cancer type above first."); return; }
-                    Alert.alert("Second Opinion Requested", `Your request has been sent to ${doc.name}.\n\nThey will review your existing reports and contact you within 24–48 hours.\n\nCancer type: ${soType}`, [{ text: "OK", onPress: () => setSoSubmitted(true) }]);
-                  }} activeOpacity={0.85}>
+                  <TouchableOpacity style={styles.soRequestBtn} onPress={() => router.push(`/health/book/${doc.id}` as any)} activeOpacity={0.85}>
                     <Ionicons name="chatbubble-ellipses" size={16} color="#FFFFFF" />
-                    <Text style={styles.soRequestBtnText}>Request Second Opinion</Text>
+                    <Text style={styles.soRequestBtnText}>Book Consultation</Text>
                   </TouchableOpacity>
                 </View>
               ))}
             </>
-          ) : (
-            <View style={styles.soSuccessCard}>
-              <Ionicons name="checkmark-circle" size={56} color="#059669" />
-              <Text style={styles.soSuccessTitle}>Second Opinion Requested</Text>
-              <Text style={styles.soSuccessDesc}>The specialist will review your diagnosis and contact you within 24–48 hours. You can attach your existing reports from Health Vault.</Text>
-              <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: "#7C3AED" }]} onPress={() => router.push("/health/records")} activeOpacity={0.85}>
-                <Text style={styles.primaryBtnText}>Attach Reports from Vault</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setSoSubmitted(false)} style={{ alignItems: "center", paddingVertical: 12 }}>
-                <Text style={{ color: "#94A3B8", fontWeight: "600" }}>Request Another Opinion</Text>
-              </TouchableOpacity>
-            </View>
-          )}
         </ScrollView>
       )}
 

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View, Text, ScrollView, TouchableOpacity, ActivityIndicator,
   Platform, StatusBar, Linking, TextInput, Alert,
@@ -406,6 +407,7 @@ export default function PartnersScreen() {
           )}
         </ScrollView>
       )}
+      <ScreenLoadError keys={['coaching-sessions', 'partners']} />
     </View>
   );
 }

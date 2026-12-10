@@ -23,6 +23,7 @@ interface SubModule {
   label: string;
   route: string;
   icon?: IoniconsName;
+  moduleKey?: string;
 }
 
 interface Category {
@@ -50,11 +51,11 @@ export const DISCOVERY_CATEGORIES: Category[] = [
     group: 'COMMUNITY',
     description: 'Events, forum, governance, polls & notices',
     subModules: [
-      { label: 'Events', route: '/events', icon: 'calendar-outline' },
-      { label: 'Forum', route: '/forum', icon: 'chatbubbles-outline' },
-      { label: 'Governance', route: '/governance', icon: 'ribbon-outline' },
-      { label: 'Polls', route: '/polls', icon: 'stats-chart-outline' },
-      { label: 'Notices', route: '/notices', icon: 'newspaper-outline' },
+      { label: 'Events', route: '/events', icon: 'calendar-outline', moduleKey: 'EVENTS' },
+      { label: 'Forum', route: '/forum', icon: 'chatbubbles-outline', moduleKey: 'COMMUNITY_FEED' },
+      { label: 'Governance', route: '/governance', icon: 'ribbon-outline', moduleKey: 'GOVERNANCE' },
+      { label: 'Polls', route: '/polls', icon: 'stats-chart-outline', moduleKey: 'POLLS' },
+      { label: 'Notices', route: '/notices', icon: 'newspaper-outline', moduleKey: 'NOTICES' },
     ],
   },
   {
@@ -68,10 +69,10 @@ export const DISCOVERY_CATEGORIES: Category[] = [
     group: 'SPORTS_HEALTH',
     description: 'Tournaments, live scores, court booking & auction',
     subModules: [
-      { label: 'Tournaments', route: '/sports', icon: 'trophy-outline' },
-      { label: 'Live Scores', route: '/sports', icon: 'radio-outline' },
-      { label: 'Courts', route: '/facilities', icon: 'business-outline' },
-      { label: 'Auction', route: '/sports/auction', icon: 'hammer-outline' },
+      { label: 'Tournaments', route: '/sports', icon: 'trophy-outline', moduleKey: 'SPORTS' },
+      { label: 'Live Scores', route: '/sports', icon: 'radio-outline', moduleKey: 'SPORTS' },
+      { label: 'Courts', route: '/facilities', icon: 'business-outline', moduleKey: 'BOOKINGS' },
+      { label: 'Auction', route: '/sports/auction', icon: 'hammer-outline', moduleKey: 'SPORTS' },
     ],
   },
   {
@@ -85,10 +86,10 @@ export const DISCOVERY_CATEGORIES: Category[] = [
     group: 'FOOD_MARKET',
     description: 'Buy/sell listings, live auctions, deals & group buys',
     subModules: [
-      { label: 'Buy & Sell', route: '/marketplace', icon: 'pricetag-outline' },
-      { label: 'Auctions', route: '/auction', icon: 'hourglass-outline' },
-      { label: 'Deals', route: '/deals', icon: 'flame-outline' },
-      { label: 'Group Buying', route: '/group-buying', icon: 'cart-outline' },
+      { label: 'Buy & Sell', route: '/marketplace', icon: 'pricetag-outline', moduleKey: 'MARKETPLACE' },
+      { label: 'Auctions', route: '/auction', icon: 'hourglass-outline', moduleKey: 'MARKETPLACE' },
+      { label: 'Deals', route: '/deals', icon: 'flame-outline', moduleKey: 'COMMUNITY_OFFERS' },
+      { label: 'Group Buying', route: '/group-buying', icon: 'cart-outline', moduleKey: 'GROUP_BUYING' },
     ],
   },
   {
@@ -102,10 +103,10 @@ export const DISCOVERY_CATEGORIES: Category[] = [
     group: 'FOOD_MARKET',
     description: 'Food delivery, fresh kitchen subscriptions & home chefs',
     subModules: [
-      { label: 'Delivery', route: '/food', icon: 'bicycle-outline' },
-      { label: 'Fresh Kitchen', route: '/fresh-kitchen', icon: 'restaurant-outline' },
-      { label: 'Daily Basket', route: '/daily-basket', icon: 'basket-outline' },
-      { label: 'Home Chefs', route: '/food/home-chefs', icon: 'pizza-outline' },
+      { label: 'Delivery', route: '/food', icon: 'bicycle-outline', moduleKey: 'FOOD_OS' },
+      { label: 'Fresh Kitchen', route: '/fresh-kitchen', icon: 'restaurant-outline', moduleKey: 'FOOD_OS' },
+      { label: 'Daily Basket', route: '/daily-basket', icon: 'basket-outline', moduleKey: 'FOOD_OS' },
+      { label: 'Home Chefs', route: '/food/home-chefs', icon: 'pizza-outline', moduleKey: 'FOOD_OS' },
     ],
   },
   {
@@ -119,9 +120,9 @@ export const DISCOVERY_CATEGORIES: Category[] = [
     group: 'FOOD_MARKET',
     description: 'Community bazaar, organic wellness baskets & farm staples',
     subModules: [
-      { label: 'Bazaar', route: '/bazaar', icon: 'storefront-outline' },
-      { label: 'Wellness Basket', route: '/wellness-basket', icon: 'nutrition-outline' },
-      { label: 'Daily Basket', route: '/daily-basket', icon: 'basket-outline' },
+      { label: 'Bazaar', route: '/bazaar', icon: 'storefront-outline', moduleKey: 'MARKETPLACE' },
+      { label: 'Wellness Basket', route: '/wellness-basket', icon: 'nutrition-outline', moduleKey: 'FOOD_OS' },
+      { label: 'Daily Basket', route: '/daily-basket', icon: 'basket-outline', moduleKey: 'FOOD_OS' },
     ],
   },
   {
@@ -131,14 +132,14 @@ export const DISCOVERY_CATEGORIES: Category[] = [
     route: '/health',
     color: '#BE185D',
     bgColor: '#FDF2F8',
-    moduleKey: 'SAFETY',
+    moduleKey: 'HEALTH',
     group: 'SPORTS_HEALTH',
     description: 'Diagnostics, doctor appointments, emergency & healthguard',
     subModules: [
-      { label: 'Diagnostics', route: '/health', icon: 'medkit-outline' },
-      { label: 'HealthGuard', route: '/healthguard', icon: 'pulse-outline' },
-      { label: 'Emergency', route: '/emergency', icon: 'alert-circle-outline' },
-      { label: 'Records', route: '/health', icon: 'document-text-outline' },
+      { label: 'Diagnostics', route: '/health', icon: 'medkit-outline', moduleKey: 'HEALTH' },
+      { label: 'HealthGuard', route: '/healthguard', icon: 'pulse-outline', moduleKey: 'HEALTH' },
+      { label: 'Emergency', route: '/emergency', icon: 'alert-circle-outline', moduleKey: 'EMERGENCY' },
+      { label: 'Records', route: '/health', icon: 'document-text-outline', moduleKey: 'HEALTH' },
     ],
   },
   {
@@ -152,11 +153,11 @@ export const DISCOVERY_CATEGORIES: Category[] = [
     group: 'COMMUNITY',
     description: 'Home services, domestic staff, interiors & procurement',
     subModules: [
-      { label: 'Home Services', route: '/home-services', icon: 'hammer-outline' },
-      { label: 'Domestic Staff', route: '/services', icon: 'people-outline' },
-      { label: 'Interiors', route: '/interiors', icon: 'color-palette-outline' },
-      { label: 'Procurement', route: '/procurement', icon: 'cube-outline' },
-      { label: 'Pets', route: '/pets', icon: 'paw-outline' },
+      { label: 'Home Services', route: '/home-services', icon: 'hammer-outline', moduleKey: 'HOME_SERVICES' },
+      { label: 'Domestic Staff', route: '/services', icon: 'people-outline', moduleKey: 'HOME_SERVICES' },
+      { label: 'Interiors', route: '/interiors', icon: 'color-palette-outline', moduleKey: 'SERVICE_PLATFORM' },
+      { label: 'Procurement', route: '/procurement', icon: 'cube-outline', moduleKey: 'COMMUNITY_MGMT' },
+      { label: 'Pets', route: '/pets', icon: 'paw-outline', moduleKey: 'HOME_SERVICES' },
     ],
   },
   {
@@ -170,10 +171,10 @@ export const DISCOVERY_CATEGORIES: Category[] = [
     group: 'MOBILITY',
     description: 'Carpools, mobility, airport cabs & school bus telemetry',
     subModules: [
-      { label: 'Commute', route: '/commute', icon: 'car-sport-outline' },
-      { label: 'Mobility', route: '/mobility', icon: 'navigate-outline' },
-      { label: 'School Bus', route: '/school-bus', icon: 'bus-outline' },
-      { label: 'EV Bays', route: '/parking/ev-charging', icon: 'flash-outline' },
+      { label: 'Commute', route: '/commute', icon: 'car-sport-outline', moduleKey: 'TRIPS' },
+      { label: 'Mobility', route: '/mobility', icon: 'navigate-outline', moduleKey: 'TRIPS' },
+      { label: 'School Bus', route: '/school-bus', icon: 'bus-outline', moduleKey: 'VISITORS' },
+      { label: 'EV Bays', route: '/parking/ev-charging', icon: 'flash-outline', moduleKey: 'PARKING' },
     ],
   },
   {
@@ -187,10 +188,10 @@ export const DISCOVERY_CATEGORIES: Category[] = [
     group: 'MOBILITY',
     description: 'Curated experiences, flight deals, vehicle care & movies',
     subModules: [
-      { label: 'Experiences', route: '/experiences', icon: 'compass-outline' },
-      { label: 'Travel & Trips', route: '/trips', icon: 'airplane-outline' },
-      { label: 'Vehicle Care', route: '/vehicle-care', icon: 'build-outline' },
-      { label: 'Movies', route: '/movies', icon: 'film-outline' },
+      { label: 'Experiences', route: '/experiences', icon: 'compass-outline', moduleKey: 'EVENTS' },
+      { label: 'Travel & Trips', route: '/trips', icon: 'airplane-outline', moduleKey: 'TRIPS' },
+      { label: 'Vehicle Care', route: '/vehicle-care', icon: 'build-outline', moduleKey: 'HOME_SERVICES' },
+      { label: 'Movies', route: '/movies', icon: 'film-outline', moduleKey: 'ENTERTAINMENT' },
     ],
   },
   {
@@ -204,11 +205,11 @@ export const DISCOVERY_CATEGORIES: Category[] = [
     group: 'COMMUNITY',
     description: 'Gate passes, smart locks, guard desk & emergency SOS',
     subModules: [
-      { label: 'Visitors', route: '/visitors', icon: 'people-outline' },
-      { label: 'Access Control', route: '/access', icon: 'key-outline' },
-      { label: 'Guard Desk', route: '/guard', icon: 'shield-outline' },
-      { label: 'Safety Alerts', route: '/safety', icon: 'warning-outline' },
-      { label: 'Parking & EV', route: '/parking', icon: 'car-outline' },
+      { label: 'Visitors', route: '/visitors', icon: 'people-outline', moduleKey: 'VISITORS' },
+      { label: 'Access Control', route: '/access', icon: 'key-outline', moduleKey: 'VISITORS' },
+      { label: 'Guard Desk', route: '/guard', icon: 'shield-outline', moduleKey: 'GUARDS' },
+      { label: 'Safety Alerts', route: '/safety', icon: 'warning-outline', moduleKey: 'SAFETY' },
+      { label: 'Parking & EV', route: '/parking', icon: 'car-outline', moduleKey: 'PARKING' },
     ],
   },
   {
@@ -222,9 +223,9 @@ export const DISCOVERY_CATEGORIES: Category[] = [
     group: 'FINANCE_ACADEMY',
     description: 'Resident courses, certifications, job board & CPN network',
     subModules: [
-      { label: 'Courses', route: '/academy', icon: 'book-outline' },
-      { label: 'Job Board', route: '/jobs', icon: 'briefcase-outline' },
-      { label: 'Pro Network', route: '/cpn', icon: 'share-social-outline' },
+      { label: 'Courses', route: '/academy', icon: 'book-outline', moduleKey: 'ACADEMY' },
+      { label: 'Job Board', route: '/jobs', icon: 'briefcase-outline', moduleKey: 'JOBS' },
+      { label: 'Pro Network', route: '/cpn', icon: 'share-social-outline', moduleKey: 'JOBS' },
     ],
   },
   {
@@ -238,11 +239,11 @@ export const DISCOVERY_CATEGORIES: Category[] = [
     group: 'FINANCE_ACADEMY',
     description: 'Society dues, Mana Pay BBPS, investments, insurance & loans',
     subModules: [
-      { label: 'Society Dues', route: '/finance', icon: 'receipt-outline' },
-      { label: 'Mana Pay', route: '/bbps', icon: 'flash-outline' },
-      { label: 'Investments', route: '/mutual-funds', icon: 'trending-up-outline' },
-      { label: 'Insurance', route: '/insurance', icon: 'shield-outline' },
-      { label: 'Loans', route: '/loans', icon: 'cash-outline' },
+      { label: 'Society Dues', route: '/finance', icon: 'receipt-outline', moduleKey: 'FINANCE_MGMT' },
+      { label: 'Mana Pay', route: '/bbps', icon: 'flash-outline', moduleKey: 'PAYMENTS' },
+      { label: 'Investments', route: '/mutual-funds', icon: 'trending-up-outline', moduleKey: 'PERSONAL_FINANCE' },
+      { label: 'Insurance', route: '/insurance', icon: 'shield-outline', moduleKey: 'INSURANCE' },
+      { label: 'Loans', route: '/loans', icon: 'cash-outline', moduleKey: 'PERSONAL_FINANCE' },
     ],
   },
 ];
@@ -344,19 +345,24 @@ export default function DiscoverScreen() {
   const isGuard = hasRole('GUARD', 'SECURITY');
   const isVendor = hasRole('VENDOR');
 
-  // Filter 12 categories by enabled modules & group filter
+  // Filter 12 categories and their sub-module pills by enabled modules & group filter
   const visibleCategories = useMemo(() => {
     return DISCOVERY_CATEGORIES.filter((c) => {
       // Module check
-      const moduleAllowed = isSuperAdmin || !c.moduleKey || hasModule(c.moduleKey);
+      const moduleAllowed = !c.moduleKey || hasModule(c.moduleKey);
       if (!moduleAllowed) return false;
 
       // Group check
       if (selectedGroup !== 'ALL' && c.group !== selectedGroup) return false;
 
       return true;
-    });
-  }, [hasModule, isSuperAdmin, user?.enabledModules, selectedGroup]);
+    }).map((c) => ({
+      ...c,
+      subModules: c.subModules.filter(
+        (sub) => !sub.moduleKey || hasModule(sub.moduleKey),
+      ),
+    }));
+  }, [hasModule, user?.enabledModules, selectedGroup]);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: palette.dockBg }]} edges={['top']}>

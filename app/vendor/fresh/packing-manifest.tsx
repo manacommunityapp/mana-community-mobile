@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert
+  View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, ActivityIndicator
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SHADOWS } from '@/constants/config';
 import { freshVendorService } from '@/services/freshVendorService';
+import { LoadFailed } from '@/components/common/LoadFailed';
 
 interface ManifestStop {
   id: string;
@@ -17,37 +18,43 @@ interface ManifestStop {
   packed: boolean;
 }
 
-const STOPS: ManifestStop[] = [
-  { id: '1', tower: 'Tower 4', flat: '802', resident: 'Ananya Sharma', items: ['Papaya Bowl x 2', 'Idli Batter 1L'], packed: true },
-  { id: '2', tower: 'Tower 4', flat: '1105', resident: 'Vikram Joshi', items: ['Athlete Fuel Bowl x 1'], packed: true },
-  { id: '3', tower: 'Tower 7', flat: '304', resident: 'Kavitha Rao', items: ['Orange Juice 500ml'], packed: false },
-  { id: '4', tower: 'Tower 9', flat: '1401', resident: 'Sunil Nair', items: ['Ragi Dosa Batter 1L'], packed: false }
-];
-
 export default function FreshPackingManifestScreen() {
   const router = useRouter();
-  const [stops, setStops] = useState<ManifestStop[]>(STOPS);
+  const [stops, setStops] = useState<ManifestStop[]>([]);
+  const [communityTitle, setCommunityTitle] = useState('');
+  const [routeCode, setRouteCode] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     loadManifest();
   }, []);
 
   const loadManifest = async () => {
+    setLoading(true);
+    setFailed(false);
     try {
       const manifest = await freshVendorService.getDailyManifest('v-kitchen-01');
-      if (manifest && Array.isArray(manifest.stops) && manifest.stops.length > 0) {
+      if (manifest && Array.isArray(manifest.stops)) {
         setStops(manifest.stops);
+      } else {
+        setStops([]);
       }
+      setCommunityTitle(manifest?.communityTitle || 'Morning Delivery Manifest');
+      setRouteCode(manifest?.routeCode || 'Live Dispatch Schedule');
     } catch {
-      // Keep initial fallback stops
+      setFailed(true);
+    } finally {
+      setLoading(false);
     }
   };
 
   const togglePacked = (id: string) => {
-    setStops(stops.map(s => s.id === id ? { ...s, packed: !s.packed } : s));
+    setStops(prev => prev.map(s => s.id === id ? { ...s, packed: !s.packed } : s));
   };
 
   const packedCount = stops.filter(s => s.packed).length;
+  const progressPct = stops.length > 0 ? (packedCount / stops.length) * 100 : 0;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -66,17 +73,28 @@ export default function FreshPackingManifestScreen() {
 
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
         <View style={styles.summaryCard}>
-          <Text style={styles.communityTitle}>Prestige Lakeside Habitat</Text>
-          <Text style={styles.routeCode}>RUN-20261104-PL01 • Chilled Morning Run</Text>
+          <Text style={styles.communityTitle}>{communityTitle || 'Morning Delivery Manifest'}</Text>
+          <Text style={styles.routeCode}>{routeCode || 'Live Dispatch Schedule'}</Text>
           <View style={styles.progressBar}>
-            <View style={[styles.progressFill, { width: `${(packedCount / stops.length) * 100}%` }]} />
+            <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
           </View>
           <Text style={styles.progressText}>{packedCount} of {stops.length} bags packed</Text>
         </View>
 
         <Text style={styles.sectionTitle}>Doorstep Drops (Sorted by Tower)</Text>
 
-        {stops.map(stop => (
+        {loading && stops.length === 0 ? (
+          <ActivityIndicator size="large" color="#0284C7" style={{ marginTop: 32 }} />
+        ) : failed && stops.length === 0 ? (
+          <LoadFailed onRetry={loadManifest} message="Could not load packing manifest." />
+        ) : stops.length === 0 ? (
+          <View style={{ alignItems: 'center', paddingVertical: 36 }}>
+            <Ionicons name="cube-outline" size={40} color="#94A3B8" />
+            <Text style={{ fontSize: 15, fontWeight: '700', color: '#334155', marginTop: 10 }}>
+              No stops in today's manifest
+            </Text>
+          </View>
+        ) : stops.map(stop => (
           <TouchableOpacity
             key={stop.id}
             style={[styles.stopCard, stop.packed ? styles.stopCardDone : styles.stopCardPending]}

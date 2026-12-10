@@ -37,82 +37,41 @@ export interface GoldBuyResult {
   amount: number;
 }
 
-const FALLBACK_PRICE: GoldPrice = {
-  per_gram_22k: 6850,
-  per_gram_24k: 7450,
-  change_pct_24h: 0.42,
-  updated_at: new Date().toISOString(),
-};
-
-const FALLBACK_HOLDING: GoldHolding = {
-  id: 'holding-1',
-  grams: 2.5,
-  purity: '24K',
-  avg_buy_price: 7100,
-  current_value: 7450 * 2.5,
-  unrealised_pnl: (7450 - 7100) * 2.5,
-  unrealised_pnl_pct: ((7450 - 7100) / 7100) * 100,
-};
-
-const FALLBACK_HISTORY: GoldTransaction[] = [
-  { id: 'gt-1', type: 'BUY', grams: 1.5, price_per_gram: 7200, amount: 10800, purity: '24K', status: 'COMPLETED', created_at: new Date(Date.now() - 15 * 86400000).toISOString() },
-  { id: 'gt-2', type: 'BUY', grams: 1.0, price_per_gram: 6950, amount: 6950, purity: '24K', status: 'COMPLETED', created_at: new Date(Date.now() - 45 * 86400000).toISOString() },
-];
-
 export const goldService = {
   async getPrice(): Promise<GoldPrice> {
-    try {
-      const { data: d } = await apiClient.get<GoldPrice>('/v1/gold/price');
-      if (d?.per_gram_24k) return d;
-    } catch {}
-    return FALLBACK_PRICE;
+    const { data: d } = await apiClient.get<GoldPrice>('/v1/gold/price');
+    return d;
   },
 
   async getHoldings(): Promise<GoldHolding[]> {
-    try {
-      const { data: d } = await apiClient.get<GoldHolding[]>('/v1/gold/holdings');
-      if (Array.isArray(d)) return d;
-    } catch {}
-    return [FALLBACK_HOLDING];
+    const { data: d } = await apiClient.get<GoldHolding[]>('/v1/gold/holdings');
+    return Array.isArray(d) ? d : [];
   },
 
   async getHistory(): Promise<GoldTransaction[]> {
-    try {
-      const { data: d } = await apiClient.get<GoldTransaction[]>('/v1/gold/transactions');
-      if (Array.isArray(d)) return d;
-    } catch {}
-    return FALLBACK_HISTORY;
+    const { data: d } = await apiClient.get<GoldTransaction[]>('/v1/gold/transactions');
+    return Array.isArray(d) ? d : [];
   },
 
   async buy(amountInr: number, purity: '22K' | '24K'): Promise<GoldBuyResult> {
-    try {
-      const { data: d } = await apiClient.post<GoldBuyResult>('/v1/gold/buy', {
-        amount_inr: amountInr,
-        purity,
-      });
-      if (d?.upi_intent_url) return d;
-    } catch {}
-    const price = purity === '24K' ? FALLBACK_PRICE.per_gram_24k : FALLBACK_PRICE.per_gram_22k;
-    const grams = amountInr / price;
-    const tr = `MANA-GOLD-${Date.now()}`;
-    return {
-      upi_intent_url: `upi://pay?pa=gold@setu&pn=Mana+Digital+Gold&am=${amountInr.toFixed(2)}&cu=INR&tr=${tr}&tn=Digital+Gold+Purchase`,
-      phone_pe_url: `phonepe://pay?pa=gold@setu&pn=Mana+Digital+Gold&am=${amountInr.toFixed(2)}&cu=INR&tr=${tr}`,
-      transaction_ref: tr,
-      grams: Math.round(grams * 1000) / 1000,
-      amount: amountInr,
-    };
+    const { data: d } = await apiClient.post<GoldBuyResult>('/v1/gold/buy', {
+      amount_inr: amountInr,
+      purity,
+    });
+    if (!d?.upi_intent_url) {
+      throw new Error('Gold purchase could not be initiated: server did not return a payment intent.');
+    }
+    return d;
   },
 
   async sell(grams: number, purity: '22K' | '24K'): Promise<{ transaction_ref: string; amount: number }> {
-    try {
-      const { data: d } = await apiClient.post<{ transaction_ref: string; amount: number }>('/v1/gold/sell', {
-        grams,
-        purity,
-      });
-      if (d?.transaction_ref) return d;
-    } catch {}
-    const price = purity === '24K' ? FALLBACK_PRICE.per_gram_24k : FALLBACK_PRICE.per_gram_22k;
-    return { transaction_ref: `MANA-GOLD-SELL-${Date.now()}`, amount: Math.round(grams * price) };
+    const { data: d } = await apiClient.post<{ transaction_ref: string; amount: number }>('/v1/gold/sell', {
+      grams,
+      purity,
+    });
+    if (!d?.transaction_ref) {
+      throw new Error('Gold sale could not be completed: server did not return a transaction reference.');
+    }
+    return d;
   },
 };

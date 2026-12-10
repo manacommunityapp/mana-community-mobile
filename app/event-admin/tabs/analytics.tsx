@@ -1,21 +1,31 @@
 import { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet,
-  ScrollView, RefreshControl,
+  ScrollView, RefreshControl, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import { EVENT_ADMIN_COLORS } from '@/constants/eventAdminTheme';
 import { eventAdminService, type EventAnalyticsData } from '@/services/eventAdminService';
+import { LoadFailed } from '@/components/common/LoadFailed';
 
 export default function EventAnalyticsScreen() {
   const [data, setData] = useState<EventAnalyticsData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = async () => {
-    const d = await eventAdminService.getAnalytics();
-    setData(d);
+    setFailed(false);
+    try {
+      const d = await eventAdminService.getAnalytics();
+      setData(d);
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => { load(); }, []);
@@ -26,7 +36,20 @@ export default function EventAnalyticsScreen() {
     setRefreshing(false);
   };
 
-  if (!data) return <View style={s.container} />;
+  if (loading) {
+    return (
+      <SafeAreaView style={s.container} edges={['top']}>
+        <ActivityIndicator size="large" color={EVENT_ADMIN_COLORS.accent} style={{ marginTop: 48 }} />
+      </SafeAreaView>
+    );
+  }
+  if (failed || !data) {
+    return (
+      <SafeAreaView style={s.container} edges={['top']}>
+        <LoadFailed onRetry={load} message="Could not load event analytics." />
+      </SafeAreaView>
+    );
+  }
 
   const maxTypeCount = Math.max(...data.eventsByType.map(d => d.count), 1);
   const maxRegCount = Math.max(...data.registrationsByMonth.map(d => d.count), 1);

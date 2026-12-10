@@ -1,305 +1,132 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  FlatList,
-  Alert,
-} from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Header } from '@/components/common/Header';
-import { COLORS, SHADOWS, RADIUS, FONTS } from '@/constants/config';
-import type { ContractorCrewWorker } from '@/services/biometricAccessService';
+import { LoadFailed } from '@/components/common/LoadFailed';
+import { SHADOWS } from '@/constants/config';
+import { crewService, type CrewRoster, type PunchDirection } from '@/services/crewService';
+import { t } from '@/utils/i18n';
 
-const MOCK_AGENCIES = [
-  { id: 1, name: 'Apex Facility Solutions Pvt Ltd', quota: '18 / 20 Heads', category: 'Housekeeping' },
-  { id: 2, name: 'G4S Global Security Services', quota: '14 / 15 Heads', category: 'Security' },
-  { id: 3, name: 'VoltMaster MEP Maintenance', quota: '8 / 8 Heads', category: 'Engineering' },
-];
+const QUERY_KEY = ['guard', 'crew'];
 
-const INITIAL_WORKERS: ContractorCrewWorker[] = [
-  {
-    id: 101,
-    agencyId: 1,
-    agencyName: 'Apex Facility Solutions',
-    fullName: 'Sunita Devi',
-    workerCode: 'APX-882',
-    category: 'Housekeeper (Lead)',
-    shiftName: 'Morning Shift (07:00 - 15:30)',
-    status: 'PRESENT',
-    lastPunchTime: '07:02 AM Today',
-  },
-  {
-    id: 102,
-    agencyId: 1,
-    agencyName: 'Apex Facility Solutions',
-    fullName: 'Ramesh Pawar',
-    workerCode: 'APX-884',
-    category: 'Housekeeper',
-    shiftName: 'Morning Shift (07:00 - 15:30)',
-    status: 'PRESENT',
-    lastPunchTime: '07:11 AM Today',
-  },
-  {
-    id: 103,
-    agencyId: 1,
-    agencyName: 'Apex Facility Solutions',
-    fullName: 'Manoj Kumar',
-    workerCode: 'APX-889',
-    category: 'Waste Disposal',
-    shiftName: 'Morning Shift (07:00 - 15:30)',
-    status: 'ABSENT',
-  },
-  {
-    id: 104,
-    agencyId: 1,
-    agencyName: 'Apex Facility Solutions',
-    fullName: 'Kavita Shinde',
-    workerCode: 'APX-893',
-    category: 'Housekeeper',
-    shiftName: 'Morning Shift (07:00 - 15:30)',
-    status: 'PRESENT',
-    lastPunchTime: '07:15 AM Today',
-  },
-];
+const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-export default function ContractorCrewClockInScreen() {
+export default function ContractorCrewScreen() {
   const router = useRouter();
-  const [selectedAgencyId, setSelectedAgencyId] = useState<number>(1);
-  const [workers, setWorkers] = useState<ContractorCrewWorker[]>(INITIAL_WORKERS);
+  const queryClient = useQueryClient();
+  const [agencyId, setAgencyId] = useState<number | null>(null);
 
-  const toggleWorkerStatus = (id: number) => {
-    setWorkers((prev) =>
-      prev.map((w) =>
-        w.id === id
-          ? {
-              ...w,
-              status: w.status === 'PRESENT' ? 'ABSENT' : 'PRESENT',
-              lastPunchTime: w.status === 'ABSENT' ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : undefined,
-            }
-          : w
-      )
-    );
-  };
+  const { data, isLoading, isError, refetch } = useQuery<CrewRoster>({
+    queryKey: QUERY_KEY,
+    queryFn: () => crewService.getRoster(),
+  });
 
-  const handleBulkClockIn = () => {
-    setWorkers((prev) =>
-      prev.map((w) => ({
-        ...w,
-        status: 'PRESENT',
-        lastPunchTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      }))
-    );
-    Alert.alert('Crew Clock-In Completed', 'Verified entire crew roster against contractor agency headcount quota.');
-  };
+  const punch = useMutation({
+    mutationFn: ({ ids, direction }: { ids: number[]; direction: PunchDirection }) => crewService.punch(ids, direction),
+    onSuccess: roster => queryClient.setQueryData(QUERY_KEY, roster),
+    onError: () => Alert.alert(t('guardCrew.notRecorded')),
+  });
 
-  const handleSubstitute = (worker: ContractorCrewWorker) => {
-    Alert.alert(
-      'Substitute Worker',
-      `Assign registered backup worker for ${worker.fullName} (${worker.workerCode})?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Confirm Substitute',
-          onPress: () => {
-            setWorkers((prev) =>
-              prev.map((w) =>
-                w.id === worker.id
-                  ? { ...w, fullName: `${worker.fullName} (Sub: Anita Rao)`, status: 'SUBSTITUTED' }
-                  : w
-              )
-            );
-          },
-        },
-      ]
-    );
-  };
+  const agencies = data?.agencies ?? [];
+  const agency = agencies.find(a => a.id === agencyId) ?? agencies[0];
+  const crew = (data?.workers ?? []).filter(w => w.agencyId === agency?.id);
+  const outside = crew.filter(w => !w.onDuty);
 
-  const activeAgency = MOCK_AGENCIES.find((a) => a.id === selectedAgencyId);
+  const markAllIn = () =>
+    Alert.alert(t('guardCrew.markAllIn'), t('guardCrew.confirmAll', { count: outside.length }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.confirm'), onPress: () => punch.mutate({ ids: outside.map(w => w.id), direction: 'IN' }) },
+    ]);
 
   return (
     <SafeAreaView style={s.container} edges={['top']}>
-      <Header
-        title="Supervisor Crew Attendance"
-        subtitle="Truein-Parity Bulk Contractor Clock-In"
-        leftIcon="arrow-back"
-        onLeftPress={() => router.back()}
-      />
-
-      <ScrollView contentContainerStyle={s.content}>
-        {/* Agency Selector */}
-        <Text style={s.sectionTitle}>Select Contractor Agency</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.agencyScroll}>
-          {MOCK_AGENCIES.map((agency) => {
-            const isSelected = agency.id === selectedAgencyId;
-            return (
-              <TouchableOpacity
-                key={agency.id}
-                style={[s.agencyCard, isSelected && s.agencyCardSelected]}
-                onPress={() => setSelectedAgencyId(agency.id)}
-              >
-                <View style={s.agencyHeader}>
-                  <Text style={[s.agencyName, isSelected && s.textWhite]} numberOfLines={1}>
-                    {agency.name}
+      <Header title={t('guardCrew.title')} leftIcon="arrow-back" onLeftPress={() => router.back()} />
+      {isError ? (
+        <LoadFailed onRetry={() => { void refetch(); }} />
+      ) : isLoading ? (
+        <ActivityIndicator size="large" color="#0284C7" style={s.spinner} />
+      ) : !agency ? (
+        <Text style={s.empty}>{t('guardCrew.noAgencies')}</Text>
+      ) : (
+        <ScrollView contentContainerStyle={s.content}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.agencies}>
+            {agencies.map(a => {
+              const selected = a.id === agency.id;
+              return (
+                <TouchableOpacity key={a.id} style={[s.agency, selected && s.agencySelected]} onPress={() => setAgencyId(a.id)}>
+                  <Text style={[s.agencyName, selected && s.white]} numberOfLines={1}>{a.agencyName}</Text>
+                  <Text style={[s.agencyCount, selected && s.white]}>
+                    {a.maxHeadcountQuota
+                      ? t('guardCrew.insideOfLimit', { count: a.activeHeadcount, limit: a.maxHeadcountQuota })
+                      : t('guardCrew.inside', { count: a.activeHeadcount })}
                   </Text>
-                </View>
-                <Text style={[s.agencyCategory, isSelected && s.textCyan]}>{agency.category}</Text>
-                <View style={[s.quotaBadge, isSelected ? s.quotaBadgeSelected : s.quotaBadgeDefault]}>
-                  <Text style={[s.quotaText, isSelected && s.textWhite]}>Gate Limit: {agency.quota}</Text>
-                </View>
-                {(() => {
-                  const match = /(\d+)\s*\/\s*(\d+)/.exec(agency.quota);
-                  return match && Number(match[1]) >= Number(match[2]) ? (
+                  {a.maxHeadcountQuota != null && a.activeHeadcount >= a.maxHeadcountQuota && (
                     <Text style={s.quotaWarning}>Quota limit reached</Text>
-                  ) : null;
-                })()}
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
 
-        {/* Shift Action Banner */}
-        <View style={s.shiftBanner}>
-          <View>
-            <Text style={s.shiftTitle}>Morning Shift (07:00 - 15:30)</Text>
-            <Text style={s.shiftSub}>
-              {workers.filter((w) => w.status === 'PRESENT' || w.status === 'SUBSTITUTED').length} of {workers.length} On Duty
-            </Text>
-          </View>
-          <TouchableOpacity style={s.bulkBtn} onPress={handleBulkClockIn}>
-            <Ionicons name="scan" size={16} color="#FFF" style={{ marginRight: 6 }} />
-            <Text style={s.bulkBtnText}>Bulk Verify Crew</Text>
-          </TouchableOpacity>
-        </View>
+          {outside.length > 0 && (
+            <TouchableOpacity style={s.allBtn} onPress={markAllIn} disabled={punch.isPending}>
+              <Ionicons name="enter-outline" size={16} color="#FFF" />
+              <Text style={s.allBtnText}>{t('guardCrew.markAllIn')}</Text>
+            </TouchableOpacity>
+          )}
 
-        {/* Worker Roster List */}
-        <Text style={s.sectionTitle}>Contractor Shift Roster</Text>
-        <View style={s.rosterList}>
-          {workers.map((item) => (
-            <View key={item.id} style={s.workerCard}>
-              <TouchableOpacity style={s.checkCircle} onPress={() => toggleWorkerStatus(item.id)}>
-                <Ionicons
-                  name={
-                    item.status === 'PRESENT'
-                      ? 'checkmark-circle'
-                      : item.status === 'SUBSTITUTED'
-                      ? 'swap-horizontal'
-                      : 'ellipse-outline'
-                  }
-                  size={26}
-                  color={
-                    item.status === 'PRESENT'
-                      ? '#10B981'
-                      : item.status === 'SUBSTITUTED'
-                      ? '#6366F1'
-                      : '#94A3B8'
-                  }
-                />
-              </TouchableOpacity>
-
+          {crew.length === 0 && <Text style={s.empty}>{t('guardCrew.noWorkers')}</Text>}
+          {crew.map(w => (
+            <View key={w.id} style={s.worker}>
               <View style={s.workerInfo}>
-                <Text style={s.workerName}>{item.fullName}</Text>
-                <Text style={s.workerSub}>
-                  {item.workerCode} • {item.category}
-                </Text>
-                {item.lastPunchTime && (
-                  <Text style={s.punchTime}>Punched: {item.lastPunchTime}</Text>
+                <Text style={s.workerName}>{w.fullName}</Text>
+                <Text style={s.workerSub}>{[w.workerCode, w.category, w.shiftName].filter(Boolean).join(' • ')}</Text>
+                {w.lastPunchTime && (
+                  <Text style={s.workerSub}>
+                    {t(w.onDuty ? 'guardCrew.cameInAt' : 'guardCrew.leftAt', { time: clock(w.lastPunchTime) })}
+                  </Text>
                 )}
               </View>
-
-              <View style={s.workerActions}>
-                <TouchableOpacity style={s.subBtn} onPress={() => handleSubstitute(item)}>
-                  <Ionicons name="swap-horizontal" size={16} color="#475569" />
-                  <Text style={s.subBtnText}>Substitute</Text>
-                </TouchableOpacity>
-              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`${t(w.onDuty ? 'guardCrew.markOut' : 'guardCrew.markIn')} ${w.fullName}`}
+                style={[s.punchBtn, w.onDuty ? s.outBtn : s.inBtn]}
+                disabled={punch.isPending}
+                onPress={() => punch.mutate({ ids: [w.id], direction: w.onDuty ? 'OUT' : 'IN' })}
+              >
+                <Text style={s.punchText}>{t(w.onDuty ? 'guardCrew.markOut' : 'guardCrew.markIn')}</Text>
+              </TouchableOpacity>
             </View>
           ))}
-        </View>
-      </ScrollView>
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
-  content: { padding: 16 },
-  sectionTitle: { fontSize: 13, fontWeight: '700', color: '#0F172A', marginBottom: 8, marginTop: 4 },
-  agencyScroll: { flexDirection: 'row', gap: 10, paddingBottom: 16 },
-  agencyCard: {
-    width: 220,
-    backgroundColor: '#FFF',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    ...SHADOWS.sm,
-  },
-  agencyCardSelected: {
-    backgroundColor: '#0F172A',
-    borderColor: '#0F172A',
-  },
-  agencyHeader: { flexDirection: 'row', justifyContent: 'space-between' },
+  content: { padding: 16, gap: 10 },
+  spinner: { marginTop: 40 },
+  empty: { textAlign: 'center', color: '#64748B', padding: 24, fontSize: 14 },
+  agencies: { gap: 10, paddingBottom: 6 },
+  agency: { width: 200, backgroundColor: '#FFF', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#E2E8F0', ...SHADOWS.sm },
+  agencySelected: { backgroundColor: '#0F172A', borderColor: '#0F172A' },
   agencyName: { fontSize: 13, fontWeight: '700', color: '#0F172A' },
-  textWhite: { color: '#FFF' },
-  agencyCategory: { fontSize: 11, color: '#64748B', marginTop: 2 },
-  textCyan: { color: '#38BDF8' },
-  quotaBadge: { marginTop: 10, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 6, alignSelf: 'flex-start' },
-  quotaBadgeDefault: { backgroundColor: '#F1F5F9' },
-  quotaBadgeSelected: { backgroundColor: '#1E293B' },
-  quotaText: { fontSize: 10, fontWeight: '700', color: '#475569' },
+  agencyCount: { fontSize: 12, color: '#64748B', marginTop: 6 },
+  white: { color: '#FFF' },
   quotaWarning: { fontSize: 11, fontWeight: '700', color: '#F59E0B', marginTop: 6 },
-  shiftBanner: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#EFF6FF',
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-  },
-  shiftTitle: { fontSize: 13, fontWeight: '700', color: '#1E3A8A' },
-  shiftSub: { fontSize: 11, color: '#3B82F6', marginTop: 2 },
-  bulkBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0284C7',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-  },
-  bulkBtnText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
-  rosterList: { gap: 10 },
-  workerCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFF',
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    ...SHADOWS.sm,
-  },
-  checkCircle: { marginRight: 12 },
+  allBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#0284C7', borderRadius: 8, paddingVertical: 12 },
+  allBtnText: { color: '#FFF', fontWeight: '700', fontSize: 13 },
+  worker: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFF', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' },
   workerInfo: { flex: 1 },
   workerName: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  workerSub: { fontSize: 11, color: '#64748B', marginTop: 1 },
-  punchTime: { fontSize: 10, color: '#059669', fontWeight: '600', marginTop: 2 },
-  workerActions: { flexDirection: 'row', gap: 6 },
-  subBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F1F5F9',
-    paddingVertical: 5,
-    paddingHorizontal: 8,
-    borderRadius: 6,
-    gap: 4,
-  },
-  subBtnText: { fontSize: 11, color: '#475569', fontWeight: '600' },
+  workerSub: { fontSize: 11, color: '#64748B', marginTop: 2 },
+  punchBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
+  inBtn: { backgroundColor: '#059669' },
+  outBtn: { backgroundColor: '#475569' },
+  punchText: { color: '#FFF', fontWeight: '700', fontSize: 12 },
 });

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import {
   View,
   Text,
@@ -31,6 +32,7 @@ export default function WaterMaintenanceScreen() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<TabKey>('STORAGE');
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const [tanks, setTanks] = useState<WaterStorageTank[]>([]);
@@ -88,8 +90,9 @@ export default function WaterMaintenanceScreen() {
       setQualityTests(qList);
       setCleaningSchedules(cList);
       setTreatmentLogs(trtList);
+      setLoadFailed(false);
     } catch {
-      // offline fallback handled by service
+      setLoadFailed(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -247,6 +250,8 @@ export default function WaterMaintenanceScreen() {
           <ActivityIndicator size="large" color={COLORS.primary} />
           <Text style={styles.loadingText}>Syncing water storage telemetry...</Text>
         </View>
+      ) : loadFailed ? (
+        <LoadFailed onRetry={() => { void loadData(); }} />
       ) : (
         <ScrollView
           contentContainerStyle={styles.scrollContent}

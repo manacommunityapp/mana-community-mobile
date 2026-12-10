@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ScreenLoadError } from '@/components/common/ScreenLoadError';
 import {
   View,
   Text,
@@ -468,6 +469,7 @@ export default function DealsHubScreen() {
           </View>
         </View>
       </Modal>
+      <ScreenLoadError keys={['businessPartners', 'communityOffers', 'demandPools', 'marketBazaarEvents', 'myClaims', 'offerCategories']} />
     </View>
   );
 }

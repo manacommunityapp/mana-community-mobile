@@ -7,6 +7,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { eventSponsorService } from '@/services/eventSponsorService';
+import { LoadFailed } from '@/components/common/LoadFailed';
 import { useAppBack } from '@/hooks/useAppBack';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
 import type { EventSponsorResponse } from '@/types/events';
@@ -27,7 +28,7 @@ export default function EventSponsorsScreen() {
     fallbackRoute: id ? `/events/${id}` : '/events',
   });
 
-  const { data: sponsors = [], isLoading } = useQuery({
+  const { data: sponsors = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['event-sponsors', eventId],
     queryFn: () => eventSponsorService.getAll(eventId),
     enabled: !!eventId,
@@ -51,6 +52,8 @@ export default function EventSponsorsScreen() {
 
         {isLoading ? (
           <ActivityIndicator style={{ marginTop: 60 }} color={COLORS.primary} size="large" />
+        ) : isError ? (
+          <LoadFailed onRetry={() => void refetch()} message="Could not load event sponsors." />
         ) : sponsors.length === 0 ? (
           <View style={s.emptyState}>
             <Ionicons name="trophy-outline" size={48} color={COLORS.textMuted} />
