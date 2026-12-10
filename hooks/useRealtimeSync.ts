@@ -153,23 +153,15 @@ export function useRealtimeSync(enabled: boolean = true) {
         [`/topic/community/${communityId}/sos/critical`, 'EMERGENCY'],
         [`/topic/community/${communityId}/gate/events`, 'VISITORS'],
         [`/topic/community/${communityId}/gate/alerts`, 'VISITORS'],
-        [`/topic/community.${communityId}.visitors`, 'VISITORS'],
+        // Gate staff and the office only; the server turns others away.
+        [`/topic/community/${communityId}/visitors`, 'VISITORS'],
       );
     }
 
-    // Retain legacy service topics while routing their updates through the
-    // shared connection and the same cache invalidation logic.
+    // The user's own channels.
     subscriptions.push(
-      ['/topic/commerce', 'COMMERCE'],
-      ['/topic/group-buying', 'GROUP_BUYING'],
-      ['/topic/notifications', 'NOTIFICATIONS'],
-      [`/topic/notifications.${userId}`, 'NOTIFICATIONS'],
+      [`/topic/user/${userId}/notifications`, 'NOTIFICATIONS'],
       [`/topic/notifications/${userId}`, 'NOTIFICATIONS'],
-      ['/topic/events', 'EVENTS'],
-      ['/topic/calendar', 'CALENDAR'],
-      ['/topic/polls', 'POLLS'],
-      ['/topic/parking', 'PARKING'],
-      ['/topic/facilities', 'FACILITIES'],
       ['/user/queue/notifications', 'NOTIFICATIONS'],
       ['/user/queue/commerce', 'COMMERCE'],
     );

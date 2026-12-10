@@ -135,10 +135,6 @@ export function useAuctionLive(
             } catch { /* malformed */ }
           };
 
-          // Primary topic (dot notation as per STOMP inventory)
-          client.subscribe(`/topic/auction.${auctionId}`, handleIncoming);
-
-          // Alias topic (slash notation for backwards compatibility with backend)
           client.subscribe(`/topic/auction/${auctionId}`, handleIncoming);
 
           // ── Private bid-result acknowledgment channel ──────────
