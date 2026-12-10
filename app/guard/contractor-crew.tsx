@@ -63,6 +63,9 @@ export default function ContractorCrewScreen() {
                       ? t('guardCrew.insideOfLimit', { count: a.activeHeadcount, limit: a.maxHeadcountQuota })
                       : t('guardCrew.inside', { count: a.activeHeadcount })}
                   </Text>
+                  {a.maxHeadcountQuota != null && a.maxHeadcountQuota > 0 && a.activeHeadcount >= a.maxHeadcountQuota && (
+                    <Text style={s.quotaWarning}>Quota limit reached</Text>
+                  )}
                 </TouchableOpacity>
               );
             })}
@@ -114,6 +117,7 @@ const s = StyleSheet.create({
   agencySelected: { backgroundColor: '#0F172A', borderColor: '#0F172A' },
   agencyName: { fontSize: 13, fontWeight: '700', color: '#0F172A' },
   agencyCount: { fontSize: 12, color: '#64748B', marginTop: 6 },
+  quotaWarning: { fontSize: 11, fontWeight: '700', color: '#F59E0B', marginTop: 4 },
   white: { color: '#FFF' },
   allBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#0284C7', borderRadius: 8, paddingVertical: 12 },
   allBtnText: { color: '#FFF', fontWeight: '700', fontSize: 13 },
