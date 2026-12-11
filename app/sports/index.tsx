@@ -251,8 +251,7 @@ export default function SportsHubScreen() {
                 secureLog.warn(`[SportsHub] WS message parse error: ${err instanceof Error ? err.message : String(err)}`);
               }
             };
-            client.subscribe(`/topic/sports.match.${id}`, handleUpdate);
-            client.subscribe(`/topic/match/${id}/state`,  handleUpdate);
+            client.subscribe(`/topic/match/${id}/state`, handleUpdate);
           });
         },
         onStompError: (frame) => {
