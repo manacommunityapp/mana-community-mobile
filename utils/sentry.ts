@@ -1,7 +1,10 @@
 import * as Sentry from '@sentry/react-native';
 import Constants from 'expo-constants';
 
-const SENTRY_DSN = Constants.expoConfig?.extra?.sentryDsn || '';
+const SENTRY_DSN =
+  Constants.expoConfig?.extra?.sentryDsn ||
+  process.env.EXPO_PUBLIC_SENTRY_DSN ||
+  '';
 
 /**
  * Keys whose values must never leave the device in crash telemetry.
@@ -83,7 +86,17 @@ function beforeSend(event: Sentry.ErrorEvent): Sentry.ErrorEvent | null {
 }
 
 export function initSentry() {
-  if (!SENTRY_DSN) return;
+  if (!SENTRY_DSN) {
+    if (!__DEV__) {
+      // Visible in device logs / EAS build output: a missing DSN silently
+      // disables crash reporting for the whole release.
+      console.warn(
+        '[Sentry] No DSN configured (extra.sentryDsn or EXPO_PUBLIC_SENTRY_DSN). ' +
+        'Production crash reporting is disabled.',
+      );
+    }
+    return;
+  }
 
   Sentry.init({
     dsn: SENTRY_DSN,

@@ -83,7 +83,7 @@ export default function EmergencyScreen() {
       setDescription('');
       Alert.alert(
         'Emergency Dispatched',
-        `Security marshals and on-duty responders have been notified for Tower ${user?.tower || 'A'}, Flat ${user?.flatNumber || '101'}.`,
+        `Security marshals and on-duty responders have been notified for ${[alert?.tower, alert?.flatNumber].filter(Boolean).join(', ') || 'your registered flat'}.`,
         [{ text: 'OK' }]
       );
     } catch (err) {
@@ -212,7 +212,7 @@ export default function EmergencyScreen() {
             <View style={styles.locationBox}>
               <Ionicons name="location" size={18} color={COLORS.primary} />
               <Text style={styles.locationText}>
-                Tower {user?.tower || 'Tower A'}, Flat {user?.flatNumber || '101'}
+                {[user?.tower, user?.flatNumber || user?.flatNo].filter(Boolean).join(', ') || 'Your registered flat'}
               </Text>
             </View>
 

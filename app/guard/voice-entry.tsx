@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '@/constants/config';
+import { useAuth } from '@/hooks/useAuth';
 import { otaLocalizationService } from '@/services/otaLocalizationService';
 import { getIndicLineHeight, isRtlLocale, resolveOtaString } from '@/utils/otaI18n';
 import type { OtaBundle, SupportedLocale, VoiceGateEntry } from '@/types/localization';
@@ -25,10 +26,13 @@ const LOCALES: Array<{ code: SupportedLocale; label: string }> = [
 ];
 
 export default function GuardVoiceEntryScreen() {
+  const { user } = useAuth();
+  const societyId = Number(user?.communityId);
+  const guardUserId = user?.id != null ? String(user.id) : '';
   const [locale, setLocale] = useState<SupportedLocale>('te');
   const [bundle, setBundle] = useState<OtaBundle | null>(null);
-  const [flatNumber, setFlatNumber] = useState('A-402');
-  const [utterance, setUtterance] = useState('Urban Company nundi Ramesh');
+  const [flatNumber, setFlatNumber] = useState('');
+  const [utterance, setUtterance] = useState('');
   const [isRecording, setIsRecording] = useState(false);
   const [lastEntry, setLastEntry] = useState<VoiceGateEntry | null>(null);
 
@@ -67,14 +71,22 @@ export default function GuardVoiceEntryScreen() {
 
   const handleVoiceRelease = async () => {
     setIsRecording(false);
+    if (!Number.isFinite(societyId) || societyId <= 0 || !guardUserId) {
+      Alert.alert('Profile incomplete', 'Your community or guard identity could not be determined.');
+      return;
+    }
+    if (!flatNumber.trim()) {
+      Alert.alert('Validation', 'Enter the resident flat number before releasing the voice note.');
+      return;
+    }
     try {
       const entry = await otaLocalizationService.dispatchVoiceGateEntry({
-        societyId: 1,
-        guardUserId: 'guard_hyd_01',
-        flatNumber,
+        societyId,
+        guardUserId,
+        flatNumber: flatNumber.trim(),
         guardLocale: locale,
         residentLocale: 'en',
-        spokenUtteranceHint: utterance,
+        spokenUtteranceHint: utterance.trim(),
       });
       setLastEntry(entry);
     } catch (err) {

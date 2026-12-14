@@ -1,5 +1,6 @@
 import { Linking } from 'react-native';
 import { secureLog } from '@/security/secureLogger';
+import { isValidDeepLink } from '@/utils/security';
 
 export interface DeepLinkRoute {
   path: string;
@@ -58,6 +59,11 @@ export const deepLinkService = {
       // Normalize URL
       let cleanUrl = url.trim();
       let pathWithQuery = '';
+
+      if (!isValidDeepLink(cleanUrl)) {
+        secureLog.security('[DeepLink] Rejected unrecognised scheme/host', { url: cleanUrl });
+        return null;
+      }
 
       if (cleanUrl.startsWith('mana://') || cleanUrl.startsWith('mana-community://')) {
         pathWithQuery = cleanUrl.replace(/^(mana|mana-community):\/\//, '/');

@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useCallback } from 'react';
 import {
   View, Text, Modal, StyleSheet, ActivityIndicator,
-  TouchableOpacity, Platform,
+  TouchableOpacity, Platform, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
 import { paymentService, CashfreeOrderResponse } from '@/services/paymentService';
+import { secureLog } from '@/security';
 
 // ── Cashfree SDK types ────────────────────────────────────────────────────────
 // The SDK is imported dynamically so the app degrades gracefully when the
@@ -79,8 +80,15 @@ export function PaymentModal({
     if (status !== 'checkout' || !order?.paymentSessionId || !order.appId) return;
     if (hasLaunchedCheckout.current) return;
     hasLaunchedCheckout.current = true;
-    launchCashfreeCheckout(order, onVerify);
-  }, [status, order, onVerify]);
+    void launchCashfreeCheckout(order, onVerify).catch((e) => {
+      // Never leave the modal on an infinite "Opening checkout…" spinner.
+      Alert.alert(
+        'Payment unavailable',
+        e instanceof Error ? e.message : 'The payment gateway could not be opened. Please try another method.',
+      );
+      void onCheckStatus();
+    });
+  }, [status, order, onVerify, onCheckStatus]);
 
   // Reset the launch guard whenever the modal closes.
   useEffect(() => {
@@ -192,12 +200,9 @@ async function launchCashfreeCheckout(
   onVerify: (manaOrderId: string) => Promise<void>,
 ) {
   if (!CFPaymentGatewayService || !CFSession || !CFEnvironment) {
-    // SDK not installed — development fallback message only.
-    console.warn(
-      '[PaymentModal] react-native-cashfree-pg-sdk not installed. ' +
-      'Run: npm install react-native-cashfree-pg-sdk cashfree-pg-api-contract && npx expo prebuild',
+    throw new Error(
+      'The payment SDK is not available in this build. Use another payment method or update the app.',
     );
-    return;
   }
 
   try {
@@ -218,7 +223,8 @@ async function launchCashfreeCheckout(
 
     CFPaymentGatewayService.doWebPayment(session);
   } catch (e) {
-    console.error('[PaymentModal] Failed to launch Cashfree checkout:', e);
+    secureLog.error('[PaymentModal] Failed to launch Cashfree checkout', e);
+    throw e;
   }
 }
 

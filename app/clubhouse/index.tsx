@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '@/constants/config';
+import { useAuth } from '@/hooks/useAuth';
 import { clubhouseService, formatRupees } from '@/services/clubhouseService';
 import type {
   FlatTabAccount,
@@ -19,28 +20,34 @@ import type {
   PosTabChallenge,
 } from '@/types/clubhouse';
 
-const SOCIETY_ID = 1;
-const FLAT_ID = 1204;
+const SOCIETY_FALLBACK_MESSAGE = 'Your community or flat could not be determined. Please update your profile.';
 
 export default function ClubhouseScreen() {
+  const { user } = useAuth();
+  const societyId = Number(user?.communityId);
+  const flatId = Number(user?.flatId);
+  const hasAccount = Number.isFinite(societyId) && societyId > 0 && Number.isFinite(flatId) && flatId > 0;
+  const flatLabel = (user?.flatNo ?? user?.flatNumber ?? '').trim();
+
   const [account, setAccount] = useState<FlatTabAccount | null>(null);
   const [challenges, setChallenges] = useState<PosTabChallenge[]>([]);
   const [orders, setOrders] = useState<PosOrder[]>([]);
-  const [pin, setPin] = useState('4829');
+  const [pin, setPin] = useState('');
 
   const [visitDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [guestName, setGuestName] = useState('Anita Rao');
+  const [guestName, setGuestName] = useState('');
   const [quote, setQuote] = useState<GuestPassQuote | null>(null);
   const [passes, setPasses] = useState<GuestAccessPass[]>([]);
 
   const loadAll = useCallback(async () => {
+    if (!hasAccount) return;
     try {
       const [acc, chs, ords, pss, q] = await Promise.all([
-        clubhouseService.getFlatTabAccount(SOCIETY_ID, FLAT_ID),
-        clubhouseService.listPendingChallenges(SOCIETY_ID, FLAT_ID),
-        clubhouseService.listPosOrders(SOCIETY_ID),
-        clubhouseService.listPasses(SOCIETY_ID, FLAT_ID),
-        clubhouseService.quotePoolGuests(SOCIETY_ID, FLAT_ID, visitDate, 1),
+        clubhouseService.getFlatTabAccount(societyId, flatId),
+        clubhouseService.listPendingChallenges(societyId, flatId),
+        clubhouseService.listPosOrders(societyId),
+        clubhouseService.listPasses(societyId, flatId),
+        clubhouseService.quotePoolGuests(societyId, flatId, visitDate, 1),
       ]);
       setAccount(acc);
       setChallenges(chs);
@@ -50,15 +57,28 @@ export default function ClubhouseScreen() {
     } catch {
       // Offline preview safe
     }
-  }, [visitDate]);
+  }, [visitDate, hasAccount, societyId, flatId]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
+  const requireAccount = () => {
+    if (!hasAccount) {
+      Alert.alert('Profile incomplete', SOCIETY_FALLBACK_MESSAGE);
+      return false;
+    }
+    return true;
+  };
+
   const handlePinCoffee = async () => {
+    if (!requireAccount()) return;
+    if (!/^\d{4}$/.test(pin)) {
+      Alert.alert('Invalid PIN', 'Enter your 4-digit resident PIN.');
+      return;
+    }
     try {
-      const res = await clubhouseService.authorizeCoffeeWithPin(SOCIETY_ID, FLAT_ID, pin);
+      const res = await clubhouseService.authorizeCoffeeWithPin(societyId, flatId, pin);
       Alert.alert('POS Authorized', `${res.outcome}: ${res.order?.itemsSummary ?? ''}`);
       await loadAll();
     } catch (err) {
@@ -68,7 +88,11 @@ export default function ClubhouseScreen() {
 
   const handleResolvePush = async (challengeId: string, approve: boolean) => {
     try {
-      const res = await clubhouseService.resolveChallenge(challengeId, 'Mobile Resident A-1204', approve);
+      const res = await clubhouseService.resolveChallenge(
+        challengeId,
+        user?.name ?? 'Resident',
+        approve,
+      );
       Alert.alert('Tab Push Confirmation', `Outcome: ${res.outcome}`);
       await loadAll();
     } catch (err) {
@@ -77,10 +101,14 @@ export default function ClubhouseScreen() {
   };
 
   const handleIssueGuest = async () => {
+    if (!requireAccount()) return;
     const trimmed = guestName.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      Alert.alert('Validation', 'Please enter the guest name.');
+      return;
+    }
     try {
-      const issued = await clubhouseService.issuePoolPasses(SOCIETY_ID, FLAT_ID, visitDate, [trimmed]);
+      const issued = await clubhouseService.issuePoolPasses(societyId, flatId, visitDate, [trimmed]);
       Alert.alert(
         'Pool Guest Pass Issued',
         `${issued.passes[0]?.pricingTier ?? ''} • Fee: ${formatRupees(issued.quote.totalPayablePaise)}`,
@@ -92,8 +120,9 @@ export default function ClubhouseScreen() {
   };
 
   const handleTurnstileCheck = async (qrToken: string) => {
+    if (!requireAccount()) return;
     try {
-      const res = await clubhouseService.validateTurnstileQr(SOCIETY_ID, qrToken);
+      const res = await clubhouseService.validateTurnstileQr(societyId, qrToken);
       Alert.alert(res.reasonCode, `${res.message} (${res.poolOccupancy}/${res.poolCapacity})`);
       await loadAll();
     } catch (err) {
@@ -105,7 +134,9 @@ export default function ClubhouseScreen() {
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.header}>Clubhouse POS &amp; Pool Passes</Text>
-        <Text style={styles.subHeader}>Tower A - 1204 • Credit Headroom &amp; Dynamic Guest QR</Text>
+        <Text style={styles.subHeader}>
+          {flatLabel ? `${flatLabel} • ` : ''}Credit Headroom &amp; Dynamic Guest QR
+        </Text>
 
         <View style={styles.kpiRow}>
           <View style={styles.kpiCard}>
@@ -143,7 +174,7 @@ export default function ClubhouseScreen() {
             style={styles.input}
             value={pin}
             onChangeText={setPin}
-            placeholder="4-digit Resident PIN (4829)"
+            placeholder="4-digit Resident PIN"
             keyboardType="number-pad"
             maxLength={4}
             secureTextEntry

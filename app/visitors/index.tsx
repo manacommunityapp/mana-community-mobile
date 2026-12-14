@@ -80,8 +80,9 @@ export default function VisitorsScreen() {
   });
 
   useEffect(() => {
-    const communityId = Number(user?.communityId) || 1;
-    const flatNumber = user?.flatNumber || '1204';
+    const communityId = Number(user?.communityId);
+    const flatNumber = user?.flatNumber || user?.flatNo || '';
+    if (!Number.isFinite(communityId) || communityId <= 0 || !flatNumber) return;
     expressDeliveryService.getPreferences(communityId, flatNumber)
       .then(pref => {
         setDeliveryPref({
@@ -98,9 +99,13 @@ export default function VisitorsScreen() {
   }, [user]);
 
   const handleSaveDeliveryPref = async () => {
+    const communityId = Number(user?.communityId);
+    const flatNumber = user?.flatNumber || user?.flatNo || '';
+    if (!Number.isFinite(communityId) || communityId <= 0 || !flatNumber) {
+      Alert.alert('Profile incomplete', 'Your community or flat could not be determined.');
+      return;
+    }
     try {
-      const communityId = Number(user?.communityId) || 1;
-      const flatNumber = user?.flatNumber || '1204';
       await expressDeliveryService.updatePreferences({
         communityId,
         flatNumber,
@@ -199,7 +204,11 @@ export default function VisitorsScreen() {
       vehicleNumber: dto.vehicleNumber || undefined,
       expectedAt: expectedDisplay,
       status: mappedStatus,
-      flat: dto.flatNumber || `Tower ${user?.tower || 'A'} - Unit ${user?.flatNumber || '1204'}`,
+      flat:
+        dto.flatNumber ||
+        (user?.flatNumber || user?.flatNo
+          ? `Tower ${user?.tower || 'A'} - Unit ${user?.flatNumber || user?.flatNo}`
+          : '—'),
       passCode: dto.passCode,
     };
   }, [user]);
@@ -305,8 +314,14 @@ export default function VisitorsScreen() {
       setCreateError('Please enter visitor or company name.');
       return;
     }
+    const flatNo = user?.flatNumber || user?.flatNo;
+    const communityId = Number(user?.communityId);
+    if (!Number.isFinite(communityId) || communityId <= 0 || !flatNo) {
+      setCreateError('Your community or flat could not be determined. Please update your profile.');
+      return;
+    }
     setCreateError('');
-    const flatStr = `Tower ${user?.tower || 'A'} - Unit ${user?.flatNumber || '1204'}`;
+    const flatStr = `Tower ${user?.tower || 'A'} - Unit ${flatNo}`;
     preApproveMutation.mutate({
       visitorName: guestName.trim(),
       visitorPhone: guestPhone.trim() || undefined,

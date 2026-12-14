@@ -370,11 +370,20 @@ api.interceptors.response.use(
         original.headers.Authorization = `Bearer ${newAccessToken}`;
         return api(original);
       } catch (refreshErr) {
-        await tokenStore.clearAll().catch(() => undefined);
-        try { await authExpiredHandler?.(); } catch { /* local sign-out must not block request rejection */ }
+        const status = (refreshErr as { response?: { status?: number } })?.response?.status;
+        const noToken = refreshErr instanceof Error && refreshErr.message === 'No refresh token available';
+        // Only clear the session when the server explicitly rejected the
+        // refresh token. Network failures, timeouts and 5xx responses must not
+        // sign the user out mid-session.
+        const terminal = noToken || status === 400 || status === 401 || status === 403;
+        if (terminal) {
+          await tokenStore.clearAll().catch(() => undefined);
+          try { await authExpiredHandler?.(); } catch { /* local sign-out must not block request rejection */ }
+        }
         refreshQueue.forEach((p) => p.reject(refreshErr));
         refreshQueue = [];
-        // The registered auth-store handler signs out so the route guard returns to login.
+        // On terminal failures the registered auth-store handler signs out so
+        // the route guard returns to login. Transient failures keep the session.
         return Promise.reject(refreshErr);
       } finally {
         refreshing = false;

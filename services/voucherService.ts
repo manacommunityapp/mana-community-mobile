@@ -39,6 +39,15 @@ export const mobileVoucherService = {
     const claimed = res.data;
     if (claimed.signedToken?.totpSecret) {
       await secureSet(`voucher_totp_${claimed.signedToken.payload.vid}`, claimed.signedToken.totpSecret);
+      // Also seed the campaign-level map the offline kiosk reads first.
+      try {
+        const raw = await secureGet(CAMPAIGN_SEEDS_KEY);
+        const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+        map[claimed.signedToken.payload.cid] = claimed.signedToken.totpSecret;
+        await secureSet(CAMPAIGN_SEEDS_KEY, JSON.stringify(map));
+      } catch {
+        // Per-voucher secret above is sufficient for this device.
+      }
     }
     return claimed;
   },
@@ -112,6 +121,16 @@ export const mobileVoucherService = {
       if (!raw) return null;
       const map = JSON.parse(raw) as Record<string, string>;
       return map[campaignId] ?? null;
+    } catch {
+      return null;
+    }
+  },
+
+  /** Per-voucher TOTP secret written when the voucher is claimed on this device. */
+  async getCachedVoucherTotpSecret(voucherId: string): Promise<string | null> {
+    if (!voucherId) return null;
+    try {
+      return await secureGet(`voucher_totp_${voucherId}`);
     } catch {
       return null;
     }

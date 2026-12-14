@@ -1,5 +1,6 @@
 import api from './apiClient';
 import { secureLog } from '@/security';
+import { useAuth } from '@/hooks/useAuth';
 
 export interface SosIncidentDto {
   id: number;
@@ -25,9 +26,22 @@ export interface SosIncidentDto {
 
 export const emergencySosService = {
   async triggerSos(emergencyType: SosIncidentDto['emergencyType'], notes?: string): Promise<SosIncidentDto> {
+    const { user } = useAuth.getState();
+    const societyId = Number(user?.communityId);
+    const unitNumber = (user?.flatNo ?? user?.flatNumber ?? '').trim();
+
+    // Never fall back to another tenant/flat: a mis-routed SOS is worse than a
+    // clear error telling the resident to use the front-desk phone.
+    if (!Number.isFinite(societyId) || societyId <= 0) {
+      throw new Error('Your community could not be determined. Call the front desk directly.');
+    }
+    if (!unitNumber) {
+      throw new Error('Your flat number is missing from your profile. Call the front desk directly.');
+    }
+
     const payload = {
-      societyId: 1,
-      unitNumber: 'Flat 504',
+      societyId,
+      unitNumber,
       emergencyType,
       notes: notes || 'Resident triggered mobile panic button',
     };

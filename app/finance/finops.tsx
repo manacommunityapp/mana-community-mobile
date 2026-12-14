@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '@/constants/config';
+import { useAuth } from '@/hooks/useAuth';
 import { finopsService } from '@/services/finopsService';
 import { estimateCompressedBytes, getCompressionProfile } from '@/utils/mediaCompression';
 import type {
@@ -18,9 +19,10 @@ import type {
   TelecomFinOpsSummary,
 } from '@/types/finops';
 
-const SOCIETY_ID = 1;
-
 export default function FinOpsScreen() {
+  const { user } = useAuth();
+  const societyId = Number(user?.communityId);
+  const hasSociety = Number.isFinite(societyId) && societyId > 0;
   const [wsOnline, setWsOnline] = useState(true);
   const [dozeMode, setDozeMode] = useState(false);
   const [plan, setPlan] = useState<DeliveryRoutePlan | null>(null);
@@ -28,25 +30,30 @@ export default function FinOpsScreen() {
   const [storage, setStorage] = useState<StorageFinOpsSummary | null>(null);
 
   const loadAll = useCallback(async () => {
+    if (!hasSociety) return;
     try {
       const [t, s] = await Promise.all([
-        finopsService.getTelecomSummary(SOCIETY_ID),
-        finopsService.getStorageSummary(SOCIETY_ID),
+        finopsService.getTelecomSummary(societyId),
+        finopsService.getStorageSummary(societyId),
       ]);
       setTelecom(t);
       setStorage(s);
     } catch {
       // offline preview
     }
-  }, []);
+  }, [hasSociety, societyId]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
   const handleDispatch = async () => {
+    if (!hasSociety) {
+      Alert.alert('Error', 'Your community could not be determined.');
+      return;
+    }
     try {
-      const p = await finopsService.dispatchGateAlert(SOCIETY_ID, 'res_mobile_a402', wsOnline, dozeMode);
+      const p = await finopsService.dispatchGateAlert(societyId, 'res_mobile_a402', wsOnline, dozeMode);
       setPlan(p);
       await loadAll();
     } catch (err) {
@@ -66,11 +73,15 @@ export default function FinOpsScreen() {
   };
 
   const handleLogWebp = async () => {
+    if (!hasSociety) {
+      Alert.alert('Error', 'Your community could not be determined.');
+      return;
+    }
     const profile = getCompressionProfile('VISITOR_SNAPSHOT');
     const compressed = estimateCompressedBytes(2_800_000, 'VISITOR_SNAPSHOT');
     try {
       const res = await finopsService.recordCompressionAudit(
-        SOCIETY_ID,
+        societyId,
         'VISITOR_SNAPSHOT',
         2_800_000,
         compressed,

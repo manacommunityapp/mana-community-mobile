@@ -16,6 +16,7 @@ import { COLORS, SPACING, RADIUS, SHADOWS } from '@/constants/config';
 import { groupBuyingService } from '@/services/groupBuyingService';
 import { unifiedPaymentService, type PaymentOrder } from '@/services/unifiedPaymentService';
 import { useCheckoutOptions } from '@/hooks/useCheckoutOptions';
+import { useAuth } from '@/hooks/useAuth';
 import { PaymentGatewaySelector } from '@/components/payment/PaymentGatewaySelector';
 import { PaymentModal } from '@/components/payment/PaymentModal';
 import type { CashfreeOrderResponse } from '@/services/paymentService';
@@ -24,6 +25,8 @@ import type { GroupDealDto } from '@/types/groupBuying';
 export default function GroupBuyCheckoutScreen() {
   const { id, qty: initialQty } = useLocalSearchParams<{ id: string; qty?: string }>();
   const router = useRouter();
+  const { user } = useAuth();
+  const communityId = Number(user?.communityId);
 
   const [quantity, setQuantity] = useState(() => (initialQty ? parseInt(initialQty, 10) || 1 : 1));
   const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'CREDIT_DEBIT_CARD' | 'NET_BANKING' | 'ESCROW_HOLD'>('UPI');
@@ -156,7 +159,7 @@ export default function GroupBuyCheckoutScreen() {
         referenceType: 'MARKETPLACE_ORDER',
         referenceId: order.commerceOrderId,
         gateway: gateway as any,
-        communityId: 0, // resolved server-side from JWT
+        communityId: Number.isFinite(communityId) && communityId > 0 ? communityId : 0,
         amount: serverAmount,
       });
       setCashfreeOrder(unifiedOrder);

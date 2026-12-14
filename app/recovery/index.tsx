@@ -9,12 +9,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '@/constants/config';
+import { useAuth } from '@/hooks/useAuth';
 import { formatRupees, recoveryService } from '@/services/recoveryService';
 import type { GateEvaluation, GstBackfillJob } from '@/types/recovery';
 
-const SOCIETY_ID = 1;
-
 export default function RecoveryScreen() {
+  const { user } = useAuth();
+  const societyId = Number(user?.communityId);
+  const hasSociety = Number.isFinite(societyId) && societyId > 0;
   const [jobs, setJobs] = useState<GstBackfillJob[]>([]);
   const [gateEval, setGateEval] = useState<GateEvaluation | null>(null);
 
@@ -46,9 +48,13 @@ export default function RecoveryScreen() {
   };
 
   const handleEmergencyMitigate = async () => {
+    if (!hasSociety) {
+      Alert.alert('Error', 'Your community could not be determined.');
+      return;
+    }
     try {
-      await recoveryService.toggleEmergencyOverride(SOCIETY_ID, true);
-      const ev = await recoveryService.evaluateGateEntry(SOCIETY_ID, 'RFID-1-0001');
+      await recoveryService.toggleEmergencyOverride(societyId, true);
+      const ev = await recoveryService.evaluateGateEntry(societyId, 'RFID-1-0001');
       setGateEval(ev);
       Alert.alert('Gate Override Enabled', `${ev.decision}: ${ev.message}`);
     } catch (e) {
@@ -57,8 +63,12 @@ export default function RecoveryScreen() {
   };
 
   const handleSurgicalRestore = async () => {
+    if (!hasSociety) {
+      Alert.alert('Error', 'Your community could not be determined.');
+      return;
+    }
     try {
-      const res = await recoveryService.executePitrRestore(SOCIETY_ID);
+      const res = await recoveryService.executePitrRestore(societyId);
       Alert.alert(
         'Surgical PITR Complete',
         `Restored ${res.restoredCount} RFID tags (skipped ${res.skippedBlacklistedOrUntouched})`,

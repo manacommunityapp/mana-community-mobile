@@ -37,7 +37,7 @@ The Android export validates Metro bundling; it does not produce a signed instal
 
 ## Navigation Structure
 
-Five root tabs with a Discover hub containing 12 category tiles:
+Five root tabs (Home and Discover are always shown; Pay and Bookings appear only when their modules are enabled) with a Discover hub containing 12 category tiles:
 
 ```
 Home          — Personalised dashboard: upcoming activities, payments due, announcements
@@ -56,7 +56,7 @@ Discover      — 12-category hub
   └── Finance       Payments, Investments, Insurance, Loans
 Pay           — UPI, QR Scan & Pay, Split Bill, Recharge
 Bookings      — Universal Activity Centre: all orders, bookings, registrations
-My Profile    — Profile, Settings, Privacy Dashboard, Notifications
+Profile       — Profile, Settings, Privacy Dashboard, Notifications
 ```
 
 ---

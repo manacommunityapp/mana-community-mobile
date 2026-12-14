@@ -114,12 +114,17 @@ export default function PetsScreen() {
       Alert.alert('Validation', 'Please enter pet name and breed.');
       return;
     }
+    const flat = user?.flatNumber || user?.flatNo || '';
+    if (!flat) {
+      Alert.alert('Profile incomplete', 'Your flat could not be determined. Please update your profile.');
+      return;
+    }
     registerMutation.mutate({
       name: petName.trim(),
       type: petType,
       breed: petBreed.trim(),
       ownerName: user?.fullName || user?.name || 'Resident',
-      ownerFlat: `Tower ${user?.tower || 'A'} - Unit ${user?.flatNumber || '101'}`,
+      ownerFlat: `Tower ${user?.tower || 'A'} - Unit ${flat}`,
       vaccinated,
       age: petAge.trim() || '1 year',
     });

@@ -6,6 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '@/hooks/useAuth';
 import { insightsService, CommunityInsight, MetricsSnapshot, InsightSeverity } from '@/services/insightsService';
 
 const SEVERITY_COLOR: Record<InsightSeverity, string> = {
@@ -55,15 +56,20 @@ function InsightCard({ item }: { item: CommunityInsight }) {
 
 export default function InsightsScreen() {
   const router = useRouter();
+  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [insights, setInsights] = useState<CommunityInsight[]>([]);
   const [metrics, setMetrics] = useState<MetricsSnapshot | null>(null);
 
-  // TODO: replace with useAuth/communityId hook when available
-  const communityId = 1;
+  const communityId = Number(user?.communityId);
 
   const load = useCallback(async () => {
+    if (!Number.isFinite(communityId) || communityId <= 0) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       const [ins, met] = await Promise.all([
         insightsService.getActiveInsights(communityId),

@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '@/hooks/useAuth';
 import { foodOpsService, DeliverySlot, SlotStatus } from '@/services/foodOpsService';
 
 const statusColor: Record<SlotStatus, { bg: string; text: string }> = {
@@ -18,15 +19,21 @@ function todayStr() {
 
 export default function SlotsScreen() {
   const router = useRouter();
+  const { user } = useAuth();
   const [date] = useState(todayStr());
   const [slots, setSlots] = useState<DeliverySlot[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [booking, setBooking] = useState<number | null>(null);
 
-  const communityId = 1;
+  const communityId = Number(user?.communityId);
 
   const load = useCallback(async (isRefresh = false) => {
+    if (!Number.isFinite(communityId) || communityId <= 0) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     if (isRefresh) setRefreshing(true); else setLoading(true);
     try {
       setSlots(await foodOpsService.getAvailableSlots(communityId, date));
@@ -35,7 +42,7 @@ export default function SlotsScreen() {
     } finally {
       if (isRefresh) setRefreshing(false); else setLoading(false);
     }
-  }, [date]);
+  }, [date, communityId]);
 
   useEffect(() => { load(); }, [load]);
 

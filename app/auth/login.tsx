@@ -117,6 +117,10 @@ export default function LoginScreen() {
       Alert.alert('Validation', 'Please enter your email or phone number and password.');
       return;
     }
+    if (identifier.length > 254 || password.length > 128) {
+      Alert.alert('Validation', 'The email/phone or password is too long.');
+      return;
+    }
     const parsed = parseIdentifier(identifier);
     if (parsed.type === 'invalid') {
       Alert.alert('Validation', 'Please enter a valid email address or 10-digit mobile number.');

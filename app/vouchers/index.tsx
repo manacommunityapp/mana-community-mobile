@@ -10,13 +10,14 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { COLORS } from '@/constants/config';
+import { useAuth } from '@/hooks/useAuth';
 import { mobileVoucherService } from '@/services/voucherService';
 import { AnimatedQrModal } from '@/components/voucher/AnimatedQrModal';
 import type { SampleVoucher, SignedVoucherToken } from '@/types/voucher';
 
-const DEFAULT_SOCIETY_ID = 'soc_hyd_001';
-
 export default function VouchersScreen() {
+  const { user } = useAuth();
+  const societyId = user?.communityId != null ? String(user.communityId) : '';
   const [tab, setTab] = useState<'AVAILABLE' | 'MINE'>('AVAILABLE');
   const [available, setAvailable] = useState<SampleVoucher[]>([]);
   const [mine, setMine] = useState<SampleVoucher[]>([]);
@@ -25,10 +26,14 @@ export default function VouchersScreen() {
   const [activeToken, setActiveToken] = useState<SignedVoucherToken | null>(null);
 
   const loadAll = useCallback(async () => {
+    if (!societyId) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const [availList, myList] = await Promise.all([
-        mobileVoucherService.listAvailableVouchers(DEFAULT_SOCIETY_ID),
+        mobileVoucherService.listAvailableVouchers(societyId),
         mobileVoucherService.getMyClaimedVouchers(),
       ]);
       setAvailable(availList);
@@ -38,7 +43,7 @@ export default function VouchersScreen() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [societyId]);
 
   useEffect(() => {
     void loadAll();

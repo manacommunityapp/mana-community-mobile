@@ -18,7 +18,7 @@ export const clubhouseService = {
   async getFlatTabAccount(
     societyId: number,
     flatId: number,
-    unitCode = 'Tower A - 1204',
+    unitCode = `Unit ${flatId}`,
   ): Promise<FlatTabAccount> {
     const res = await api.get<FlatTabAccount>('/clubhouse/pos/account', {
       params: { societyId, flatId, unitCode },

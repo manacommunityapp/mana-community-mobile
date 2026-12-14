@@ -17,6 +17,7 @@
     "test": "npm run test:node && npm run test:jest",
     "test:node": "node --test test/**/*.spec.mjs",
     "test:jest": "jest --runInBand",
+    "test:jest:prod": "jest --runInBand --config jest.prod.config.js",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "typecheck": "tsc --noEmit",

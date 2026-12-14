@@ -3,10 +3,11 @@ import { z } from 'zod';
 // Reusable validation schemas for all user inputs across the app.
 // Uses Zod (already a dependency) for runtime type-safe validation.
 
-const DANGEROUS_PATTERNS = /[<>"'`;(){}]/;
-
 function sanitizeString(value: string): string {
-  return value.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  // Strip ASCII control characters only. HTML-escaping here corrupted stored
+  // text (e.g. chat messages became "&lt;3") and React Native text is already
+  // escaped by the renderer.
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
 }
 
 export const validators = {
@@ -93,7 +94,7 @@ export const validators = {
   searchQuery: z
     .string()
     .max(200, 'Search query is too long')
-    .transform((s) => s.replace(DANGEROUS_PATTERNS, '')),
+    .transform((s) => s.replace(/[\u0000-\u001F<>]/g, '')),
 } as const;
 
 export const schemas = {
@@ -179,6 +180,9 @@ export const schemas = {
 
 export function validateInput<T>(schema: z.ZodSchema<T>, data: unknown): { success: true; data: T } | { success: false; error: string } {
   const result = schema.safeParse(data);
+  if (result.success) {
+    return { success: true, data: result.data };
+  }
   const issues = (result.error as any).issues || (result.error as any).errors || [];
   const firstError = issues[0];
   return { success: false, error: firstError?.message ?? 'Validation failed' };

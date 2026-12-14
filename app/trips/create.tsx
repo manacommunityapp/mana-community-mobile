@@ -59,7 +59,7 @@ export default function HostTripScreen() {
         bookedSeats: 1,
         pricePerPerson: Number(pricePerPerson) || 1000,
         host: user?.name || user?.fullName || 'Community Host',
-        hostFlat: user?.flatNumber || 'Tower A',
+        hostFlat: user?.flatNumber || user?.flatNo || '',
         hostPhone: emergencyPhone,
         transport: transportType,
         highlights: highlights.split(',').map((s) => s.trim()).filter(Boolean),

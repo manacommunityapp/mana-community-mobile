@@ -21,12 +21,27 @@ async function verifyOffline(qrString: string): Promise<KioskScanResult> {
   if (!parsed || !parsed.payload.vid || !parsed.payload.uid) {
     return { status: 'REJECTED_SIGNATURE', message: 'Invalid QR format' };
   }
+  if (!parsed.hmacSuffix || !/^\d{6}$/.test(parsed.totpCode ?? '')) {
+    return { status: 'REJECTED_SIGNATURE', vid: parsed.payload.vid, message: 'Invalid QR signature format' };
+  }
   if (isVoucherExpired(parsed.payload)) {
     return { status: 'REJECTED_EXPIRED', vid: parsed.payload.vid, message: 'Voucher has expired' };
   }
 
-  const campaignTotpSecret = await mobileVoucherService.getCachedCampaignTotpSecret(parsed.payload.cid);
-  if (campaignTotpSecret && !verifyTotp(campaignTotpSecret, parsed.totpCode)) {
+  const campaignTotpSecret =
+    (await mobileVoucherService.getCachedCampaignTotpSecret(parsed.payload.cid)) ??
+    (await mobileVoucherService.getCachedVoucherTotpSecret(parsed.payload.vid));
+
+  // Fail closed. Previously a missing cached secret skipped TOTP verification
+  // entirely, so any syntactically valid QR payload was accepted offline.
+  if (!campaignTotpSecret) {
+    return {
+      status: 'REJECTED_SIGNATURE',
+      vid: parsed.payload.vid,
+      message: 'Voucher cannot be verified offline on this device. Reconnect and try again.',
+    };
+  }
+  if (!verifyTotp(campaignTotpSecret, parsed.totpCode)) {
     return {
       status: 'REJECTED_OTP_MISMATCH',
       vid: parsed.payload.vid,

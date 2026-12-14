@@ -14,13 +14,31 @@ export interface OfflineAttendanceItem {
   queuedAt: string;
 }
 
+const ATTENDANCE_STATUSES = new Set(['PRESENT', 'ABSENT', 'LATE', 'EXCUSED']);
+
+function isOfflineAttendanceItem(value: unknown): value is OfflineAttendanceItem {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  return (
+    typeof item.clientQueueId === 'string' &&
+    typeof item.institutionId === 'number' &&
+    typeof item.studentId === 'number' &&
+    typeof item.attendanceDate === 'string' &&
+    typeof item.queuedAt === 'string' &&
+    typeof item.status === 'string' &&
+    ATTENDANCE_STATUSES.has(item.status)
+  );
+}
+
 export async function listQueuedAttendance(institutionId?: number): Promise<OfflineAttendanceItem[]> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw) as OfflineAttendanceItem[];
+    const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return institutionId ? parsed.filter((x) => x.institutionId === institutionId) : parsed;
+    // Never trust stored/offline data: malformed or cross-tenant rows are dropped.
+    const valid = parsed.filter(isOfflineAttendanceItem);
+    return institutionId ? valid.filter((x) => x.institutionId === institutionId) : valid;
   } catch {
     return [];
   }

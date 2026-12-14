@@ -282,6 +282,7 @@ export function usePushNotifications(isAuthenticated: boolean) {
   const foregroundSub = useRef<any>(null);
   const responseSub = useRef<any>(null);
   const tokenRegistered = useRef(false);
+  const coldStartHandled = useRef(false);
 
   useEffect(() => {
     const notifs = Notifications;
@@ -353,6 +354,22 @@ export function usePushNotifications(isAuthenticated: boolean) {
         }
       },
     );
+
+    // Tapping a notification while the app was terminated does not fire the
+    // live listener above; the response must be collected explicitly.
+    if (!coldStartHandled.current) {
+      coldStartHandled.current = true;
+      notifs.getLastNotificationResponseAsync()
+        .then((response) => {
+          if (!response) return;
+          const data = response.notification.request.content.data as Record<string, unknown>;
+          const route = resolveRoute(data);
+          if (route) {
+            setTimeout(() => router.push(route as any), 300);
+          }
+        })
+        .catch((err) => secureLog.warn('[Push] Failed to read cold-start response', err));
+    }
 
     return () => {
       foregroundSub.current?.remove();

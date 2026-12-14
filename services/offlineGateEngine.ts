@@ -31,6 +31,12 @@ export interface SignedGateRosterBundle {
   serverEpochMs: number;
   expiresAtEpochMs: number;
   bundleSignature: string;
+  /**
+   * Signature scheme version. 2 signs the full roster contents (entries +
+   * revoked codes). Omitted/1 is the legacy count-only signature kept so
+   * bundles issued by older servers continue to verify during rollout.
+   */
+  signatureVersion?: number;
   entries: SignedPreAuthEntry[];
   revokedPassCodes: string[];
   /** Local wall/monotonic anchor recorded at sync time */
@@ -206,7 +212,35 @@ export const offlineGateEngine = {
   },
 
   verifyBundleSignature(bundle: SignedGateRosterBundle): boolean {
-    const canonical = `${bundle.communityId}|${bundle.deviceId}|${bundle.rosterVersion}|${bundle.serverEpochMs}|${bundle.entries.length}|${bundle.revokedPassCodes.length}`;
+    const base = `${bundle.communityId}|${bundle.deviceId}|${bundle.rosterVersion}|${bundle.serverEpochMs}`;
+
+    if (bundle.signatureVersion === 2) {
+      // v2: bind the signature to every roster field, so entries cannot be
+      // edited on-device without invalidating the bundle.
+      const entries = bundle.entries
+        .map((e) =>
+          [
+            e.entityType,
+            e.entityId,
+            e.passCode,
+            e.subjectName,
+            e.flatOrStop ?? '',
+            e.vehicleOrBusRef ?? '',
+            e.status,
+            e.validFrom ?? '',
+            e.validUntil ?? '',
+            e.singleUse ? '1' : '0',
+          ].join('~'),
+        )
+        .join(';');
+      const revoked = [...bundle.revokedPassCodes].sort().join(',');
+      const canonical = `${base}|${entries}|${revoked}`;
+      return hmacSha256Hex(bundle.signingSecret, canonical) === bundle.bundleSignature;
+    }
+
+    // Legacy count-only signature. Retained for backward compatibility until
+    // the backend starts issuing signatureVersion: 2 bundles.
+    const canonical = `${base}|${bundle.entries.length}|${bundle.revokedPassCodes.length}`;
     return hmacSha256Hex(bundle.signingSecret, canonical) === bundle.bundleSignature;
   },
 

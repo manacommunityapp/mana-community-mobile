@@ -106,6 +106,18 @@ export interface StaffScheduleRuleDto {
 const OFFLINE_PUNCHES_STORAGE_KEY = '@mana_mobile_offline_punches';
 const ATTESTATION_SECURE_KEY = 'mana_mobile_kiosk_attestation';
 
+/**
+ * Serialises read-modify-write access to the offline punch log. Without this,
+ * two punches recorded concurrently read the same array and the second write
+ * drops the first.
+ */
+let offlinePunchLock: Promise<unknown> = Promise.resolve();
+function withPunchLock<T>(fn: () => Promise<T>): Promise<T> {
+  const next = offlinePunchLock.then(fn, fn);
+  offlinePunchLock = next.then(() => undefined, () => undefined);
+  return next;
+}
+
 const K256 = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
   0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -289,41 +301,45 @@ export const biometricAccessService = {
 
   async saveOfflinePunch(punch: MobileOfflinePunch): Promise<void> {
     try {
-      const list = await this.getOfflinePunches();
-      list.push(punch);
-      await AsyncStorage.setItem(OFFLINE_PUNCHES_STORAGE_KEY, JSON.stringify(list));
+      await withPunchLock(async () => {
+        const list = await this.getOfflinePunches();
+        list.push(punch);
+        await AsyncStorage.setItem(OFFLINE_PUNCHES_STORAGE_KEY, JSON.stringify(list));
+      });
     } catch (e) {
       secureLog.warn('Failed to save mobile offline punch', e);
     }
   },
 
   async syncOfflinePunches(): Promise<{ synced: number; failed: number }> {
-    const list = await this.getOfflinePunches();
-    const pending = list.filter((p) => !p.synced);
-    if (pending.length === 0) return { synced: 0, failed: 0 };
+    return withPunchLock(async () => {
+      const list = await this.getOfflinePunches();
+      const pending = list.filter((p) => !p.synced);
+      if (pending.length === 0) return { synced: 0, failed: 0 };
 
-    let synced = 0;
-    let failed = 0;
+      let synced = 0;
+      let failed = 0;
 
-    try {
-      const response = await api.post<{ syncedCount?: number; failedCount?: number }>(
-        '/api/v1/access/turnstiles/sync-offline-punches',
-        { punches: pending },
-      );
-      synced = response.data?.syncedCount ?? 0;
-      failed = response.data?.failedCount ?? pending.length - synced;
-    } catch (err) {
-      secureLog.warn('BiometricAccess: offline punch sync failed', err);
-      return { synced: 0, failed: pending.length };
-    }
+      try {
+        const response = await api.post<{ syncedCount?: number; failedCount?: number }>(
+          '/api/v1/access/turnstiles/sync-offline-punches',
+          { punches: pending },
+        );
+        synced = response.data?.syncedCount ?? 0;
+        failed = response.data?.failedCount ?? pending.length - synced;
+      } catch (err) {
+        secureLog.warn('BiometricAccess: offline punch sync failed', err);
+        return { synced: 0, failed: pending.length };
+      }
 
-    // Remove queued entries only after the server confirms every record was accepted.
-    const remaining = synced === pending.length && failed === 0
-      ? list.filter((p) => !pending.some((s) => s.id === p.id))
-      : list;
-    await AsyncStorage.setItem(OFFLINE_PUNCHES_STORAGE_KEY, JSON.stringify(remaining));
+      // Remove queued entries only after the server confirms every record was accepted.
+      const remaining = synced === pending.length && failed === 0
+        ? list.filter((p) => !pending.some((s) => s.id === p.id))
+        : list;
+      await AsyncStorage.setItem(OFFLINE_PUNCHES_STORAGE_KEY, JSON.stringify(remaining));
 
-    return { synced, failed };
+      return { synced, failed };
+    });
   },
 
   async triggerManualRelay(turnstileId: number, durationSec: number = 3): Promise<{ success: boolean; message: string }> {

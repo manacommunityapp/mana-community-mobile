@@ -11,6 +11,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { eventGalleryService } from '@/services/eventGalleryService';
 import { mediaService } from '@/services/mediaService';
 import { useAppBack } from '@/hooks/useAppBack';
+import { useAuth } from '@/hooks/useAuth';
 import { resolveImageUrl } from '@/utils/imageUrlUtils';
 import { COLORS, RADIUS, SHADOWS } from '@/constants/config';
 import type { EventGalleryItemResponse } from '@/types/events';
@@ -20,6 +21,8 @@ const ITEM_WIDTH = (width - 40) / 2;
 
 export default function EventGalleryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
+  const communityId = Number(user?.communityId);
   const qc = useQueryClient();
   const eventId = Number(id);
 
@@ -50,6 +53,10 @@ export default function EventGalleryScreen() {
   });
 
   const handlePickAndUpload = async () => {
+    if (!Number.isFinite(communityId) || communityId <= 0) {
+      Alert.alert('Profile incomplete', 'Your community could not be determined.');
+      return;
+    }
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -70,7 +77,7 @@ export default function EventGalleryScreen() {
           {
             module: 'EVENT',
             moduleId: String(eventId),
-            communityId: 1,
+            communityId,
             mediaType: 'IMAGE',
           }
         );

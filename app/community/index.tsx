@@ -16,8 +16,8 @@ export default function CommunityInfoScreen() {
   const { user } = useAuth();
 
   const communityName = user?.communityName || 'Mana Residency Community';
-  const tower = user?.tower || 'Tower A';
-  const flatNumber = user?.flatNumber || '304';
+  const tower = user?.tower || '';
+  const flatNumber = user?.flatNumber || user?.flatNo || '';
 
   const handleCall = (phone: string, label: string) => {
     Linking.openURL(`tel:${phone}`).catch(() => {
@@ -57,7 +57,9 @@ export default function CommunityInfoScreen() {
               <Text style={{ fontSize: 28 }}>🏛️</Text>
             </View>
             <Text style={styles.societyTitle}>{communityName}</Text>
-            <Text style={styles.societyUnit}>Unit: {tower} - {flatNumber}</Text>
+            <Text style={styles.societyUnit}>
+              Unit: {[tower, flatNumber].filter(Boolean).join(' - ') || 'Not set'}
+            </Text>
             <View style={styles.statusPill}>
               <View style={styles.statusDot} />
               <Text style={styles.statusText}>Registered Resident</Text>

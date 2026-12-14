@@ -41,6 +41,7 @@ export default function FoodCheckoutScreen() {
   const [order, setOrder] = useState<PaymentOrder | null>(null);
   const [orderTitle, setOrderTitle] = useState(titleParam ?? 'Food Order');
   const [displayAmount, setDisplayAmount] = useState(amountParam ? Number(amountParam) : 0);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
 
   useEffect(() => {
     if (options?.defaultGateway && !selectedGateway) setSelectedGateway(options.defaultGateway);
@@ -69,7 +70,9 @@ export default function FoodCheckoutScreen() {
       if (!paymentOrder.paymentSessionId) {
         throw new Error('The payment could not be started. Please try again.');
       }
-      const session = new CFSession(paymentOrder.paymentSessionId, paymentOrder.gatewayOrderId, CFEnvironment.PRODUCTION);
+      const appId = paymentOrder.gatewayAppId ?? '';
+      const env = appId.startsWith('TEST') ? CFEnvironment.SANDBOX : CFEnvironment.PRODUCTION;
+      const session = new CFSession(paymentOrder.paymentSessionId, paymentOrder.gatewayOrderId, env);
       CFPaymentGatewayService.setCallback({
         onVerify: async (cfOrderId: string) => {
           setFlowState('verifying');
@@ -77,7 +80,12 @@ export default function FoodCheckoutScreen() {
             const verified = await unifiedPaymentService.verifyPayment(paymentOrder.id);
             setOrder(verified);
             setFlowState('done');
-          } catch {
+          } catch (err: any) {
+            setVerifyError(
+              err?.response?.data?.message ??
+              err?.message ??
+              'We could not confirm this payment. Check Payment History before retrying.',
+            );
             setFlowState('done');
           }
         },
@@ -154,6 +162,7 @@ export default function FoodCheckoutScreen() {
           {order.failureReason ? (
             <Text style={s.resultError}>{order.failureReason}</Text>
           ) : null}
+          {verifyError ? <Text style={s.resultError}>{verifyError}</Text> : null}
           <TouchableOpacity style={s.doneBtn} onPress={() => router.back()}>
             <Text style={s.doneBtnText}>Done</Text>
           </TouchableOpacity>

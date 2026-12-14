@@ -26,12 +26,12 @@ export function assertNoLocalhostInProd(url: string): void {
   }
 }
 
-const ALLOWED_DEEP_LINK_PREFIXES = [
-  'mana://',
-  'https://app.mana.community',
-  'https://manacommunity.in',
-];
-
 export function isValidDeepLink(url: string): boolean {
-  return ALLOWED_DEEP_LINK_PREFIXES.some(prefix => url.startsWith(prefix));
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'mana:' || parsed.protocol === 'mana-community:') return true;
+    return parsed.protocol === 'https:' && parsed.hostname === 'app.manacommunity.com';
+  } catch {
+    return false;
+  }
 }

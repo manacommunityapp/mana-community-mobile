@@ -2,19 +2,24 @@ import React, { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '@/constants/config';
+import { useAuth } from '@/hooks/useAuth';
 import { dailyHelpService } from '@/services/dailyHelpService';
 import type { CrossSocietyStaffProfile, StaffGateScanResult } from '@/types/dailyHelp';
 
-const COMMUNITY_ID = 101;
-const STAFF_UUID = 'cook-uuid-42';
-
 export default function DailyHelpScreen() {
+  const { user } = useAuth();
+  const communityId = Number(user?.communityId);
+  const staffUuid = user?.id != null ? String(user.id) : '';
   const [profile, setProfile] = useState<CrossSocietyStaffProfile | null>(null);
   const [lastScan, setLastScan] = useState<StaffGateScanResult | null>(null);
 
   const handleLoadProfile = async () => {
+    if (!staffUuid) {
+      Alert.alert('Profile incomplete', 'Your staff identity could not be determined.');
+      return;
+    }
     try {
-      const p = await dailyHelpService.getCrossSocietyProfile(STAFF_UUID);
+      const p = await dailyHelpService.getCrossSocietyProfile(staffUuid);
       setProfile(p);
     } catch (e) {
       Alert.alert('Lookup Failed', e instanceof Error ? e.message : 'Unable to fetch worker profile');
@@ -22,11 +27,15 @@ export default function DailyHelpScreen() {
   };
 
   const handleGateScan = async (dir: 'IN' | 'OUT') => {
+    if (!Number.isFinite(communityId) || communityId <= 0 || !staffUuid) {
+      Alert.alert('Profile incomplete', 'Your community or staff identity could not be determined.');
+      return;
+    }
     try {
       const res =
         dir === 'IN'
-          ? await dailyHelpService.recordGateEntry(COMMUNITY_ID, STAFF_UUID, 'Main Gate')
-          : await dailyHelpService.recordGateExit(COMMUNITY_ID, STAFF_UUID, 'Main Gate');
+          ? await dailyHelpService.recordGateEntry(communityId, staffUuid, 'Main Gate')
+          : await dailyHelpService.recordGateExit(communityId, staffUuid, 'Main Gate');
       setLastScan(res);
       Alert.alert(`Gate ${res.gateState}`, res.message);
     } catch (e) {

@@ -8,6 +8,14 @@ export const LEGACY_QUEUE_KEY_V1 = '@mana/request_queue_v1';
 export const LEGACY_SEQ_KEY_V1 = '@mana/request_queue_seq_v1';
 const MAX_RETRIES = 5;
 
+/**
+ * Serialises drains across the whole process. Without this, a foreground sync
+ * and a background-task sync can both call `processQueue`, and the second call
+ * rehydrates the first call's IN_FLIGHT item back to PENDING — executing the
+ * same gate/billing mutation twice.
+ */
+let drainChain: Promise<unknown> = Promise.resolve();
+
 export interface QueueIdentity {
   userId: number;
   communityId: number | null;
@@ -253,65 +261,71 @@ export const requestQueue = {
     identity: QueueIdentity,
     executor: (req: QueuedRequest) => Promise<void>
   ): Promise<{ processed: number; succeeded: number; failed: number; conflicts: number }> {
-    await this.rehydrateInFlight();
+    const run = async () => {
+      await this.rehydrateInFlight();
 
-    const queue = (await this.getAll()).filter(
-      (req) => belongsTo(req, identity) && req.status === 'PENDING'
-    );
-    const result = { processed: 0, succeeded: 0, failed: 0, conflicts: 0 };
+      const queue = (await this.getAll()).filter(
+        (req) => belongsTo(req, identity) && req.status === 'PENDING'
+      );
+      const result = { processed: 0, succeeded: 0, failed: 0, conflicts: 0 };
 
-    for (const req of queue) {
-      result.processed++;
+      for (const req of queue) {
+        result.processed++;
 
-      // Transition to IN_FLIGHT durably prior to execution
-      await withMutex(async () => {
-        const current = await readQueue();
-        const item = current.find((entry) => entry.id === req.id);
-        if (item) {
-          item.status = 'IN_FLIGHT';
-          await writeQueue(current);
-        }
-      });
-
-      try {
-        await executor(req);
-        await this.remove(req.id);
-        result.succeeded++;
-      } catch (error) {
-        const status = (error as { response?: { status?: number } })?.response?.status;
-        const conflict = status === 409 || status === 400 || status === 404 || status === 422;
-        const retryable = !conflict && (status === undefined || status === 408 || status === 429 || status >= 500);
-
+        // Transition to IN_FLIGHT durably prior to execution
         await withMutex(async () => {
           const current = await readQueue();
           const item = current.find((entry) => entry.id === req.id);
-          if (!item) return;
-          item.retryCount++;
-          item.lastError = conflict
-            ? 'The server reported a conflict. Review this item before retrying.'
-            : 'The server has not confirmed this operation.';
-          if (conflict) item.conflictAt = new Date().toISOString();
-          item.status = conflict
-            ? 'CONFLICT'
-            : !retryable || item.retryCount >= MAX_RETRIES
-              ? 'FAILED'
-              : 'PENDING';
-          await writeQueue(current);
+          if (item) {
+            item.status = 'IN_FLIGHT';
+            await writeQueue(current);
+          }
         });
-        notify();
 
-        if (conflict) {
-          result.conflicts++;
-          // Poison item quarantined to DLQ; proceed draining remaining items
-          continue;
+        try {
+          await executor(req);
+          await this.remove(req.id);
+          result.succeeded++;
+        } catch (error) {
+          const status = (error as { response?: { status?: number } })?.response?.status;
+          const conflict = status === 409 || status === 400 || status === 404 || status === 422;
+          const retryable = !conflict && (status === undefined || status === 408 || status === 429 || status >= 500);
+
+          await withMutex(async () => {
+            const current = await readQueue();
+            const item = current.find((entry) => entry.id === req.id);
+            if (!item) return;
+            item.retryCount++;
+            item.lastError = conflict
+              ? 'The server reported a conflict. Review this item before retrying.'
+              : 'The server has not confirmed this operation.';
+            if (conflict) item.conflictAt = new Date().toISOString();
+            item.status = conflict
+              ? 'CONFLICT'
+              : !retryable || item.retryCount >= MAX_RETRIES
+                ? 'FAILED'
+                : 'PENDING';
+            await writeQueue(current);
+          });
+          notify();
+
+          if (conflict) {
+            result.conflicts++;
+            // Poison item quarantined to DLQ; proceed draining remaining items
+            continue;
+          }
+
+          result.failed++;
+          // Strict FIFO enforcement: stop draining immediately on transient failure
+          break;
         }
-
-        result.failed++;
-        // Strict FIFO enforcement: stop draining immediately on transient failure
-        break;
       }
-    }
-    return result;
+      return result;
+    };
+
+    const next = drainChain.then(run, run);
+    drainChain = next.then(() => undefined, () => undefined);
+    return next;
   },
 
   async remove(id: string): Promise<void> {
@@ -374,13 +388,15 @@ export const requestQueue = {
     try {
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed) || parsed.length === 0) {
+        await durableStorageAdapter.setItem(`${LEGACY_QUEUE_KEY_V1}.corrupt`, raw).catch(() => undefined);
         await durableStorageAdapter.removeItem(LEGACY_QUEUE_KEY_V1);
         await durableStorageAdapter.removeItem(LEGACY_SEQ_KEY_V1);
         return 0;
       }
       legacyEntries = parsed;
     } catch {
-      // Corrupt v1 data — wipe and start fresh rather than losing pending entries silently
+      // Corrupt v1 data — quarantine the raw blob for support, then reset.
+      await durableStorageAdapter.setItem(`${LEGACY_QUEUE_KEY_V1}.corrupt`, raw).catch(() => undefined);
       await durableStorageAdapter.removeItem(LEGACY_QUEUE_KEY_V1);
       await durableStorageAdapter.removeItem(LEGACY_SEQ_KEY_V1);
       return 0;
