@@ -2,11 +2,10 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, Alert, TouchableOpacity, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { healthcareService, DiagnosticsSla } from '../../services/healthcareService';
+import { healthcareService, isHealthOffice, DiagnosticsSla } from '../../services/healthcareService';
 import { healthcareOpsService, DiagnosticsOrderDto, DiagnosticsStatus } from '../../services/healthcareOpsService';
 import { ConsentGate } from '@/components/privacy/ConsentGate';
-
-const PLACEHOLDER_PATIENT_ID = 1;
+import { useAuth } from '@/hooks/useAuth';
 
 const ORDER_STEPS: { status: DiagnosticsStatus; label: string }[] = [
   { status: 'ORDERED', label: 'Ordered' },
@@ -54,15 +53,17 @@ function ProgressSteps({ status }: { status: DiagnosticsStatus }) {
 }
 
 function MyOrdersTab() {
+  const patientId = useAuth(s => s.user?.id);
   const [orders, setOrders] = useState<DiagnosticsOrderDto[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    if (!patientId) return;
     setLoading(true);
-    try { setOrders(await healthcareOpsService.getDiagnosticsOrders(PLACEHOLDER_PATIENT_ID)); }
+    try { setOrders(await healthcareOpsService.getDiagnosticsOrders(patientId)); }
     catch { Alert.alert('Error', 'Failed to load orders'); }
     finally { setLoading(false); }
-  }, []);
+  }, [patientId]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -180,6 +181,7 @@ type Tab = 'orders' | 'breaches';
 
 function DiagnosticsContent() {
   const [tab, setTab] = useState<Tab>('orders');
+  const office = useAuth(s => isHealthOffice(s.roles));
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -190,16 +192,18 @@ function DiagnosticsContent() {
         >
           <Text style={[styles.tabTxt, tab === 'orders' && styles.tabTxtActive]}>My Orders</Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, tab === 'breaches' && styles.tabActive]}
-          onPress={() => setTab('breaches')}
-        >
-          <Text style={[styles.tabTxt, tab === 'breaches' && styles.tabTxtActive]}>SLA Breaches</Text>
-        </TouchableOpacity>
+        {office && (
+          <TouchableOpacity
+            style={[styles.tab, tab === 'breaches' && styles.tabActive]}
+            onPress={() => setTab('breaches')}
+          >
+            <Text style={[styles.tabTxt, tab === 'breaches' && styles.tabTxtActive]}>SLA Breaches</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       <View style={{ flex: 1 }}>
-        {tab === 'orders' ? <MyOrdersTab /> : <SlaBreachesTab />}
+        {tab === 'orders' || !office ? <MyOrdersTab /> : <SlaBreachesTab />}
       </View>
     </SafeAreaView>
   );

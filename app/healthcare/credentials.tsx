@@ -2,22 +2,25 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { healthcareService, ProviderCredential } from '../../services/healthcareService';
+import { healthcareService, isHealthOffice, ProviderCredential } from '../../services/healthcareService';
+import { useAuth } from '@/hooks/useAuth';
 
 function daysUntil(dateStr: string) {
   return Math.ceil((new Date(dateStr).getTime() - Date.now()) / 86400000);
 }
 
 export default function CredentialsScreen() {
+  const office = useAuth(s => isHealthOffice(s.roles));
   const [creds, setCreds] = useState<ProviderCredential[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    if (!office) { setLoading(false); return; }
     setLoading(true);
     try { setCreds(await healthcareService.listCredentials()); }
     catch { Alert.alert('Error', 'Failed to load credentials'); }
     finally { setLoading(false); }
-  }, []);
+  }, [office]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -29,7 +32,7 @@ export default function CredentialsScreen() {
         data={creds}
         keyExtractor={i => String(i.id)}
         contentContainerStyle={{ padding: 16 }}
-        ListEmptyComponent={<Text style={styles.empty}>No credentials</Text>}
+        ListEmptyComponent={<Text style={styles.empty}>{office ? 'No credentials' : 'Only community admins can see provider credentials'}</Text>}
         renderItem={({ item }) => {
           const days = daysUntil(item.expiryDate);
           const expired = days < 0;

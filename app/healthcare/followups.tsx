@@ -1,18 +1,22 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { healthcareService, PrescriptionFollowup } from '../../services/healthcareService';
+import { healthcareService, isHealthOffice, PrescriptionFollowup } from '../../services/healthcareService';
+import { useAuth } from '@/hooks/useAuth';
 
 export default function FollowupsScreen() {
+  const userId = useAuth(s => s.user?.id);
+  const office = useAuth(s => isHealthOffice(s.roles));
   const [items, setItems] = useState<PrescriptionFollowup[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    if (!userId) return;
     setLoading(true);
-    try { setItems(await healthcareService.listFollowups()); }
+    try { setItems(office ? await healthcareService.listFollowups() : await healthcareService.listFollowupsForPatient(userId)); }
     catch { Alert.alert('Error', 'Failed to load follow-ups'); }
     finally { setLoading(false); }
-  }, []);
+  }, [office, userId]);
 
   useEffect(() => { load(); }, [load]);
 
