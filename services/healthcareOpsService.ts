@@ -1,4 +1,5 @@
 import { apiClient } from './apiClient';
+import type { DiagnosticsSla } from './healthcareService';
 
 export type NoShowStatus = 'PENDING' | 'CONFIRMED_NO_SHOW' | 'EXCUSED' | 'DISPUTED';
 export type DiagnosticsStatus = 'ORDERED' | 'SAMPLE_COLLECTED' | 'IN_PROGRESS' | 'RESULTS_READY' | 'DELIVERED';
@@ -33,6 +34,7 @@ export interface DoctorReferralDto {
 export interface CaregiverConsentDto {
   id: number;
   caregiverUserId: number;
+  caregiverName: string;
   relationship: string;
   canViewRecords: boolean;
   canBookAppointments: boolean;
@@ -44,6 +46,7 @@ export interface CaregiverConsentDto {
 
 export interface GrantCaregiverConsentRequest {
   caregiverUserId: number;
+  caregiverName: string;
   relationship: string;
   canViewRecords: boolean;
   canBookAppointments: boolean;
@@ -70,10 +73,62 @@ export interface AppointmentNoShowDto {
   createdAt: string;
 }
 
+/** A caregiver consent as the backend stores it. */
+interface CaregiverConsentRecord {
+  id: number;
+  caregiverUserId: number;
+  caregiverName: string;
+  relationship: string;
+  consentScope: string;
+  validFrom: string;
+  validUntil?: string | null;
+  revoked: boolean;
+}
+
+const SCOPES = {
+  canViewRecords: 'VIEW_RECORDS',
+  canBookAppointments: 'BOOK_APPOINTMENTS',
+  canReceiveReports: 'RECEIVE_REPORTS',
+} as const;
+
+const toLocalDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function toConsent(record: CaregiverConsentRecord): CaregiverConsentDto {
+  const scopes = (record.consentScope ?? '').split(',').map(s => s.trim());
+  return {
+    id: record.id,
+    caregiverUserId: record.caregiverUserId,
+    caregiverName: record.caregiverName,
+    relationship: record.relationship,
+    canViewRecords: scopes.includes(SCOPES.canViewRecords),
+    canBookAppointments: scopes.includes(SCOPES.canBookAppointments),
+    canReceiveReports: scopes.includes(SCOPES.canReceiveReports),
+    grantedAt: record.validFrom,
+    expiresAt: record.validUntil ?? undefined,
+    isActive: !record.revoked,
+  };
+}
+
+/** The backend tracks when a report is due and delivered, not the steps in between. */
+function toOrder(record: DiagnosticsSla & { createdAt: string }): DiagnosticsOrderDto {
+  return {
+    id: record.id,
+    partnerName: record.partnerName,
+    testNames: record.testCategory,
+    orderedAt: record.createdAt,
+    expectedAt: record.reportDueAt,
+    status: record.reportDeliveredAt ? 'DELIVERED' : 'ORDERED',
+    slaHours: record.slaHours,
+    slaBreached: record.breach,
+    completedAt: record.reportDeliveredAt ?? undefined,
+  };
+}
+
 export const healthcareOpsService = {
   // Patient's diagnostics orders
   getDiagnosticsOrders: (patientId: number): Promise<DiagnosticsOrderDto[]> =>
-    apiClient.get<DiagnosticsOrderDto[]>(`/healthcare/diagnostics/patient/${patientId}`).then(r => r.data),
+    apiClient.get<(DiagnosticsSla & { createdAt: string })[]>(`/healthcare/diagnostics/patient/${patientId}`).then(r => r.data.map(toOrder)),
 
   // Patient's referrals
   getReferrals: (patientId: number): Promise<DoctorReferralDto[]> =>
@@ -81,10 +136,16 @@ export const healthcareOpsService = {
 
   // Caregiver consent (patient manages)
   getCaregiverConsents: (patientId: number): Promise<CaregiverConsentDto[]> =>
-    apiClient.get<CaregiverConsentDto[]>(`/healthcare/caregiver-consent?patientId=${patientId}`).then(r => r.data),
+    apiClient.get<CaregiverConsentRecord[]>(`/healthcare/caregiver-consent?patientId=${patientId}`).then(r => r.data.map(toConsent)),
 
   grantCaregiverConsent: (req: GrantCaregiverConsentRequest): Promise<CaregiverConsentDto> =>
-    apiClient.post<CaregiverConsentDto>('/healthcare/caregiver-consent', req).then(r => r.data),
+    apiClient.post<CaregiverConsentRecord>('/healthcare/caregiver-consent', {
+      caregiverUserId: req.caregiverUserId,
+      caregiverName: req.caregiverName,
+      relationship: req.relationship,
+      consentScope: (Object.keys(SCOPES) as (keyof typeof SCOPES)[]).filter(key => req[key]).map(key => SCOPES[key]).join(','),
+      validFrom: toLocalDate(new Date()),
+    }).then(r => toConsent(r.data)),
 
   revokeCaregiverConsent: (id: number): Promise<void> =>
     apiClient.delete(`/healthcare/caregiver-consent/${id}`).then(() => {}),
