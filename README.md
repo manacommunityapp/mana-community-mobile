@@ -311,8 +311,8 @@ await api.post('/users/push-token', { token: token.data, platform: Platform.OS }
 Create `.env` (not committed — already in .gitignore):
 
 ```env
-EXPO_PUBLIC_API_URL=https://api.manacommunity.in
-EXPO_PUBLIC_WS_URL=wss://api.manacommunity.in/ws
+EXPO_PUBLIC_API_URL=https://manacommunityhub.com
+EXPO_PUBLIC_WS_URL=wss://manacommunityhub.com/ws
 ```
 
 Access in code: `process.env.EXPO_PUBLIC_API_URL`

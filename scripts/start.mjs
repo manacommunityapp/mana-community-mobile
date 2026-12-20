@@ -13,8 +13,8 @@ const __dirname = path.dirname(__filename);
 const projectRoot = path.resolve(__dirname, '..');
 
 // ── Default Targets ───────────────────────────────────────────
-const CLOUD_API_URL = 'https://api.manacommunity.in';
-const CLOUD_WS_URL  = 'wss://api.manacommunity.in/ws';
+const CLOUD_API_URL = 'https://manacommunityhub.com';
+const CLOUD_WS_URL  = 'wss://manacommunityhub.com/ws';
 const DEFAULT_LOCAL_PORT = process.env.LOCAL_BACKEND_PORT || '8082';
 const DEFAULT_PROXY_PORT = process.env.LOCAL_PROXY_PORT || '8085';
 

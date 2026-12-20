@@ -166,7 +166,7 @@ export default function CommunitySettingsScreen() {
   const handleShareCode = async () => {
     try {
       await Share.share({
-        message: `Join our community on Mana Community!\nUse invite code: ${inviteCode}\nDownload the app: https://manacommunity.in`,
+        message: `Join our community on Mana Community!\nUse invite code: ${inviteCode}\nDownload the app: https://manacommunityhub.com`,
       });
     } catch {}
   };
