@@ -1,4 +1,5 @@
 import api from './apiClient';
+import { gateHeaders } from './gateIdentity';
 import { VisitorDto } from './visitorService';
 
 export interface PendingApproval {
@@ -27,7 +28,6 @@ export interface WalkInRequest {
   passType: string;
   vehicleNumber?: string;
   flatNumber: string;
-  gate?: string;
   guardName?: string;
   idempotencyKey?: string;
 }
@@ -110,7 +110,7 @@ export const visitorApprovalService = {
       const res = await api.post<PendingApproval>(
         '/visitors/walk-in',
         { ...req, idempotencyKey: key },
-        { headers: { 'Idempotency-Key': key } }
+        { headers: { 'Idempotency-Key': key, ...(await gateHeaders()) } }
       );
       return res.data;
     } catch (err: any) {

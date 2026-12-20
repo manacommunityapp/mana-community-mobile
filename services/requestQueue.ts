@@ -76,6 +76,11 @@ export interface QueuedRequest {
   conflictAt?: string;
 }
 
+/** Gate entries already happened, so they are kept until the server answers, however long that takes. */
+function isGateEntry(operation: QueueOperation): boolean {
+  return operation.type.startsWith('GATE_');
+}
+
 let mutex: Promise<void> = Promise.resolve();
 const listeners = new Set<() => void>();
 
@@ -302,7 +307,7 @@ export const requestQueue = {
             if (conflict) item.conflictAt = new Date().toISOString();
             item.status = conflict
               ? 'CONFLICT'
-              : !retryable || item.retryCount >= MAX_RETRIES
+              : !isGateEntry(item.operation) && (!retryable || item.retryCount >= MAX_RETRIES)
                 ? 'FAILED'
                 : 'PENDING';
             await writeQueue(current);

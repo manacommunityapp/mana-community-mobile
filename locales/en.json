@@ -469,6 +469,8 @@
     "history": "History"
   },
   "guardProfile": {
+    "thisTablet": "This Tablet",
+    "tabletNoGate": "No gate set. Give your admin this code:",
     "securityGuard": "Security Guard",
     "todaysShift": "Today's Shift",
     "start": "Start",
@@ -623,5 +625,32 @@
     "cameInAt": "Came in at %{time}",
     "leftAt": "Left at %{time}",
     "notRecorded": "Not recorded. Check your connection and try again."
+  },
+  "guardOffline": {
+    "blocked": "This tablet is blocked. Ask your admin",
+    "openGroup": "Admit this group",
+    "online": "Online",
+    "offline": "Offline",
+    "justNow": "just now",
+    "minutesAgo": "%{n} min ago",
+    "hoursAgo": "%{n} h ago",
+    "listAge": "Pass list saved %{age}",
+    "listNone": "No pass list on this tablet. Connect to get one",
+    "listExpired": "Pass list too old to admit visitors offline. Connect to update it",
+    "waiting": "%{n} to send",
+    "waitingForOthers": "%{n} from another guard, who must sign in here to send them",
+    "needsReview": "%{n} to review",
+    "tapToSync": "Send saved entries and update the pass list",
+    "savedOnTablet": "Saved on this tablet, not sent yet",
+    "savedList": "Showing the list saved at %{time}",
+    "needsConnection": "This needs a connection.",
+    "entryRefused": "Entry refused",
+    "exitRefused": "Exit not recorded",
+    "denyFailed": "Pass not denied",
+    "denyNeedsConnection": "Denying a pass needs a connection. Turn the visitor away now and deny the pass once you are back online.",
+    "signOutWaiting": "%{n} not sent yet. Only you can send them, by signing in again on this tablet.",
+    "signOutOffline": "You are offline. You cannot sign back in until the connection returns.",
+    "alertNotSentTitle": "Alert not sent",
+    "alertNotSent": "The alert was NOT sent. Call for help by phone or radio now."
   }
 }

@@ -33,6 +33,17 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * True when no answer came from the application itself: offline, timed out, or
+ * the proxy reports the backend down. Any other response, including a 500, is
+ * the server's answer and must not be treated as "offline".
+ */
+export function isServerUnreachable(err: unknown): boolean {
+  if (!axios.isAxiosError(err) || err.code === 'ERR_CANCELED') return false;
+  const status = err.response?.status;
+  return status === undefined || status === 502 || status === 503 || status === 504;
+}
+
 // Last correlationId received from the server
 let _lastCorrelationId: string | undefined;
 export function getLastCorrelationId(): string | undefined {

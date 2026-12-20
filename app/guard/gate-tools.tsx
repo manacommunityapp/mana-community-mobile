@@ -3,6 +3,7 @@ import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
@@ -33,12 +34,14 @@ function reason(err: unknown): string {
 }
 
 export default function GateToolsScreen() {
-  const [tab, setTab] = useState<Tab>('guest');
+  // Set when a guard scans a group invite on the Scan screen.
+  const { groupCode } = useLocalSearchParams<{ groupCode?: string }>();
+  const [tab, setTab] = useState<Tab>(groupCode ? 'group' : 'guest');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(groupCode ?? '');
   const [guest, setGuest] = useState<AdmittedGuest | null>(null);
   const [material, setMaterial] = useState<MaterialPass | null>(null);
   const [resident, setResident] = useState<ResidentIdentity | null>(null);

@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  ScrollView, RefreshControl, Animated,
+  ScrollView, RefreshControl, Animated, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
+import { useGateTablet } from '@/hooks/useGateTablet';
 import { useAppTheme } from '@/context/ThemeContext';
 import { COLORS, SHADOWS, RADIUS, SPACING, getAvatarColor, getInitials } from '@/constants/config';
 import { GUARD_COLORS } from '@/constants/guardTheme';
@@ -14,6 +15,7 @@ import WorkspaceSwitcherBar from '@/components/common/WorkspaceSwitcherBar';
 import { guardService, type GuardVisitor, type GuardIncident } from '@/services/guardService';
 import { safetyService, type GuardShift } from '@/services/safetyService';
 import { visitorService } from '@/services/visitorService';
+import { offlineSyncService } from '@/services/offlineSyncService';
 import { t } from '@/utils/i18n';
 
 type IoniconsName = keyof typeof Ionicons.glyphMap;
@@ -151,6 +153,7 @@ export default function GuardDashboard() {
   const { user } = useAuth();
   const { palette } = useAppTheme();
   const router = useRouter();
+  const tablet = useGateTablet();
 
   const displayName = user?.fullName || user?.name || (user?.email ? user.email.split('@')[0] : 'Guard');
   const avatarBg = getAvatarColor(displayName).bg;
@@ -165,6 +168,8 @@ export default function GuardDashboard() {
   const elapsed = useLiveElapsed(todayShift?.status === 'IN_PROGRESS' ? todayShift.checkInTime : null);
 
   const loadData = useCallback(async () => {
+    // Keep the last figures: these services report zero when a request fails.
+    if (!offlineSyncService.isOnline) return;
     const [shiftRes, statsRes, visitorsRes, incidentsRes, pendingRes] = await Promise.allSettled([
       safetyService.getGuardShifts(isoToday()),
       guardService.getDashboardStats(),
@@ -213,8 +218,13 @@ export default function GuardDashboard() {
     setRefreshing(false);
   }, [loadData]);
 
-  const handleSosConfirm = () => {
-    guardService.raiseAlert('Emergency alert raised by guard via dashboard');
+  const handleSosConfirm = async () => {
+    try {
+      await guardService.raiseAlert('Emergency alert raised by guard via dashboard');
+    } catch {
+      Alert.alert(t('guardOffline.alertNotSentTitle'), t('guardOffline.alertNotSent'));
+      return;
+    }
     setSosRaised(true);
     setTimeout(() => setSosRaised(false), 4000);
   };
@@ -263,6 +273,13 @@ export default function GuardDashboard() {
             </TouchableOpacity>
           </View>
         </View>
+
+        {tablet && !tablet.gateName && (
+          <View style={s.noGateBanner}>
+            <Ionicons name="warning-outline" size={18} color={COLORS.warning} />
+            <Text style={s.noGateText}>{t('guardProfile.tabletNoGate')} {tablet.deviceId}</Text>
+          </View>
+        )}
 
         {/* ── Shift banner ── */}
         {todayShift && (
@@ -516,6 +533,8 @@ const s = StyleSheet.create({
   },
 
   // Shift banner
+  noGateBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginBottom: 12, padding: 12, borderRadius: 12, backgroundColor: COLORS.warningLight },
+  noGateText: { flex: 1, fontSize: 13, fontWeight: '600', color: COLORS.warningDark },
   shiftBanner: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     marginHorizontal: SPACING.md, marginTop: SPACING.md,

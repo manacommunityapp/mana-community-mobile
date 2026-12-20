@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   FlatList, RefreshControl, TextInput, Linking,
@@ -8,25 +8,32 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
 import { COLORS, SHADOWS, RADIUS, SPACING } from '@/constants/config';
 import { GUARD_COLORS } from '@/constants/guardTheme';
-import {
-  visitorService,
-  type VisitorDto,
-  type VisitorAnalyticsDto,
-} from '@/services/visitorService';
+import { visitorService, type VisitorAnalyticsDto } from '@/services/visitorService';
+import type { GateVisitor } from '@/services/gatePassState';
+import { loadGateVisitors } from '@/services/gateVisitors';
 import { useAuth } from '@/hooks/useAuth';
 import { t } from '@/utils/i18n';
 import { offlineSyncService } from '@/services/offlineSyncService';
 import { backgroundSync } from '@/services/backgroundSync';
 import { offlineGateEngine } from '@/services/offlineGateEngine';
+import { checkInAtGate, checkOutAtGate } from '@/services/gateCheckIn';
+import { captureVisitorPhoto } from '@/utils/captureVisitorPhoto';
 
 // ─────────────── Types ───────────────
 
 type IoniconsName = keyof typeof Ionicons.glyphMap;
 type FilterKey = 'all' | 'expected' | 'in' | 'out' | 'denied';
 type ActionType = 'checkIn' | 'checkOut' | 'deny';
+
+/** Allowed in but not here yet. The server calls this APPROVED. */
+const isAwaited = (v: GateVisitor) => v.status === 'EXPECTED' || v.status === 'APPROVED';
+
+function currentIdentity() {
+  const user = useAuth.getState().user;
+  return user?.id ? { userId: Number(user.id), communityId: user.communityId ?? null } : null;
+}
 
 // ─────────────── Constants ───────────────
 
@@ -96,7 +103,7 @@ function dwellStr(from?: string, to?: string) {
 // ─────────────── VisitorCard ───────────────
 
 interface CardProps {
-  item: VisitorDto;
+  item: GateVisitor;
   loadingAction: ActionType | null;
   onCheckIn: () => void;
   onCheckOut: () => void;
@@ -105,7 +112,7 @@ interface CardProps {
 
 function VisitorCard({ item, loadingAction, onCheckIn, onCheckOut, onDenyPress }: CardProps) {
   const meta = STATUS_META[item.status] ?? STATUS_META['EXPECTED'];
-  const isExpected = item.status === 'EXPECTED';
+  const isExpected = isAwaited(item);
   const isIn = item.status === 'CHECKED_IN';
 
   return (
@@ -207,6 +214,15 @@ function VisitorCard({ item, loadingAction, onCheckIn, onCheckOut, onDenyPress }
         </View>
       )}
 
+      {item.waitingToSend && (
+        <View style={c.timeline}>
+          <View style={c.timelineChip}>
+            <Ionicons name="cloud-upload-outline" size={11} color={COLORS.textMuted} />
+            <Text style={c.timelineText}>{t('guardOffline.savedOnTablet')}</Text>
+          </View>
+        </View>
+      )}
+
       {/* Actions */}
       {isExpected && (
         <View style={c.actions}>
@@ -254,7 +270,8 @@ function VisitorCard({ item, loadingAction, onCheckIn, onCheckOut, onDenyPress }
 
 export default function GuardVisitorsScreen() {
   const router = useRouter();
-  const [visitors, setVisitors] = useState<VisitorDto[]>([]);
+  const [visitors, setVisitors] = useState<GateVisitor[]>([]);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const [analytics, setAnalytics] = useState<VisitorAnalyticsDto | null>(null);
   const [filter, setFilter] = useState<FilterKey>('all');
   const [search, setSearch] = useState('');
@@ -264,33 +281,11 @@ export default function GuardVisitorsScreen() {
   // Per-card, per-action loading: Map<visitorId, ActionType>
   const [actionLoading, setActionLoading] = useState<Map<number, ActionType>>(new Map());
   // Deny confirmation sheet
-  const [denyTarget, setDenyTarget] = useState<VisitorDto | null>(null);
+  const [denyTarget, setDenyTarget] = useState<GateVisitor | null>(null);
   const [denyReason, setDenyReason] = useState('');
   const [denying, setDenying] = useState(false);
-  const [isOnline, setIsOnline] = useState(offlineSyncService.isOnline);
-  const [pendingSyncCount, setPendingSyncCount] = useState(0);
-  const [syncConflicts, setSyncConflicts] = useState(0);
-  const [rosterEntriesCount, setRosterEntriesCount] = useState(0);
 
   const searchAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    offlineSyncService.init();
-    const unsubNet = offlineSyncService.onStatusChange(setIsOnline);
-    const unsubSync = backgroundSync.addListener((_status, pending, conflicts) => {
-      setPendingSyncCount(pending);
-      setSyncConflicts(conflicts);
-    });
-    backgroundSync.refresh().catch(() => undefined);
-    offlineGateEngine
-      .getCachedRoster()
-      .then((r) => setRosterEntriesCount(r?.entries?.length ?? 0))
-      .catch(() => undefined);
-    return () => {
-      unsubNet();
-      unsubSync();
-    };
-  }, []);
 
   const setAction = (id: number, action: ActionType | null) => {
     setActionLoading(prev => {
@@ -303,21 +298,38 @@ export default function GuardVisitorsScreen() {
 
   const loadData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
+    const communityId = useAuth.getState().user?.communityId;
     const [vRes, aRes] = await Promise.allSettled([
-      visitorService.getTodaysPasses(),
+      communityId
+        ? loadGateVisitors(communityId, offlineSyncService.isOnline)
+        : Promise.resolve({ visitors: [], savedAt: null }),
       visitorService.getAnalytics(),
     ]);
-    if (vRes.status === 'fulfilled') setVisitors(vRes.value);
-    if (aRes.status === 'fulfilled') setAnalytics(aRes.value);
-    offlineGateEngine
-      .registerAndRefreshRoster('Main Gate')
-      .then((r) => setRosterEntriesCount(r.entries?.length ?? 0))
-      .catch(() => undefined);
+    if (vRes.status === 'fulfilled') {
+      setVisitors(vRes.value.visitors);
+      setSavedAt(vRes.value.savedAt);
+      // For a saved list the totals are counted from the list itself.
+      setAnalytics(vRes.value.savedAt == null && aRes.status === 'fulfilled' ? aRes.value : {});
+    }
+    void offlineGateEngine.registerAndRefreshRoster().catch(() => undefined);
     setLoading(false);
     setRefreshing(false);
   }, []);
 
-  useFocusEffect(useCallback(() => { loadData(); }, [loadData]));
+  useFocusEffect(useCallback(() => {
+    loadData();
+    // Reload once the tablet reconnects, and once its saved entries have been sent.
+    const stopNet = offlineSyncService.onStatusChange((online) => { if (online) void loadData(true); });
+    let wasSyncing = false;
+    const stopSync = backgroundSync.addListener((status) => {
+      if (wasSyncing && status !== 'SYNCING') void loadData(true);
+      wasSyncing = status === 'SYNCING';
+    });
+    return () => {
+      stopNet();
+      stopSync();
+    };
+  }, [loadData]));
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
@@ -337,7 +349,7 @@ export default function GuardVisitorsScreen() {
 
   const counts = useMemo(() => ({
     all: visitors.length,
-    expected: visitors.filter(v => v.status === 'EXPECTED').length,
+    expected: visitors.filter(isAwaited).length,
     in: visitors.filter(v => v.status === 'CHECKED_IN').length,
     out: visitors.filter(v => v.status === 'CHECKED_OUT').length,
     denied: visitors.filter(v => v.status === 'DENIED' || v.status === 'REJECTED').length,
@@ -347,8 +359,8 @@ export default function GuardVisitorsScreen() {
     let list = visitors.filter(v => {
       if (filter === 'all') return true;
       if (filter === 'denied') return v.status === 'DENIED' || v.status === 'REJECTED';
-      const map: Record<FilterKey, string> = { all: '', expected: 'EXPECTED', in: 'CHECKED_IN', out: 'CHECKED_OUT', denied: '' };
-      return v.status === map[filter];
+      if (filter === 'expected') return isAwaited(v);
+      return v.status === (filter === 'in' ? 'CHECKED_IN' : 'CHECKED_OUT');
     });
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -364,77 +376,60 @@ export default function GuardVisitorsScreen() {
     return list;
   }, [visitors, filter, search]);
 
-  const handleCheckIn = async (v: VisitorDto) => {
+  const handleCheckIn = async (v: GateVisitor) => {
     setAction(v.id, 'checkIn');
+    const undo = () => setVisitors(prev => prev.map(x =>
+      x.id === v.id ? { ...x, status: v.status, checkedInAt: v.checkedInAt } : x
+    ));
     // Optimistic update
     setVisitors(prev => prev.map(x =>
       x.id === v.id ? { ...x, status: 'CHECKED_IN', checkedInAt: new Date().toISOString() } : x
     ));
     try {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      let photo: string | undefined;
-      if (perm.granted) {
-        const captured = await ImagePicker.launchCameraAsync({ base64: true, quality: 0.55, allowsEditing: false });
-        if (!captured.canceled && captured.assets[0]?.base64) {
-          photo = `data:image/jpeg;base64,${captured.assets[0].base64}`;
-        }
+      // Photos cannot be saved offline, so do not hold up the gate for one.
+      const photo = offlineSyncService.isOnline ? await captureVisitorPhoto() : undefined;
+      const result = await checkInAtGate({
+        pass: v,
+        isOnline: offlineSyncService.isOnline,
+        identity: currentIdentity(),
+        photo,
+      });
+      if (result.outcome === 'REFUSED') {
+        undo();
+        Alert.alert(t('guardOffline.entryRefused'), result.reason);
+      } else {
+        if (result.outcome === 'QUEUED') void backgroundSync.run().catch(() => undefined);
+        loadData(true);
       }
-      if (!offlineSyncService.isOnline && v.passCode) {
-        const user = useAuth.getState().user;
-        if (user?.id) {
-          const offlineRes = await offlineGateEngine.approveEntryOffline({
-            identity: { userId: Number(user.id), communityId: user.communityId ?? null },
-            passCode: v.passCode,
-            passNonce: `${v.passCode}-${Math.floor(Date.now() / 30_000)}`,
-            gateName: 'Main Gate',
-            direction: 'CHECK_IN',
-          });
-          if (!offlineRes.approved) {
-            Alert.alert('Offline Gate Blocked', offlineRes.reason || 'Could not approve offline.');
-            setVisitors(prev => prev.map(x => x.id === v.id ? { ...x, status: v.status, checkedInAt: v.checkedInAt } : x));
-          } else {
-            await backgroundSync.refresh().catch(() => undefined);
-          }
-          return;
-        }
-      }
-      await visitorService.checkIn(v.id, 'Main Gate', undefined, photo);
-      loadData(true);
     } catch {
-      if (v.passCode) {
-        const user = useAuth.getState().user;
-        if (user?.id) {
-          const fallbackRes = await offlineGateEngine.approveEntryOffline({
-            identity: { userId: Number(user.id), communityId: user.communityId ?? null },
-            passCode: v.passCode,
-            passNonce: `${v.passCode}-${Math.floor(Date.now() / 30_000)}`,
-            gateName: 'Main Gate',
-            direction: 'CHECK_IN',
-          });
-          if (fallbackRes.approved) {
-            await backgroundSync.refresh().catch(() => undefined);
-            return;
-          }
-        }
-      }
-      // Rollback optimistic update
-      setVisitors(prev => prev.map(x => x.id === v.id ? { ...x, status: v.status, checkedInAt: v.checkedInAt } : x));
+      undo();
+      Alert.alert('Entry not recorded', 'Something went wrong. Please try again.');
     } finally {
       setAction(v.id, null);
     }
   };
 
-  const handleCheckOut = async (v: VisitorDto) => {
+  const handleCheckOut = async (v: GateVisitor) => {
     setAction(v.id, 'checkOut');
     // Optimistic update
     setVisitors(prev => prev.map(x =>
       x.id === v.id ? { ...x, status: 'CHECKED_OUT', checkedOutAt: new Date().toISOString() } : x
     ));
+    const undo = () => setVisitors(prev => prev.map(x =>
+      x.id === v.id ? { ...x, status: v.status, checkedOutAt: v.checkedOutAt } : x
+    ));
     try {
-      await visitorService.checkOut(v.id);
-      loadData(true);
+      const result = await checkOutAtGate({ pass: v, isOnline: offlineSyncService.isOnline, identity: currentIdentity() });
+      if (result.outcome === 'REFUSED') {
+        undo();
+        Alert.alert(t('guardOffline.exitRefused'), result.reason);
+      } else {
+        if (result.outcome === 'QUEUED') void backgroundSync.run().catch(() => undefined);
+        loadData(true);
+      }
     } catch {
-      setVisitors(prev => prev.map(x => x.id === v.id ? { ...x, status: v.status, checkedOutAt: v.checkedOutAt } : x));
+      undo();
+      Alert.alert('Exit not recorded', 'Something went wrong. Please try again.');
     } finally {
       setAction(v.id, null);
     }
@@ -451,8 +446,12 @@ export default function GuardVisitorsScreen() {
     try {
       await visitorService.denyEntry(target.id);
       loadData(true);
-    } catch {
+    } catch (err) {
       setVisitors(prev => prev.map(x => x.id === target.id ? { ...x, status: target.status } : x));
+      Alert.alert(
+        t('guardOffline.denyFailed'),
+        offlineSyncService.isOnline && err instanceof Error ? err.message : t('guardOffline.denyNeedsConnection'),
+      );
     } finally {
       setDenying(false);
       setAction(target.id, null);
@@ -477,7 +476,11 @@ export default function GuardVisitorsScreen() {
         <View>
           <Text style={s.headerTitle}>{t('guardVisitors.visitorLog')}</Text>
           <Text style={s.headerSub}>
-            {loading ? 'Loading…' : `${visitors.length} passes today`}
+            {loading
+              ? 'Loading…'
+              : savedAt
+                ? t('guardOffline.savedList', { time: fmtTime(new Date(savedAt).toISOString()) })
+                : `${visitors.length} passes today`}
           </Text>
         </View>
         <View style={s.headerActions}>
@@ -512,27 +515,6 @@ export default function GuardVisitorsScreen() {
           )}
         </View>
       </Animated.View>
-
-      {/* Offline Gate Sync & Pre-Auth Rush Strip */}
-      {(!isOnline || pendingSyncCount > 0 || syncConflicts > 0 || rosterEntriesCount > 0) && (
-        <View style={s.syncStrip}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.syncStripTitle}>
-              {isOnline ? 'Gate Sync Online' : 'Offline Mode Active'} · {rosterEntriesCount} pre-auth cached
-            </Text>
-            {(pendingSyncCount > 0 || syncConflicts > 0) && (
-              <Text style={s.syncStripSub}>
-                {pendingSyncCount} queued offline · {syncConflicts} conflict(s) logged
-              </Text>
-            )}
-          </View>
-          {isOnline && pendingSyncCount > 0 && (
-            <TouchableOpacity style={s.syncNowBtn} onPress={() => backgroundSync.run().catch(() => undefined)}>
-              <Text style={s.syncNowText}>{t('guardVisitors.sync')}</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      )}
 
       {/* Analytics strip */}
       {analytics && !loading && (
@@ -689,15 +671,6 @@ export default function GuardVisitorsScreen() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  syncStrip: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    marginHorizontal: SPACING.md, marginVertical: 6, paddingHorizontal: 12, paddingVertical: 8,
-    backgroundColor: '#EEF2FF', borderRadius: RADIUS.md, borderWidth: 1, borderColor: '#C7D2FE',
-  },
-  syncStripTitle: { fontSize: 11.5, fontWeight: '700', color: '#3730A3' },
-  syncStripSub: { fontSize: 10.5, color: '#B45309', marginTop: 1 },
-  syncNowBtn: { backgroundColor: GUARD_COLORS.accent, paddingHorizontal: 10, paddingVertical: 5, borderRadius: RADIUS.sm },
-  syncNowText: { color: '#fff', fontSize: 11, fontWeight: '700' },
 
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',

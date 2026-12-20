@@ -6,13 +6,20 @@ import {
   KeyboardAvoidingView, Platform, Vibration, AppState,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SHADOWS, RADIUS, SPACING } from '@/constants/config';
 import { GUARD_COLORS } from '@/constants/guardTheme';
-import { visitorService, type VisitorDto } from '@/services/visitorService';
+import { visitorService } from '@/services/visitorService';
+import type { GateVisitor } from '@/services/gatePassState';
+import { findGatePass } from '@/services/gateVisitors';
+import { checkInAtGate, checkOutAtGate } from '@/services/gateCheckIn';
+import { backgroundSync } from '@/services/backgroundSync';
+import { offlineGateEngine } from '@/services/offlineGateEngine';
+import { offlineSyncService } from '@/services/offlineSyncService';
+import { useGateStatus } from '@/hooks/useGateStatus';
+import { captureVisitorPhoto } from '@/utils/captureVisitorPhoto';
 import { visitorApprovalService, type PendingApproval } from '@/services/visitorApprovalService';
 import { staffService } from '@/services/staffService';
 import { useAuth } from '@/hooks/useAuth';
@@ -52,12 +59,15 @@ function fmt(d: Date) {
 }
 
 export default function GuardScanScreen() {
+  const router = useRouter();
   const user = useAuth(s => s.user);
   const guardName = user?.name ?? 'Guard';
+  const communityId = user?.communityId ?? null;
+  const { status: gateStatus } = useGateStatus();
 
   const [mode, setMode] = useState<Mode>('scanner');
   const [manualCode, setManualCode] = useState('');
-  const [result, setResult] = useState<VisitorDto | null>(null);
+  const [result, setResult] = useState<GateVisitor | null>(null);
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [history, setHistory] = useState<ScanRecord[]>([]);
@@ -138,8 +148,11 @@ export default function GuardScanScreen() {
       if (updated && updated.approvalStatus !== 'PENDING') {
         setWalkInPending(updated);
         clearInterval(interval);
-        if (updated.approvalStatus === 'APPROVED') Vibration.vibrate([80, 60, 80, 60, 120]);
-        else if (updated.approvalStatus === 'DENIED') Vibration.vibrate([200, 100, 200]);
+        if (updated.approvalStatus === 'APPROVED') {
+          Vibration.vibrate([80, 60, 80, 60, 120]);
+          // Puts the new pass on this tablet in case the connection drops before check-in.
+          void offlineGateEngine.registerAndRefreshRoster().catch(() => undefined);
+        } else if (updated.approvalStatus === 'DENIED') Vibration.vibrate([200, 100, 200]);
       }
     }, 4000);
     return () => clearInterval(interval);
@@ -158,7 +171,6 @@ export default function GuardScanScreen() {
         passType: 'GUEST',
         vehicleNumber: walkInVehicle.trim() || undefined,
         flatNumber: walkInFlat.trim(),
-        gate: 'Main Gate',
         guardName,
       });
       setWalkInPending({ ...pending, approvalStatus: pending.approvalStatus ?? 'PENDING' });
@@ -250,6 +262,25 @@ export default function GuardScanScreen() {
     }
   };
 
+  const gateAction = (pass: { id: number; passCode: string }) => ({
+    pass,
+    isOnline: offlineSyncService.isOnline,
+    identity: user?.id ? { userId: Number(user.id), communityId } : null,
+  });
+
+  /** Checks a visitor in, or throws with the reason. Returns whether the entry is still to be sent. */
+  const admit = async (pass: { id: number; passCode: string; visitorName: string }, action: string): Promise<boolean> => {
+    // Photos cannot be saved offline, so do not hold up the gate for one.
+    const photo = offlineSyncService.isOnline ? await captureVisitorPhoto() : undefined;
+    const entry = await checkInAtGate({ ...gateAction(pass), photo });
+    if (entry.outcome === 'REFUSED') throw new Error(entry.reason);
+    const waitingToSend = entry.outcome === 'QUEUED';
+    if (waitingToSend) void backgroundSync.run().catch(() => undefined);
+    pushHistory({ code: pass.passCode, visitorName: pass.visitorName, action, time: new Date(), ok: true });
+    Vibration.vibrate([80, 60, 80, 60, 120]);
+    return waitingToSend;
+  };
+
   const lookup = useCallback(async (code: string) => {
     const trimmed = code.trim().toUpperCase();
     if (!trimmed) return;
@@ -264,7 +295,7 @@ export default function GuardScanScreen() {
     setLoading(true);
     setResult(null);
     try {
-      const data = await visitorService.verifyPass(trimmed);
+      const data = await findGatePass(trimmed, communityId, offlineSyncService.isOnline);
       setResult(data);
       Vibration.vibrate(80);
     } catch (err: any) {
@@ -274,29 +305,17 @@ export default function GuardScanScreen() {
     } finally {
       setLoading(false);
     }
-  }, [pushHistory]);
+  }, [pushHistory, communityId]);
 
   const handleManualVerify = () => lookup(manualCode);
 
   const handleCheckIn = async () => {
     if (!result) return;
+    setActionError('');
     setActionLoading(true);
     try {
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
-      let photo: string | undefined;
-      if (permission.granted) {
-        const captured = await ImagePicker.launchCameraAsync({ base64: true, quality: 0.55, allowsEditing: false });
-        if (!captured.canceled && captured.assets[0]) {
-          const asset = captured.assets[0];
-          photo = asset.base64
-            ? `data:image/jpeg;base64,${asset.base64}`
-            : asset.uri;
-        }
-      }
-      const updated = await visitorService.checkIn(result.id, 'Main Gate', guardName, photo);
-      setResult(updated);
-      pushHistory({ code: result.passCode, visitorName: result.visitorName, action: t('guardScan.actCheckedIn'), time: new Date(), ok: true });
-      Vibration.vibrate([80, 60, 80, 60, 120]);
+      const waitingToSend = await admit(result, t('guardScan.actCheckedIn'));
+      setResult({ ...result, status: 'CHECKED_IN', checkedInAt: new Date().toISOString(), waitingToSend });
     } catch (err: any) {
       setActionError(err?.message || 'Check-in failed. Try again.');
     } finally {
@@ -306,10 +325,14 @@ export default function GuardScanScreen() {
 
   const handleCheckOut = async () => {
     if (!result) return;
+    setActionError('');
     setActionLoading(true);
     try {
-      const updated = await visitorService.checkOut(result.id, 'Main Gate', guardName);
-      setResult(updated);
+      const exit = await checkOutAtGate(gateAction(result));
+      if (exit.outcome === 'REFUSED') throw new Error(exit.reason);
+      const waitingToSend = exit.outcome === 'QUEUED';
+      if (waitingToSend) void backgroundSync.run().catch(() => undefined);
+      setResult({ ...result, status: 'CHECKED_OUT', checkedOutAt: new Date().toISOString(), waitingToSend });
       pushHistory({ code: result.passCode, visitorName: result.visitorName, action: t('guardScan.actCheckedOut'), time: new Date(), ok: true });
       Vibration.vibrate(120);
     } catch (err: any) {
@@ -330,7 +353,9 @@ export default function GuardScanScreen() {
       setResult(updated);
       pushHistory({ code: result.passCode, visitorName: result.visitorName, action: t('guardScan.denied'), time: new Date(), ok: false });
     } catch (err: any) {
-      setActionError(err?.message || t('guardScan.errDeny'));
+      setActionError(
+        offlineSyncService.isOnline ? err?.message || t('guardScan.errDeny') : t('guardOffline.denyNeedsConnection'),
+      );
     } finally {
       setActionLoading(false);
     }
@@ -346,9 +371,9 @@ export default function GuardScanScreen() {
   const typeIcon = result ? (TYPE_ICON[result.passType?.toUpperCase()] ?? 'person') : 'person';
 
   // Derive allowed actions from status
-  const canCheckIn = result && (result.status === 'EXPECTED' || result.status === 'APPROVED');
+  const canCheckIn = result && !result.groupInvite && (result.status === 'EXPECTED' || result.status === 'APPROVED');
   const canCheckOut = result && result.status === 'CHECKED_IN';
-  const canDeny = result && (result.status === 'EXPECTED' || result.status === 'APPROVED');
+  const canDeny = result && !result.groupInvite && (result.status === 'EXPECTED' || result.status === 'APPROVED');
   const isTerminal = result && ['CHECKED_OUT', 'DENIED', 'REJECTED', 'EXPIRED', 'CANCELLED'].includes(result.status);
 
   return (
@@ -412,6 +437,14 @@ export default function GuardScanScreen() {
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+
+          {/* These ask the resident or send an OTP, so they cannot work offline. */}
+          {gateStatus && !gateStatus.online && (mode === 'walkin' || mode === 'staffotp' || mode === 'deliveryotp') && (
+            <View style={s.errorBanner}>
+              <Ionicons name="cloud-offline-outline" size={14} color={COLORS.error} />
+              <Text style={s.errorBannerText}>{t('guardOffline.needsConnection')}</Text>
+            </View>
+          )}
 
           {/* Camera scanner */}
           {mode === 'scanner' && !result && (
@@ -542,18 +575,7 @@ export default function GuardScanScreen() {
                     onPress={async () => {
                       setActionLoading(true);
                       try {
-                        const permission = await ImagePicker.requestCameraPermissionsAsync();
-                        let photo: string | undefined;
-                        if (permission.granted) {
-                          const captured = await ImagePicker.launchCameraAsync({ base64: true, quality: 0.55, allowsEditing: false });
-                          if (!captured.canceled && captured.assets[0]) {
-                            const asset = captured.assets[0];
-                            photo = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-                          }
-                        }
-                        await visitorService.checkIn(walkInPending.id, 'Main Gate', guardName, photo);
-                        pushHistory({ code: walkInPending.passCode, visitorName: walkInPending.visitorName, action: t('guardScan.actWalkInIn'), time: new Date(), ok: true });
-                        Vibration.vibrate([80, 60, 80, 60, 120]);
+                        await admit(walkInPending, t('guardScan.actWalkInIn'));
                         resetWalkIn();
                         setMode('scanner');
                       } catch (err: any) {
@@ -835,7 +857,7 @@ export default function GuardScanScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.visitorName}>{result.visitorName}</Text>
-                  <Text style={s.visitorType}>{result.passType} · {result.purpose}</Text>
+                  <Text style={s.visitorType}>{[result.passType, result.purpose].filter(Boolean).join(' · ')}</Text>
                 </View>
               </View>
 
@@ -872,6 +894,26 @@ export default function GuardScanScreen() {
                     {(result.status === 'DENIED' || result.status === 'REJECTED') && t('guardScan.passDenied')}
                     {result.status === 'EXPIRED' && t('guardScan.passExpired')}
                   </Text>
+                </View>
+              )}
+
+              {result.groupInvite && (
+                <View style={s.actionRow}>
+                  <TouchableOpacity
+                    style={s.checkInBtn}
+                    onPress={() => router.push({ pathname: '/guard/gate-tools', params: { groupCode: result.passCode } })}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="people" size={18} color="#fff" />
+                    <Text style={s.checkInBtnText}>{t('guardOffline.openGroup')}</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {result.waitingToSend && (
+                <View style={s.terminalNote}>
+                  <Ionicons name="cloud-upload-outline" size={15} color={COLORS.textMuted} />
+                  <Text style={s.terminalNoteText}>{t('guardOffline.savedOnTablet')}</Text>
                 </View>
               )}
 

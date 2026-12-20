@@ -1,10 +1,31 @@
-import api from './apiClient';
+import api, { isServerUnreachable } from './apiClient';
+import { gateHeaders } from './gateIdentity';
+import { gatePassState } from './gatePassState';
+import { offlineGateEngine } from './offlineGateEngine';
+
+/** Keeps whether the server refused the action or was never reached. */
+export class VisitorActionError extends Error {
+  constructor(message: string, public readonly serverUnreachable: boolean) {
+    super(message);
+    this.name = 'VisitorActionError';
+  }
+}
+
+/** Stops a pass already used online from being accepted again if this tablet then goes offline. */
+async function rememberEntry(passId: number | undefined): Promise<void> {
+  if (passId == null) return;
+  await offlineGateEngine.markPassUsed('VISITOR_PASS', passId).catch(() => undefined);
+  await gatePassState.record(passId, 'CHECKED_IN').catch(() => undefined);
+}
 
 export type VisitorType = 'GUEST' | 'DELIVERY' | 'CAB' | 'SERVICE' | 'FAMILY' | 'FRIEND' | 'CONTRACTOR' | 'COURIER' | 'VENDOR' | 'EVENT_GUEST' | 'OTHER';
 export type VisitorStatus = 'EXPECTED' | 'CHECKED_IN' | 'CHECKED_OUT' | 'DENIED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED';
 
 export interface VisitorDto {
+  /** Missing when `groupInvite` is true. */
   id: number;
+  /** The code belongs to a group, which is admitted one guest at a time in Gate tools. */
+  groupInvite?: boolean;
   passCode: string;
   visitorName: string;
   visitorPhone?: string;
@@ -81,13 +102,10 @@ export const visitorService = {
     }
   },
 
+  /** Throws on failure, so a lost connection never looks like an empty day. */
   async getTodaysPasses(): Promise<VisitorDto[]> {
-    try {
-      const res = await api.get<VisitorDto[]>('/visitors/today');
-      return res.data ?? [];
-    } catch {
-      return [];
-    }
+    const res = await api.get<VisitorDto[]>('/visitors/today');
+    return res.data ?? [];
   },
 
   async getMyVisitors(): Promise<VisitorDto[]> {
@@ -141,34 +159,40 @@ export const visitorService = {
     }
   },
 
-  async checkIn(id: number, gate?: string, guard?: string, visitorPhoto?: string): Promise<VisitorDto> {
+  /** The server records the gate from this tablet and the guard from the login. */
+  async checkIn(id: number, visitorPhoto?: string): Promise<VisitorDto> {
     try {
-      const res = await api.put<VisitorDto>(`/visitors/${id}/check-in`, { visitorPhoto }, {
-        params: { gate, guard },
-      });
+      const res = await api.put<VisitorDto>(`/visitors/${id}/check-in`, { visitorPhoto }, { headers: await gateHeaders() });
+      await rememberEntry(id);
       return res.data;
     } catch (err: any) {
-      throw new Error(err?.response?.data?.message || 'Check-in failed. Please try again.');
+      throw new VisitorActionError(
+        err?.response?.data?.message || 'Check-in failed. Please try again.',
+        isServerUnreachable(err),
+      );
     }
   },
 
   async checkInByCode(passCode: string): Promise<VisitorDto> {
     try {
-      const res = await api.put<VisitorDto>(`/visitors/code/${encodeURIComponent(passCode)}/check-in`);
+      const res = await api.put<VisitorDto>(`/visitors/code/${encodeURIComponent(passCode)}/check-in`, null, { headers: await gateHeaders() });
+      await rememberEntry(res.data?.id);
       return res.data;
     } catch (err: any) {
       throw new Error(err?.response?.data?.message || 'Check-in by code failed. Please verify the pass code.');
     }
   },
 
-  async checkOut(id: number, gate?: string, guard?: string): Promise<VisitorDto> {
+  async checkOut(id: number): Promise<VisitorDto> {
     try {
-      const res = await api.put<VisitorDto>(`/visitors/${id}/check-out`, null, {
-        params: { gate, guard },
-      });
+      const res = await api.put<VisitorDto>(`/visitors/${id}/check-out`, null, { headers: await gateHeaders() });
+      await gatePassState.record(id, 'CHECKED_OUT').catch(() => undefined);
       return res.data;
     } catch (err: any) {
-      throw new Error(err?.response?.data?.message || 'Check-out failed. Please try again.');
+      throw new VisitorActionError(
+        err?.response?.data?.message || 'Check-out failed. Please try again.',
+        isServerUnreachable(err),
+      );
     }
   },
 
@@ -182,7 +206,11 @@ export const visitorService = {
   },
 
   async verifyPass(query: string): Promise<VisitorDto> {
-    const res = await api.get<VisitorDto>('/visitors/verify', { params: { query } });
+    const res = await api.get<VisitorDto>('/visitors/verify', {
+      params: { query },
+      // Short, so a guard on a bad connection moves to the saved passes quickly.
+      timeout: 8_000,
+    });
     return res.data;
   },
 

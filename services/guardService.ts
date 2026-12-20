@@ -261,6 +261,7 @@ export const guardService = {
       await api.post('/security/alerts', { message });
     } catch (err) {
       secureLog.warn('GuardService: Broadcast alert failed', err);
+      throw err;
     }
   },
 

@@ -1,8 +1,12 @@
-import api from './apiClient';
+import api, { isServerUnreachable } from './apiClient';
+import { gateKeyStore } from './gateKeyStore';
+import { gatePassState } from './gatePassState';
 import { durableStorageAdapter } from './storageAdapter';
 import { requestQueue, QueueIdentity } from './requestQueue';
 
 const ROSTER_KEY = '@mana/gate_signed_roster_v1';
+/** Where today's visitors are saved, so that blocking the tablet can remove them too. */
+export const visitorListKey = (communityId: number) => `@mana/gate_visitors_today_v1/${communityId}`;
 const NONCE_KEY = '@mana/gate_consumed_nonces_v1';
 const SEQ_KEY = '@mana/gate_local_seq_v1';
 const DEVICE_KEY = '@mana/gate_device_id_v1';
@@ -26,6 +30,9 @@ export interface SignedGateRosterBundle {
   communityId: number;
   deviceId: string;
   gateName: string;
+  /** False until an admin assigns this tablet a gate. Absent on rosters from older servers. */
+  gateAssigned?: boolean;
+  /** Kept in secure storage, not with the saved roster. Empty if it is missing, which fails verification. */
   signingSecret: string;
   rosterVersion: number;
   serverEpochMs: number;
@@ -41,6 +48,22 @@ export interface SignedGateRosterBundle {
   revokedPassCodes: string[];
   /** Local wall/monotonic anchor recorded at sync time */
   localSyncedAtMs?: number;
+}
+
+export interface OfflineEntryRequest {
+  identity: QueueIdentity;
+  /** Lets a visitor leave when their pass is not on the saved roster. */
+  passId?: number;
+  passCode: string;
+  passNonce: string;
+  direction?: 'PICKUP' | 'DROP' | 'CHECK_IN' | 'CHECK_OUT';
+}
+
+export interface OfflineApproval {
+  approved: boolean;
+  reason?: string;
+  localSeq?: number;
+  entry?: SignedPreAuthEntry;
 }
 
 export interface GateMutationAck {
@@ -65,25 +88,6 @@ export interface BatchSyncResponse {
   newCheckpointSeq?: number;
   serverEpochMs?: number;
   acks: GateMutationAck[];
-}
-
-export interface GateAnomaly {
-  id: number;
-  deviceId: string;
-  localSeq?: number;
-  clientMutationId: string;
-  entityType: GateEntityType;
-  entityId?: number;
-  passCode?: string;
-  passNonce?: string;
-  gateName?: string;
-  occurredAt: string;
-  reconciledAt: string;
-  syncStatus: string;
-  offlineOverride: boolean;
-  conflictReason?: string;
-  resolved: boolean;
-  resolutionNote?: string;
 }
 
 // Pure-JS HMAC-SHA256 so offline tablet verification & envelope signing run deterministically
@@ -184,7 +188,86 @@ export function hmacSha256Hex(secret: string, message: string): string {
     .join('');
 }
 
+/** The only roster status that permits an entry, matching the server's own check-in rule. */
+const ENTRY_STATUS: Record<GateEntityType, string> = {
+  VISITOR_PASS: 'APPROVED',
+  DIGITAL_PASS: 'ACTIVE',
+  SCHOOL_BUS_ENTRY: 'ACTIVE',
+};
+
+/** The backend runs in IST, and sends and reads some times without a zone. */
+const SERVER_UTC_OFFSET = '+05:30';
+const SERVER_UTC_OFFSET_MS = 5.5 * 3600_000;
+
+function toServerTime(ms: number): string {
+  return new Date(ms + SERVER_UTC_OFFSET_MS).toISOString().slice(0, 19);
+}
+
+/** Returns NaN for a time that cannot be read. Trims Java's nanoseconds, which Hermes may not parse. */
+function parseServerTime(value: string): number {
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})?$/.exec(value);
+  if (!match) return NaN;
+  const [, minutes, seconds = ':00', fraction = '', zone = SERVER_UTC_OFFSET] = match;
+  return Date.parse(`${minutes}${seconds}${fraction.slice(0, 4).padEnd(fraction ? 4 : 0, '0')}${zone}`);
+}
+
+const usedPassKey = (entityType: GateEntityType, entityId: number) => `used:${entityType}:${entityId}`;
+
+/** Why this pass may not enter at `nowMs`, or null if it may. */
+function entryRefusal(entry: SignedPreAuthEntry, nowMs: number): string | null {
+  if (entry.status === 'CHECKED_IN') return 'This visitor is already inside.';
+  if (entry.status !== ENTRY_STATUS[entry.entityType]) return 'Pass is not approved for entry.';
+  // Negated comparisons so an unreadable time (NaN) refuses entry.
+  if (entry.validFrom && !(nowMs >= parseServerTime(entry.validFrom))) return 'Pass is not valid yet.';
+  if (entry.validUntil && !(nowMs <= parseServerTime(entry.validUntil))) return 'Pass has expired.';
+  return null;
+}
+
+/** The roster status, except that a pass whose time is over reads as expired. */
+export function passStatusAt(entry: SignedPreAuthEntry, nowMs: number): string {
+  const overdue = entry.validUntil && !(nowMs <= parseServerTime(entry.validUntil));
+  return overdue && entry.status === ENTRY_STATUS[entry.entityType] ? 'EXPIRED' : entry.status;
+}
+
+/** Runs approvals one at a time, so two quick taps cannot both use the same pass. */
+let approvalChain: Promise<unknown> = Promise.resolve();
+
+/** Matches the server's label for a tablet that has no gate yet. */
+const UNASSIGNED_GATE = 'Unassigned tablet';
+
+const rosterListeners = new Set<() => void>();
+let serverReachable = true;
+let blocked = false;
+
+/** An admin has blocked this tablet. */
+const isBlockedResponse = (err: unknown) =>
+  (err as { response?: { status?: number } } | undefined)?.response?.status === 423;
+
+function notifyRosterListeners(): void {
+  rosterListeners.forEach((listener) => listener());
+}
+
 export const offlineGateEngine = {
+  /** False when the last roster refresh could not reach the server, even if the network looks fine. */
+  get serverReachable(): boolean {
+    return serverReachable;
+  },
+
+  /** True once the server has said an admin blocked this tablet. */
+  get blocked(): boolean {
+    return blocked;
+  },
+
+  /** Called after a roster refresh, which may change this tablet's gate, or after one fails. */
+  onRosterChange(listener: () => void): () => void {
+    rosterListeners.add(listener);
+    return () => { rosterListeners.delete(listener); };
+  },
+
+  async getDeviceId(): Promise<string | null> {
+    return durableStorageAdapter.getItem(DEVICE_KEY);
+  },
+
   async getOrCreateDeviceId(): Promise<string> {
     const existing = await durableStorageAdapter.getItem(DEVICE_KEY);
     if (existing) return existing;
@@ -193,22 +276,61 @@ export const offlineGateEngine = {
     return generated;
   },
 
-  async registerAndRefreshRoster(gateName = 'Main Gate'): Promise<SignedGateRosterBundle> {
+  async registerAndRefreshRoster(): Promise<SignedGateRosterBundle> {
     const deviceId = await this.getOrCreateDeviceId();
-    const res = await api.post<SignedGateRosterBundle>('/v1/sync/gate/register', { deviceId, gateName });
-    const bundle: SignedGateRosterBundle = { ...res.data, localSyncedAtMs: Date.now() };
-    await durableStorageAdapter.setItem(ROSTER_KEY, JSON.stringify(bundle));
-    return bundle;
+    try {
+      const res = await api.post<SignedGateRosterBundle>('/v1/sync/gate/register', { deviceId, gateName: UNASSIGNED_GATE });
+      const bundle: SignedGateRosterBundle = { ...res.data, localSyncedAtMs: Date.now() };
+      await this.saveRoster(bundle);
+      serverReachable = true;
+      blocked = false;
+      return bundle;
+    } catch (err) {
+      serverReachable = !isServerUnreachable(err);
+      if (isBlockedResponse(err)) {
+        // A lost tablet must not keep admitting visitors, or keep their names. Unsent entries stay, for review.
+        blocked = true;
+        const roster = await this.getCachedRoster();
+        if (roster) await durableStorageAdapter.removeItem(visitorListKey(roster.communityId));
+        await durableStorageAdapter.removeItem(ROSTER_KEY);
+        await gateKeyStore.clear();
+      }
+      throw err;
+    } finally {
+      notifyRosterListeners();
+    }
+  },
+
+  async saveRoster({ signingSecret, ...roster }: SignedGateRosterBundle): Promise<void> {
+    await gateKeyStore.set(signingSecret);
+    await durableStorageAdapter.setItem(ROSTER_KEY, JSON.stringify(roster));
   },
 
   async getCachedRoster(): Promise<SignedGateRosterBundle | null> {
     const raw = await durableStorageAdapter.getItem(ROSTER_KEY);
     if (!raw) return null;
     try {
-      return JSON.parse(raw) as SignedGateRosterBundle;
+      const roster = JSON.parse(raw) as SignedGateRosterBundle;
+      if (roster.signingSecret) {
+        // Saved by an older version, with the key alongside. Move the key; if that fails, try again next time.
+        await this.saveRoster(roster).catch(() => undefined);
+        return roster;
+      }
+      return { ...roster, signingSecret: (await gateKeyStore.get()) ?? '' };
     } catch {
       return null;
     }
+  },
+
+  /** The saved roster, if it is genuine and belongs to this community. It may have expired. */
+  async getTrustedRoster(communityId: number | null): Promise<{ bundle: SignedGateRosterBundle } | { reason: string }> {
+    const bundle = await this.getCachedRoster();
+    if (!bundle) return { reason: 'No offline pre-authorized roster cached on this tablet.' };
+    if (!this.verifyBundleSignature(bundle)) return { reason: 'Roster signature verification failed.' };
+    if (bundle.communityId !== communityId) {
+      return { reason: 'The offline pass list is for a different community. Reconnect to refresh.' };
+    }
+    return { bundle };
   },
 
   verifyBundleSignature(bundle: SignedGateRosterBundle): boolean {
@@ -271,6 +393,10 @@ export const offlineGateEngine = {
     }
   },
 
+  async markPassUsed(entityType: GateEntityType, entityId: number): Promise<void> {
+    await this.markNonceConsumed(usedPassKey(entityType, entityId));
+  },
+
   async nextLocalSeq(): Promise<number> {
     const raw = await durableStorageAdapter.getItem(SEQ_KEY);
     const next = (raw ? parseInt(raw, 10) || 0 : 0) + 1;
@@ -280,33 +406,48 @@ export const offlineGateEngine = {
 
   /**
    * Verifies a pre-authorized pass offline against the signed roster, blocks revoked/expired
-   * entries and duplicate nonces/screenshots, signs the mutation with the device secret,
+   * entries, passes already used or inside, and duplicate nonces/screenshots, signs the mutation with the device secret,
    * and enqueues it durably for batch reconciliation on reconnect.
    */
-  async approveEntryOffline(params: {
-    identity: QueueIdentity;
-    passCode: string;
-    passNonce: string;
-    gateName: string;
-    direction?: 'PICKUP' | 'DROP' | 'CHECK_IN' | 'CHECK_OUT';
-  }): Promise<{ approved: boolean; reason?: string; localSeq?: number; entry?: SignedPreAuthEntry }> {
-    const bundle = await this.getCachedRoster();
-    if (!bundle) {
-      return { approved: false, reason: 'No offline pre-authorized roster cached on this tablet.' };
-    }
-    if (!this.verifyBundleSignature(bundle)) {
-      return { approved: false, reason: 'Roster signature verification failed.' };
-    }
+  async approveEntryOffline(params: OfflineEntryRequest): Promise<OfflineApproval> {
+    const result = approvalChain.then(() => this.decideOffline(params));
+    approvalChain = result.catch(() => undefined);
+    return result;
+  },
+
+  /** Use `approveEntryOffline`, which serialises calls to this. */
+  async decideOffline(params: OfflineEntryRequest): Promise<OfflineApproval> {
+    const roster = await this.getTrustedRoster(params.identity.communityId);
+    if ('reason' in roster) return { approved: false, reason: roster.reason };
+    const { bundle } = roster;
     const nowAdjusted = this.adjustedNowMs(bundle);
-    if (nowAdjusted > bundle.expiresAtEpochMs) {
+    // Leaving is never blocked by entry rules: an old roster, or an expired or used pass, must still allow an exit.
+    const isEntry = params.direction !== 'CHECK_OUT';
+    if (isEntry && nowAdjusted > bundle.expiresAtEpochMs) {
       return { approved: false, reason: 'Offline rush roster window has expired. Reconnect to refresh.' };
     }
-    if (bundle.revokedPassCodes.includes(params.passCode)) {
+    if (isEntry && bundle.revokedPassCodes.includes(params.passCode)) {
       return { approved: false, reason: 'Pass has been revoked or cancelled.' };
     }
-    const entry = bundle.entries.find((e) => e.passCode === params.passCode);
+    let entry = bundle.entries.find((e) => e.passCode === params.passCode);
+    if (!entry && !isEntry && params.passId != null) {
+      entry = {
+        entityType: 'VISITOR_PASS', entityId: params.passId, passCode: params.passCode,
+        subjectName: '', status: 'CHECKED_IN', singleUse: true,
+      };
+    }
     if (!entry) {
       return { approved: false, reason: 'Pass is not in the pre-authorized community roster.' };
+    }
+    if (!isEntry && entry.entityType === 'VISITOR_PASS' && (await gatePassState.lastStatus(entry.entityId)) === 'CHECKED_OUT') {
+      return { approved: false, reason: 'This visitor has already left.' };
+    }
+    if (isEntry) {
+      const refusal = entryRefusal(entry, nowAdjusted);
+      if (refusal) return { approved: false, reason: refusal };
+      if (entry.singleUse && (await this.isNonceConsumed(usedPassKey(entry.entityType, entry.entityId)))) {
+        return { approved: false, reason: 'This pass has already been used.' };
+      }
     }
     if (await this.isNonceConsumed(params.passNonce)) {
       return { approved: false, reason: 'Replay blocked: pass nonce already consumed offline on this tablet.' };
@@ -316,9 +457,10 @@ export const offlineGateEngine = {
     const mutationId = `gate-${bundle.deviceId}-${localSeq}-${Date.now().toString(36)}`;
     const canonical = `${bundle.deviceId}|${mutationId}|${localSeq}|${entry.entityType}|${entry.passCode}|${params.passNonce}`;
     const deviceSignature = hmacSha256Hex(bundle.signingSecret, canonical);
-    const occurredAt = new Date(nowAdjusted).toISOString().slice(0, 19);
+    const occurredAt = toServerTime(nowAdjusted);
 
     await this.markNonceConsumed(params.passNonce);
+    if (isEntry && entry.singleUse) await this.markPassUsed(entry.entityType, entry.entityId);
     await requestQueue.enqueue(
       {
         type:
@@ -329,7 +471,7 @@ export const offlineGateEngine = {
             : 'GATE_VISITOR_CHECK_IN',
         entityId: entry.entityId,
         passCode: entry.passCode,
-        gate: params.gateName,
+        gate: bundle.gateAssigned ? bundle.gateName : UNASSIGNED_GATE,
         direction: params.direction ?? 'PICKUP',
         passNonce: params.passNonce,
         localSeq,
@@ -340,17 +482,10 @@ export const offlineGateEngine = {
       params.identity,
       mutationId,
     );
+    if (entry.entityType === 'VISITOR_PASS') {
+      await gatePassState.record(entry.entityId, isEntry ? 'CHECKED_IN' : 'CHECKED_OUT');
+    }
 
     return { approved: true, localSeq, entry };
-  },
-
-  async fetchUnresolvedAnomalies(): Promise<GateAnomaly[]> {
-    const res = await api.get<GateAnomaly[]>('/v1/sync/gate/anomalies');
-    return res.data ?? [];
-  },
-
-  async resolveAnomaly(auditId: number, note: string): Promise<GateAnomaly> {
-    const res = await api.post<GateAnomaly>(`/v1/sync/gate/anomalies/${auditId}/resolve`, { note });
-    return res.data;
   },
 };

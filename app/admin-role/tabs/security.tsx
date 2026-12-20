@@ -4,9 +4,11 @@ import {
   FlatList, Alert, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import { ADMIN_COLORS } from '@/constants/adminTheme';
+import { useGateReviews } from '@/hooks/useGateReviews';
 import { adminRoleService, type SecurityAlert, type SecurityAlertLevel } from '@/services/adminService';
 
 type IoniconsName = keyof typeof Ionicons.glyphMap;
@@ -24,6 +26,8 @@ const LEVEL_META: Record<SecurityAlertLevel, { label: string; color: string; bg:
 };
 
 export default function AdminSecurityScreen() {
+  const router = useRouter();
+  const { data: reviews } = useGateReviews();
   const [alerts, setAlerts] = useState<SecurityAlert[]>([]);
   const [filter, setFilter] = useState<FilterKey>('active');
   const [refreshing, setRefreshing] = useState(false);
@@ -147,7 +151,18 @@ export default function AdminSecurityScreen() {
           <Text style={s.headerTitle}>Security</Text>
           <Text style={s.headerSub}>{counts.active} active alert{counts.active !== 1 ? 's' : ''}</Text>
         </View>
+        <TouchableOpacity accessibilityRole="button" style={s.tabletsBtn} onPress={() => router.push('/admin-role/gate-tablets')}>
+          <Ionicons name="tablet-portrait-outline" size={16} color={ADMIN_COLORS.accent} />
+          <Text style={s.tabletsBtnText}>Gate tablets</Text>
+        </TouchableOpacity>
       </View>
+
+      <TouchableOpacity accessibilityRole="button" style={s.reviewRow} onPress={() => router.push('/admin-role/gate-reviews')}>
+        <Ionicons name="document-text-outline" size={18} color={ADMIN_COLORS.accent} />
+        <Text style={s.reviewText}>Gate entries to review</Text>
+        {!!reviews?.length && <Text style={s.reviewCount}>{reviews.length}</Text>}
+        <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+      </TouchableOpacity>
 
       {/* Quick stats */}
       <View style={s.quickStats}>
@@ -222,6 +237,11 @@ const s = StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 12,
     backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.border,
   },
+  tabletsBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 12, borderRadius: 22, backgroundColor: ADMIN_COLORS.accentLight },
+  tabletsBtnText: { fontSize: 13, fontWeight: '700', color: ADMIN_COLORS.accentDark },
+  reviewRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, marginHorizontal: 12, marginTop: 12, paddingHorizontal: 14, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface },
+  reviewText: { flex: 1, fontSize: 14, fontWeight: '600', color: COLORS.text },
+  reviewCount: { fontSize: 13, fontWeight: '700', color: '#991B1B', backgroundColor: '#FEE2E2', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
   headerTitle: { fontSize: 18, fontWeight: '700', color: COLORS.text, letterSpacing: -0.3 },
   headerSub: { fontSize: 11, color: COLORS.textMuted, marginTop: 1 },
   quickStats: {

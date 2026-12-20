@@ -106,10 +106,12 @@ interface ActiveSosScreenProps {
   location: string;
   notes: string;
   resolving: boolean;
+  sending: boolean;
   onResolve: () => void;
+  onRetry: () => void;
 }
 
-function ActiveSosScreen({ incident, panicType, location, notes, resolving, onResolve }: ActiveSosScreenProps) {
+function ActiveSosScreen({ incident, panicType, location, notes, resolving, sending, onResolve, onRetry }: ActiveSosScreenProps) {
   const scale = usePulse(true);
   const type = PANIC_TYPES.find(p => p.key === panicType)!;
 
@@ -122,8 +124,21 @@ function ActiveSosScreen({ incident, panicType, location, notes, resolving, onRe
           </View>
         </Animated.View>
 
-        <Text style={ac.title}>{t('guardSos.active')}</Text>
-        <Text style={ac.sub}>{t('guardSos.notified')}</Text>
+        <Text style={ac.title}>{t(incident ? 'guardSos.active' : 'guardOffline.alertNotSentTitle')}</Text>
+        {incident ? (
+          <Text style={ac.sub}>{t('guardSos.notified')}</Text>
+        ) : (
+          <>
+            <Text style={[ac.sub, { color: '#FCA5A5', fontWeight: '700' }]}>{t('guardOffline.alertNotSent')}</Text>
+            <TouchableOpacity
+              style={[ac.resolveBtn, { marginBottom: 16 }, sending && { opacity: 0.6 }]}
+              onPress={onRetry}
+              disabled={sending}
+            >
+              {sending ? <ActivityIndicator color="#fff" /> : <Text style={ac.resolveBtnText}>{t('guardSos.sendSos')}</Text>}
+            </TouchableOpacity>
+          </>
+        )}
 
         <View style={[ac.typeBadge, { borderColor: type.color, backgroundColor: type.color + '22' }]}>
           <Ionicons name={type.icon} size={14} color={type.color} />
@@ -217,6 +232,8 @@ export default function GuardSosScreen() {
 
   const fireAlert = async () => {
     setTriggering(true);
+    // So an earlier alert is never mistaken for this one.
+    setIncident(null);
     Vibration.vibrate([200, 100, 200, 100, 200]);
     try {
       const result = await safetyService.triggerSOS({
@@ -284,7 +301,9 @@ export default function GuardSosScreen() {
           location={location}
           notes={notes}
           resolving={resolving}
+          sending={triggering}
           onResolve={handleResolve}
+          onRetry={fireAlert}
         />
         <Modal visible={confirmResolveVisible} transparent animationType="slide" onRequestClose={() => setConfirmResolveVisible(false)}>
           <TouchableOpacity style={s.overlay} onPress={() => setConfirmResolveVisible(false)} activeOpacity={1} />

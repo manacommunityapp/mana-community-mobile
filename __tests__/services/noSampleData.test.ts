@@ -43,6 +43,7 @@ import { eventDonationService } from '@/services/eventDonationService';
 import { eventExpenseService } from '@/services/eventExpenseService';
 import { visitorService } from '@/services/visitorService';
 
+jest.mock('expo-secure-store', () => ({}));
 jest.mock('@/services/apiClient', () => {
   const client = {
     get: jest.fn(),

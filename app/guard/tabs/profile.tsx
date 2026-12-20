@@ -9,6 +9,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/hooks/useAuth';
+import { useGateTablet } from '@/hooks/useGateTablet';
+import { useGateStatus } from '@/hooks/useGateStatus';
 import { COLORS, SHADOWS, RADIUS, SPACING, getAvatarColor, getInitials } from '@/constants/config';
 import { GUARD_COLORS } from '@/constants/guardTheme';
 import { safetyService, type GuardShift } from '@/services/safetyService';
@@ -106,6 +108,8 @@ function QuickAction({
 export default function GuardProfileScreen() {
   const { user, logout } = useAuth();
   const router = useRouter();
+  const tablet = useGateTablet();
+  const { status: gateStatus } = useGateStatus();
 
   const displayName = user?.fullName || user?.name || (user?.email ? user.email.split('@')[0] : 'Guard');
   const avatarColor = getAvatarColor(displayName).bg;
@@ -331,6 +335,12 @@ export default function GuardProfileScreen() {
             iconColor="#4F46E5" iconBg="#EEF2FF"
           />
           <MenuItem
+            icon="tablet-portrait-outline" label={t('guardProfile.thisTablet')}
+            sublabel={tablet ? tablet.gateName ?? `${t('guardProfile.tabletNoGate')} ${tablet.deviceId}` : undefined}
+            onPress={() => router.push('/guard/tabs/visitors')}
+            iconColor="#0891B2" iconBg="#CFFAFE"
+          />
+          <MenuItem
             icon="people-outline" label={t('guardProfile.visitorLog')}
             onPress={() => router.push('/guard/tabs/visitors')}
             iconColor="#0D9488" iconBg="#CCFBF1"
@@ -391,6 +401,14 @@ export default function GuardProfileScreen() {
           <View style={s.sheetHandle} />
           <Text style={s.confirmTitle}>{t('guardProfile.signOut')}</Text>
           <Text style={s.confirmMsg}>{t('guardProfile.signOutQ')}</Text>
+          {gateStatus && gateStatus.waiting > 0 && (
+            <Text style={[s.confirmMsg, { color: COLORS.error }]}>
+              {t('guardOffline.signOutWaiting', { n: gateStatus.waiting })}
+            </Text>
+          )}
+          {gateStatus && !gateStatus.online && (
+            <Text style={[s.confirmMsg, { color: COLORS.error }]}>{t('guardOffline.signOutOffline')}</Text>
+          )}
           <TouchableOpacity
             style={s.confirmDangerBtn}
             onPress={async () => { setConfirmLogout(false); await logout(); }}

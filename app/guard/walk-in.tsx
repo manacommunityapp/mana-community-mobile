@@ -9,6 +9,12 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SHADOWS, RADIUS, SPACING } from '@/constants/config';
 import { GUARD_COLORS } from '@/constants/guardTheme';
+import { useAuth } from '@/hooks/useAuth';
+import { useGateStatus } from '@/hooks/useGateStatus';
+import { backgroundSync } from '@/services/backgroundSync';
+import { checkInAtGate } from '@/services/gateCheckIn';
+import { offlineGateEngine } from '@/services/offlineGateEngine';
+import { offlineSyncService } from '@/services/offlineSyncService';
 import { visitorApprovalService, type PendingApproval, type WalkInRequest } from '@/services/visitorApprovalService';
 
 type VisitorType = 'GUEST' | 'DELIVERY' | 'CAB' | 'SERVICE';
@@ -45,6 +51,9 @@ export default function GuardWalkInScreen() {
   const [pollError, setPollError] = useState('');
   const [callNote, setCallNote] = useState('');
   const [calling, setCalling] = useState(false);
+  const [checkingIn, setCheckingIn] = useState(false);
+  const [checkInError, setCheckInError] = useState('');
+  const { status: gateStatus } = useGateStatus();
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -87,6 +96,8 @@ export default function GuardWalkInScreen() {
         setApprovalResult(result);
         setPhase('approved');
         Vibration.vibrate([100, 60, 100]);
+        // Puts the new pass on this tablet in case the connection drops before check-in.
+        void offlineGateEngine.registerAndRefreshRoster().catch(() => undefined);
       } else if (result.approvalStatus === 'DENIED') {
         stopPolling();
         setApprovalResult(result);
@@ -108,7 +119,6 @@ export default function GuardWalkInScreen() {
       passType: visitorType,
       vehicleNumber: vehicleNumber.trim() || undefined,
       flatNumber: flatNumber.trim().toUpperCase(),
-      gate: 'Main Gate',
       idempotencyKey: walkInIdempotencyRef.current,
     };
 
@@ -145,13 +155,26 @@ export default function GuardWalkInScreen() {
   };
 
   const handleCheckIn = async () => {
-    if (!pendingId) return;
+    if (!approvalResult || checkingIn) return;
+    setCheckInError('');
+    setCheckingIn(true);
     try {
-      await visitorApprovalService.approve(pendingId);
-    } catch {
-      // best-effort
-    } finally {
+      const user = useAuth.getState().user;
+      const entry = await checkInAtGate({
+        pass: approvalResult,
+        isOnline: offlineSyncService.isOnline,
+        identity: user?.id ? { userId: Number(user.id), communityId: user.communityId ?? null } : null,
+      });
+      if (entry.outcome === 'REFUSED') {
+        setCheckInError(entry.reason);
+        return;
+      }
+      if (entry.outcome === 'QUEUED') void backgroundSync.run().catch(() => undefined);
       router.back();
+    } catch {
+      setCheckInError('Entry was not recorded. Please try again.');
+    } finally {
+      setCheckingIn(false);
     }
   };
 
@@ -167,6 +190,7 @@ export default function GuardWalkInScreen() {
     setApprovalResult(null);
     setCountdown(TIMEOUT_SECS);
     setCallNote('');
+    setCheckInError('');
   };
 
   // ── APPROVED ──────────────────────────────────────────────────────
@@ -188,7 +212,12 @@ export default function GuardWalkInScreen() {
               <Text style={s.passCodeText}>{approvalResult.passCode}</Text>
             </View>
           )}
-          <TouchableOpacity style={[s.primaryBtn, { backgroundColor: '#059669' }]} onPress={handleCheckIn}>
+          {checkInError ? <Text style={[s.resultSub, { color: '#DC2626' }]}>{checkInError}</Text> : null}
+          <TouchableOpacity
+            style={[s.primaryBtn, { backgroundColor: '#059669' }, checkingIn && { opacity: 0.6 }]}
+            onPress={handleCheckIn}
+            disabled={checkingIn}
+          >
             <Ionicons name="checkmark" size={20} color="#fff" />
             <Text style={s.primaryBtnText}>{t('guardWalkIn.checkInVisitor')}</Text>
           </TouchableOpacity>
@@ -346,6 +375,10 @@ export default function GuardWalkInScreen() {
         <Text style={s.formDesc}>
           Register a walk-in visitor. A notification will be sent to the resident for approval before entry.
         </Text>
+
+        {gateStatus && !gateStatus.online && (
+          <Text style={[s.formDesc, { color: '#DC2626' }]}>{t('guardOffline.needsConnection')}</Text>
+        )}
 
         {/* Visitor type selector */}
         <Text style={s.label}>{t('guardWalkIn.visitorType')}</Text>

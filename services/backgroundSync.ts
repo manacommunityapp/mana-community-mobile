@@ -27,6 +27,8 @@ const listeners = new Set<SyncListener>();
 let currentStatus: SyncStatus = 'IDLE';
 let conflictLog: ConflictRecord[] = [];
 let running = false;
+/** Work was queued while a sync was running, so another pass is needed. */
+let runAgain = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 const RETRY_BACKOFF_MS = [5_000, 15_000, 30_000, 60_000, 300_000];
@@ -118,7 +120,10 @@ export const backgroundSync = {
   },
 
   async run(): Promise<SyncResult> {
-    if (running) return { processed: 0, succeeded: 0, failed: 0, conflicts: [] };
+    if (running) {
+      runAgain = true;
+      return { processed: 0, succeeded: 0, failed: 0, conflicts: [] };
+    }
     const identity = currentIdentity();
     if (!identity) return { processed: 0, succeeded: 0, failed: 0, conflicts: [] };
     clearRetryTimer();
@@ -191,9 +196,11 @@ export const backgroundSync = {
           const ackMap = new Map((pushRes.data?.acks ?? []).map((a) => [a.clientMutationId, a]));
 
           for (const req of gateQueued) {
-            result.processed++;
             const ack = ackMap.get(req.id);
-            if (!ack || ack.status === 'APPLIED') {
+            // No answer for this entry: leave it queued and send it again.
+            if (!ack) continue;
+            result.processed++;
+            if (ack.status === 'APPLIED') {
               await requestQueue.remove(req.id);
               result.succeeded++;
             } else {
@@ -269,6 +276,10 @@ export const backgroundSync = {
       throw error;
     } finally {
       running = false;
+      if (runAgain) {
+        runAgain = false;
+        void this.run().catch(() => undefined);
+      }
     }
   },
 };

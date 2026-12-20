@@ -18,6 +18,15 @@ jest.mock('@/services/storageAdapter', () => ({
   },
 }));
 
+jest.mock('expo-secure-store', () => {
+  const store = new Map<string, string>();
+  return {
+    getItemAsync: async (k: string) => store.get(k) ?? null,
+    setItemAsync: async (k: string, v: string) => { store.set(k, v); },
+    deleteItemAsync: async (k: string) => { store.delete(k); },
+  };
+});
+
 jest.mock('@/services/apiClient', () => ({
   __esModule: true,
   default: { post: jest.fn(), get: jest.fn() },
@@ -69,7 +78,6 @@ describe('offlineGateEngine', () => {
       identity: { userId: 55, communityId: 1 },
       passCode: 'SB-42-12',
       passNonce: 'SB-42-12-step-100',
-      gateName: 'Main Gate',
       direction: 'PICKUP',
     });
 
@@ -85,7 +93,6 @@ describe('offlineGateEngine', () => {
       identity: { userId: 55, communityId: 1 },
       passCode: 'SB-42-12',
       passNonce: 'SB-42-12-step-100',
-      gateName: 'Main Gate',
       direction: 'PICKUP',
     });
     expect(replay.approved).toBe(false);
@@ -100,7 +107,6 @@ describe('offlineGateEngine', () => {
       identity: { userId: 55, communityId: 1 },
       passCode: 'VP-REVOKED',
       passNonce: 'nonce-r1',
-      gateName: 'Main Gate',
     });
     expect(revoked.approved).toBe(false);
     expect(revoked.reason).toContain('revoked');
@@ -111,7 +117,6 @@ describe('offlineGateEngine', () => {
       identity: { userId: 55, communityId: 1 },
       passCode: 'SB-42-12',
       passNonce: 'nonce-r2',
-      gateName: 'Main Gate',
     });
     expect(failedSig.approved).toBe(false);
     expect(failedSig.reason).toContain('signature');
