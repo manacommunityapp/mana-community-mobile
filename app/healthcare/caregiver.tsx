@@ -11,8 +11,7 @@ import {
   GrantCaregiverConsentRequest,
 } from '../../services/healthcareOpsService';
 import { ConsentGate } from '@/components/privacy/ConsentGate';
-
-const PLACEHOLDER_PATIENT_ID = 1; // replaced with auth context in production
+import { useAuth } from '@/hooks/useAuth';
 
 function PermissionToggle({
   label, icon, value, onChange,
@@ -32,34 +31,37 @@ function PermissionToggle({
 }
 
 function CaregiverContent() {
+  const patientId = useAuth(s => s.user?.id);
   const [consents, setConsents] = useState<CaregiverConsentDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const [caregiverId, setCaregiverId] = useState('');
+  const [caregiverName, setCaregiverName] = useState('');
   const [relationship, setRelationship] = useState('');
   const [canView, setCanView] = useState(true);
   const [canBook, setCanBook] = useState(false);
   const [canReport, setCanReport] = useState(false);
 
   const load = useCallback(async () => {
+    if (!patientId) return;
     setLoading(true);
     try {
-      setConsents(await healthcareOpsService.getCaregiverConsents(PLACEHOLDER_PATIENT_ID));
+      setConsents(await healthcareOpsService.getCaregiverConsents(patientId));
     } catch {
       Alert.alert('Error', 'Failed to load caregiver access list');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [patientId]);
 
   useEffect(() => { load(); }, [load]);
 
   const revoke = useCallback((item: CaregiverConsentDto) => {
     Alert.alert(
       'Revoke Access',
-      `Remove caregiver access for user #${item.caregiverUserId}? They will no longer be able to access your health records.`,
+      `Remove caregiver access for ${item.caregiverName}? They will no longer be able to access your health records.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -80,10 +82,14 @@ function CaregiverContent() {
   const grant = useCallback(async () => {
     const id = parseInt(caregiverId, 10);
     if (!id || isNaN(id)) { Alert.alert('Invalid', 'Enter a valid caregiver user ID'); return; }
+    if (!caregiverName.trim()) { Alert.alert('Required', 'Enter the caregiver\'s name'); return; }
     if (!relationship.trim()) { Alert.alert('Required', 'Enter the relationship (e.g. Spouse, Parent)'); return; }
+
+    if (!canView && !canBook && !canReport) { Alert.alert('Required', 'Choose at least one permission'); return; }
 
     const req: GrantCaregiverConsentRequest = {
       caregiverUserId: id,
+      caregiverName: caregiverName.trim(),
       relationship: relationship.trim(),
       canViewRecords: canView,
       canBookAppointments: canBook,
@@ -96,6 +102,7 @@ function CaregiverContent() {
       setConsents(prev => [created, ...prev]);
       setModalVisible(false);
       setCaregiverId('');
+      setCaregiverName('');
       setRelationship('');
       setCanView(true);
       setCanBook(false);
@@ -105,7 +112,7 @@ function CaregiverContent() {
     } finally {
       setSubmitting(false);
     }
-  }, [caregiverId, relationship, canView, canBook, canReport]);
+  }, [caregiverId, caregiverName, relationship, canView, canBook, canReport]);
 
   if (loading) return <ActivityIndicator style={{ flex: 1 }} />;
 
@@ -136,7 +143,7 @@ function CaregiverContent() {
                 <Ionicons name="person-outline" size={20} color="#2563eb" />
               </View>
               <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.name}>Caregiver #{item.caregiverUserId}</Text>
+                <Text style={styles.name}>{item.caregiverName}</Text>
                 <Text style={styles.relationship}>{item.relationship}</Text>
               </View>
               {item.isActive ? (
@@ -196,6 +203,16 @@ function CaregiverContent() {
               onChangeText={setCaregiverId}
               keyboardType="numeric"
               placeholder="Enter user ID"
+              placeholderTextColor="#94a3b8"
+            />
+
+            <Text style={styles.fieldLabel}>Caregiver Name *</Text>
+            <TextInput
+              style={styles.input}
+              value={caregiverName}
+              onChangeText={setCaregiverName}
+              maxLength={300}
+              placeholder="Enter full name"
               placeholderTextColor="#94a3b8"
             />
 

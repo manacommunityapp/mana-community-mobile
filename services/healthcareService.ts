@@ -63,10 +63,18 @@ export interface DiagnosticsSla {
 
 const BASE = '/api/healthcare';
 
+/** Roles the backend lets see the whole community's health records; everyone else sees their own. */
+const HEALTH_OFFICE_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SOCIETY_ADMIN', 'COMMUNITY_ADMIN'];
+
+export const isHealthOffice = (roles: string[]) =>
+  roles.some(role => HEALTH_OFFICE_ROLES.includes(role.toUpperCase().replace(/^ROLE_/, '')));
+
 export const healthcareService = {
-  listFollowups: () => apiClient.get<PrescriptionFollowup[]>(`${BASE}/prescription-followups`).then(r => r.data),
-  completeFollowup: (id: number) => apiClient.put<PrescriptionFollowup>(`${BASE}/prescription-followups/${id}/complete`, {}).then(r => r.data),
+  listFollowups: () => apiClient.get<PrescriptionFollowup[]>(`${BASE}/followups`).then(r => r.data),
+  listFollowupsForPatient: (patientUserId: number) => apiClient.get<PrescriptionFollowup[]>(`${BASE}/followups/patient/${patientUserId}`).then(r => r.data),
+  completeFollowup: (id: number) => apiClient.put<PrescriptionFollowup>(`${BASE}/followups/${id}/complete`, {}).then(r => r.data),
   listReferrals: () => apiClient.get<Referral[]>(`${BASE}/referrals`).then(r => r.data),
-  listCredentials: () => apiClient.get<ProviderCredential[]>(`${BASE}/provider-credentials`).then(r => r.data),
+  listReferralsForPatient: (patientUserId: number) => apiClient.get<Referral[]>(`${BASE}/referrals/patient/${patientUserId}`).then(r => r.data),
+  listCredentials: () => apiClient.get<ProviderCredential[]>(`${BASE}/credentials`).then(r => r.data),
   listDiagnosticBreaches: () => apiClient.get<DiagnosticsSla[]>(`${BASE}/diagnostics-sla/breaches`).then(r => r.data),
 };

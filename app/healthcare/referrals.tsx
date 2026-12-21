@@ -2,8 +2,9 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { healthcareService, Referral } from '../../services/healthcareService';
+import { healthcareService, isHealthOffice, Referral } from '../../services/healthcareService';
 import { ConsentGate } from '@/components/privacy/ConsentGate';
+import { useAuth } from '@/hooks/useAuth';
 
 const URGENCY_COLORS: Record<string, { bg: string; text: string }> = {
   URGENT: { bg: '#fef2f2', text: '#dc2626' },
@@ -84,15 +85,18 @@ function ReferralTimeline({ status, issuedAt, acceptedAt, completedAt }: {
 }
 
 function ReferralsContent() {
+  const userId = useAuth(s => s.user?.id);
+  const office = useAuth(s => isHealthOffice(s.roles));
   const [referrals, setReferrals] = useState<Referral[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    if (!userId) return;
     setLoading(true);
-    try { setReferrals(await healthcareService.listReferrals()); }
+    try { setReferrals(office ? await healthcareService.listReferrals() : await healthcareService.listReferralsForPatient(userId)); }
     catch { Alert.alert('Error', 'Failed to load referrals'); }
     finally { setLoading(false); }
-  }, []);
+  }, [office, userId]);
 
   useEffect(() => { load(); }, [load]);
 
