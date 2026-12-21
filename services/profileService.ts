@@ -168,7 +168,8 @@ export const profileService = {
 
   async registerPushToken(token: string, platform: 'ios' | 'android'): Promise<void> {
     try {
-      await api.post('/users/push-token', { token, platform });
+      // Which app, so the server sends each notification to the app that can open it.
+      await api.post('/users/push-token', { token, platform, app: 'community' });
     } catch {
       // Push token registration failures are non-critical
     }
