@@ -31,7 +31,7 @@ import { offlineSyncService } from '@/services/offlineSyncService';
 import { backgroundSync } from '@/services/backgroundSync';
 import { registerBackgroundSyncTask } from '@/services/backgroundSyncTask';
 import { useRealtimeSync } from '@/hooks/useRealtimeSync';
-import { getPortalForRole } from '@/hooks/useRoleSwitcher';
+import { defaultHomeForRoles } from '@/hooks/useRoleSwitcher';
 import { useAppBiometrics } from '@/hooks/useAppBiometrics';
 import { BiometricLockModal } from '@/components/security/BiometricLockModal';
 import { TenantProvider } from '@/context/TenantContext';
@@ -116,16 +116,7 @@ function AuthGuard() {
       const rawRoles = (user?.roles && user.roles.length > 0)
         ? user.roles
         : (user?.role ? [user.role] : []);
-      const upperRoles = rawRoles.map((r) => String(r).trim().toUpperCase());
-
-      const RESIDENT_ROLES = new Set(['USER', 'RESIDENT', 'MEMBER', 'OWNER', 'TENANT']);
-      const privilegedRole = upperRoles.find((r) => !RESIDENT_ROLES.has(r));
-      if (privilegedRole) {
-        const portal = getPortalForRole(privilegedRole);
-        router.replace((portal?.route ?? '/tabs/feed') as any);
-      } else {
-        router.replace('/tabs/feed');
-      }
+      router.replace(defaultHomeForRoles(rawRoles) as any);
     }
   }, [isAuthenticated, isLoading, isPending, segments]);
 
