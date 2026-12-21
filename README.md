@@ -1,5 +1,7 @@
 # Mana Community — Mobile App
 
+> **Note:** New work goes to [`mana-community-apps`](https://github.com/manacommunityapp/mana-community-apps). Please make new mobile changes there first.
+
 React Native (Expo) mobile app for Android & iOS.  
 Connects to the same Spring Boot backend used by the web app.
 
