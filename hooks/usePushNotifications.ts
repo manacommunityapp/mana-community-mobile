@@ -186,6 +186,8 @@ export function resolveRoute(data: Record<string, unknown>): string | null {
       return '/parking';
 
     // Safety & Emergency
+    case 'SOS':
+      return '/safety';
     case 'SOS_ALERT':
     case 'INCIDENT_REPORT':
       return '/healthguard';
