@@ -255,6 +255,7 @@ function RootLayout() {
             <Stack.Screen name="amc" />
             <Stack.Screen name="wallet" />
             <Stack.Screen name="social" />
+            <Stack.Screen name="social-hub" />
             <Stack.Screen name="forum" />
             <Stack.Screen name="daily-basket" />
             <Stack.Screen name="fresh-kitchen" />
