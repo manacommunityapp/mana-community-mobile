@@ -2,6 +2,7 @@ import api from "./apiClient";
 import { emergencyService } from "./emergencyService";
 import { privacyService } from "./privacyService";
 import { withServerMessage } from "./homeServicesService";
+import { inferMimeType, verifyServerUploadResponse } from "@/security";
 import {
   AppointmentStatus,
   DoctorDto,
@@ -13,20 +14,29 @@ import {
   LabPackageDto,
   HomecareProviderDto,
   HealthEmergencyContactDto,
-  AiTriageResponse,
   HealthAuditEntry,
   ConsultationMode,
   HealthCampDto,
   HealthCampRegistrationDto,
   HealthBenefitWalletDto,
+  LabHomeCollectionDto,
+  HomecareBookingDto,
   CareJourneyDto,
   CareJourneyStage,
   CampCategory,
   RecordType,
+  HealthProviderDto,
+  IpdAdmissionDto,
+  IpdAdmissionStatus,
+  MedicineOrderDto,
+  MedicineOrderStatus,
+  ProviderCategory,
+  WardType,
 } from "../types/health";
 
 const INDIA_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-const indianDate = (daysAhead: number) =>
+/** The day in India, as YYYY-MM-DD, this many days from today. */
+export const indianDate = (daysAhead: number) =>
   new Date(Date.now() + INDIA_OFFSET_MS + daysAhead * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 /** "Today", "Tomorrow" or "Thu 24 Dec" for a YYYY-MM-DD day. */
@@ -56,6 +66,26 @@ const STATUS_LABELS: Record<AppointmentStatus, string> = {
   CANCELLED: "Cancelled", RESCHEDULED: "Rescheduled", NO_SHOW: "Missed",
 };
 export const appointmentStatusLabel = (status: AppointmentStatus) => STATUS_LABELS[status] ?? status;
+
+// The first status only means the society's admins were told: no pharmacy or hospital has answered.
+const MEDICINE_STATUS: Record<MedicineOrderStatus, string> = {
+  PLACED: "Sent to society office", PROCESSING: "Being arranged", DISPATCHED: "On the way", DELIVERED: "Delivered", CANCELLED: "Cancelled",
+};
+export const medicineStatusLabel = (status: MedicineOrderStatus) => MEDICINE_STATUS[status] ?? status;
+
+const ADMISSION_STATUS: Record<IpdAdmissionStatus, string> = {
+  REQUESTED: "Sent to society office", CONFIRMED: "Confirmed", ADMITTED: "Admitted", DISCHARGED: "Discharged", CANCELLED: "Cancelled",
+};
+export const admissionStatusLabel = (status: IpdAdmissionStatus) => ADMISSION_STATUS[status] ?? status;
+
+/** "2027-01-05" for "05/01/2027", or null when it is not a real date. */
+export function isoFromIndianDate(text: string): string | null {
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text.trim());
+  if (!m) return null;
+  const iso = `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  const day = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === iso ? iso : null;
+}
 
 interface ServerDoctor {
   id: number;
@@ -258,6 +288,59 @@ export const healthService = {
     return lists.flat().sort((a, b) => b.date.localeCompare(a.date));
   },
 
+  async uploadMedicalRecordFile(localUri: string): Promise<string> {
+    const mimeType = inferMimeType(localUri, "image/jpeg");
+    const ext = (mimeType.split("/")[1] || "jpg").split(";")[0];
+    const form = new FormData();
+    form.append("file", {
+      uri: localUri,
+      name: `health-record-${Date.now()}.${ext}`,
+      type: mimeType,
+    } as any);
+    form.append("request", new Blob([JSON.stringify({
+      module: "HEALTHCARE",
+      moduleId: "health-vault",
+      communityId: 0,
+      mediaType: mimeType.startsWith("application/") ? "DOCUMENT" : "IMAGE",
+      subContext: "medical-record",
+    })], { type: "application/json" }) as any);
+    const res = await withServerMessage(api.post<Record<string, unknown>>("/media/upload", form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    }));
+    return verifyServerUploadResponse(res.data);
+  },
+
+  async addMedicalRecord(input: {
+    patientId: string;
+    patientName?: string;
+    recordType: RecordType;
+    title: string;
+    recordDate?: string;
+    clinicalNotes?: string;
+    documentFileUrl?: string;
+  }): Promise<MedicalRecordDto> {
+    const { data } = await withServerMessage(api.post<ServerRecord>("/health/records", {
+      patientId: input.patientId,
+      recordType: input.recordType,
+      title: input.title.trim(),
+      recordDate: input.recordDate?.trim() || undefined,
+      clinicalNotes: input.clinicalNotes?.trim() || undefined,
+      documentFileUrl: input.documentFileUrl?.trim() || undefined,
+    }));
+    return {
+      id: String(data.id),
+      patientId: data.patientId ?? input.patientId,
+      patientName: input.patientName ?? "",
+      title: data.title,
+      type: data.recordType,
+      date: data.recordDate,
+      doctorOrLabName: "",
+      fileUrl: data.documentFileUrl ?? "",
+      notes: data.clinicalNotes ?? undefined,
+      authorizedUserIds: [],
+    };
+  },
+
   /** Reads are logged by the server itself; nothing to send. */
   async auditAccessRecord(recordId: string, action: string): Promise<HealthAuditEntry | null> {
     void recordId; void action;
@@ -277,14 +360,92 @@ export const healthService = {
     }) as unknown as HealthAuditEntry);
   },
 
-  /** No lab partner is connected yet, so there are no packages to offer. */
   async getLabPackages(): Promise<LabPackageDto[]> {
-    return [];
+    const res = await api.get<LabPackageDto[]>("/health/labs/packages");
+    return Array.isArray(res.data) ? res.data : [];
   },
 
-  /** No home care partner is connected yet. */
+  async bookLabHomeCollection(request: {
+    packageId: string;
+    patientId: string;
+    collectionDate: string;
+    collectionSlot: string;
+    address: string;
+    specialInstructions?: string;
+  }): Promise<LabHomeCollectionDto> {
+    const res = await withServerMessage(
+      api.post<LabHomeCollectionDto>("/health/labs/home-collection/book", request),
+    );
+    return res.data;
+  },
+
+  async getMyLabCollections(): Promise<LabHomeCollectionDto[]> {
+    const res = await api.get<LabHomeCollectionDto[]>("/health/labs/home-collection/my");
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  async getProviders(category: ProviderCategory): Promise<HealthProviderDto[]> {
+    const res = await api.get<HealthProviderDto[]>("/health/providers", { params: { category } });
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  /** Asks the society's admins for medicines. The server refuses it when there is nobody to tell. */
+  async requestMedicines(request: {
+    items: { medicineName: string; quantity: number }[];
+    deliverySlot: string;
+    deliveryAddress: string;
+  }): Promise<MedicineOrderDto> {
+    return (await withServerMessage(api.post<MedicineOrderDto>("/health/pharmacy/orders", request))).data;
+  },
+
+  async getMyMedicineOrders(): Promise<MedicineOrderDto[]> {
+    const res = await api.get<MedicineOrderDto[]>("/health/pharmacy/orders/my");
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  /** Asks the society's admins for help with a hospital admission. It does not reserve a bed. */
+  async requestAdmission(request: {
+    patientName: string;
+    hospitalName: string;
+    department: string;
+    admissionReason?: string;
+    wardPreference: WardType;
+    expectedAdmissionDate?: string;
+    attendingDoctorName?: string;
+    contactPhone: string;
+  }): Promise<IpdAdmissionDto> {
+    return (await withServerMessage(api.post<IpdAdmissionDto>("/health/ipd/book", request))).data;
+  },
+
+  async getMyAdmissions(): Promise<IpdAdmissionDto[]> {
+    const res = await api.get<IpdAdmissionDto[]>("/health/ipd/my");
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
   async getHomecareProviders(): Promise<HomecareProviderDto[]> {
-    return [];
+    const res = await api.get<HomecareProviderDto[]>("/health/homecare/providers");
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  async bookHomecare(request: {
+    providerId: string;
+    patientName: string;
+    serviceType: string;
+    shiftType: string;
+    serviceDate: string;
+    startTime: string;
+    address: string;
+    notes?: string;
+  }): Promise<HomecareBookingDto> {
+    const res = await withServerMessage(
+      api.post<HomecareBookingDto>("/health/homecare/bookings", request),
+    );
+    return res.data;
+  },
+
+  async getMyHomecareBookings(): Promise<HomecareBookingDto[]> {
+    const res = await api.get<HomecareBookingDto[]>("/health/homecare/bookings/my");
+    return Array.isArray(res.data) ? res.data : [];
   },
 
   /** The society's emergency numbers (with national numbers as the fallback). */
@@ -303,53 +464,6 @@ export const healthService = {
 
   async requestEmergencyCallback(req: { callerName: string; callerPhone: string; emergencyDescription: string; address: string }): Promise<void> {
     await withServerMessage(api.post("/health/emergency/callback", req));
-  },
-
-  async triageSymptom(query: string): Promise<AiTriageResponse> {
-    const q = (query || "").toLowerCase();
-    if (q.includes("chest pain") || q.includes("heart attack") || q.includes("severe breathless") || q.includes("unconscious")) {
-      return {
-        isEmergency: true,
-        recommendedSpecialty: "Emergency Medicine / Cardiology",
-        guidanceText: "WARNING: High-risk symptoms detected. Immediate emergency medical intervention or ambulance dispatch is recommended.",
-        redFlags: ["Acute chest pain / pressure", "Severe respiratory distress", "Radiation to left arm or jaw"],
-        suggestedQuestions: ["Call ambulance immediately via 🚨 Medical SOS", "Do not drive yourself"],
-      };
-    }
-    if (q.includes("cough") || q.includes("cold") || q.includes("fever") || q.includes("throat")) {
-      return {
-        isEmergency: false,
-        recommendedSpecialty: "General Physician / Pulmonologist",
-        guidanceText: "Symptoms suggest an upper respiratory viral illness or acute bronchitis. A consultation with a General Physician is recommended.",
-        redFlags: ["High fever > 102°F for > 3 days", "Shortness of breath on walking"],
-        suggestedQuestions: ["How many days has the fever persisted?", "Is there sputum or throat irritation?", "Any history of asthma?"],
-      };
-    }
-    if (q.includes("skin") || q.includes("rash") || q.includes("itching") || q.includes("acne")) {
-      return {
-        isEmergency: false,
-        recommendedSpecialty: "Dermatologist",
-        guidanceText: "Dermatological rash or allergic skin reaction detected. Schedule a video or clinic visit with a Dermatologist.",
-        redFlags: ["Sudden spreading rash accompanied by facial swelling"],
-        suggestedQuestions: ["When did the rash appear?", "Any new food, medication or topical product?"],
-      };
-    }
-    if (q.includes("knee") || q.includes("joint") || q.includes("back pain") || q.includes("bone")) {
-      return {
-        isEmergency: false,
-        recommendedSpecialty: "Orthopedic Surgeon / Physiotherapist",
-        guidanceText: "Musculoskeletal discomfort reported. Consult an Orthopedic specialist or home physiotherapist.",
-        redFlags: ["Inability to bear weight", "Sudden swelling after trauma"],
-        suggestedQuestions: ["Is there joint stiffness in the morning?", "Did any specific movement trigger the pain?"],
-      };
-    }
-    return {
-      isEmergency: false,
-      recommendedSpecialty: "General Physician",
-      guidanceText: "Consult a General Physician for primary clinical examination and appropriate diagnostic test prescription.",
-      redFlags: ["Unexplained sudden weight loss", "Severe unremitting pain"],
-      suggestedQuestions: ["Tell your doctor about your daily symptoms and ongoing medications."],
-    };
   },
 
   async getHealthCamps(): Promise<HealthCampDto[]> {

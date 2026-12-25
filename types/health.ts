@@ -147,6 +147,25 @@ export interface IpdAdmissionDto {
   requestedAt: string;
 }
 
+export type MedicineOrderStatus = "PLACED" | "PROCESSING" | "DISPATCHED" | "DELIVERED" | "CANCELLED";
+
+export interface MedicineOrderDto {
+  orderUuid: string;
+  items: { medicineName: string; quantity: number }[];
+  deliverySlot?: string | null;
+  status: MedicineOrderStatus;
+  placedAt?: string | null;
+}
+
+/** A pharmacy, clinic, hospital or scan center the society has added. */
+export interface HealthProviderDto {
+  providerUuid: string;
+  name: string;
+  primaryPhone?: string | null;
+  emergencyPhone?: string | null;
+  bioSummary?: string | null;
+}
+
 export interface HealthReminderDto {
   id: string;
   patientId: string;
@@ -255,6 +274,8 @@ export interface MedicalRecordDto {
 
 export interface LabPackageDto {
   id: string;
+  providerId?: number;
+  providerName?: string;
   name: string;
   price: number;
   originalPrice: number;
@@ -265,6 +286,55 @@ export interface LabPackageDto {
   fastingHours?: number;
   reportTurnaroundHours: number;
   category?: string;
+}
+
+export type LabCollectionStatus =
+  | "BOOKED"
+  | "PHLEBOTOMIST_ASSIGNED"
+  | "SAMPLE_COLLECTED"
+  | "PROCESSING"
+  | "REPORT_READY"
+  | "CANCELLED";
+
+export interface LabHomeCollectionDto {
+  id?: number;
+  bookingUuid: string;
+  patientId?: string;
+  packageName: string;
+  providerName?: string;
+  price?: number;
+  collectionDate: string;
+  collectionSlot: string;
+  phlebotomistName?: string;
+  phlebotomistPhone?: string;
+  status: LabCollectionStatus;
+  reportUrl?: string;
+  bookedAt?: string;
+}
+
+export type HomecareBookingStatus =
+  | "BOOKED"
+  | "CAREGIVER_ASSIGNED"
+  | "IN_PROGRESS"
+  | "COMPLETED"
+  | "CANCELLED";
+
+export interface HomecareBookingDto {
+  bookingUuid: string;
+  providerId: number;
+  providerName?: string;
+  patientName: string;
+  serviceType: string;
+  shiftType: string;
+  serviceDate: string;
+  startTime: string;
+  address: string;
+  notes?: string;
+  fee: number;
+  status: HomecareBookingStatus;
+  caregiverName?: string;
+  caregiverPhone?: string;
+  createdAt?: string;
 }
 
 export interface HomecareProviderDto {
@@ -289,14 +359,6 @@ export interface HealthEmergencyContactDto {
   distanceKm: number;
   is24x7: boolean;
   address: string;
-}
-
-export interface AiTriageResponse {
-  isEmergency: boolean;
-  recommendedSpecialty: string;
-  guidanceText: string;
-  redFlags: string[];
-  suggestedQuestions: string[];
 }
 
 export type CampCategory = "DIABETES_CARDIAC" | "DENTAL_EYE" | "VACCINATION" | "KIDS_NUTRITION" | "SENIOR_SCREENING" | "GENERAL_HEALTH";

@@ -6,13 +6,13 @@ import {
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { healthService } from "@/services/healthService";
+import { healthService, indianDate } from "@/services/healthService";
 import { FamilyMemberDto } from "@/types/health";
 
 const COLLECTION_DATES = [
-  { label: "Tomorrow", sub: "6 AM – 9 AM collection window", dateKey: "tomorrow" },
-  { label: "Day After", sub: "6 AM – 9 AM collection window", dateKey: "day-after" },
-  { label: "In 3 Days", sub: "9 AM – 12 PM collection window", dateKey: "3-days" },
+  { label: "Tomorrow", sub: "6 AM – 9 AM collection window", dateKey: "tomorrow", daysAhead: 1 },
+  { label: "Day After", sub: "6 AM – 9 AM collection window", dateKey: "day-after", daysAhead: 2 },
+  { label: "In 3 Days", sub: "9 AM – 12 PM collection window", dateKey: "3-days", daysAhead: 3 },
 ];
 
 const TIME_SLOTS = [
@@ -37,8 +37,9 @@ export default function LabBookingScreen() {
   const [selectedSlot, setSelectedSlot] = useState<string>("morning");
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
+  const [address, setAddress] = useState("");
   const [booked, setBooked] = useState(false);
-  const [phlebotomistName] = useState("Pradeep R. (Phlebotomist)");
+  const [phlebotomistName, setPhlebotomistName] = useState("To be assigned by lab partner");
 
   useEffect(() => {
     healthService.getFamilyMembers().then(members => {
@@ -56,8 +57,32 @@ export default function LabBookingScreen() {
       Alert.alert("Select Patient", "Please choose who the sample collection is for.");
       return;
     }
-    // No lab partner is connected yet, so a collection cannot really be booked; say so instead of confirming.
-    Alert.alert("Not available yet", "Home sample collection is not available in your society yet.");
+    if (!address.trim()) {
+      Alert.alert("Collection Address", "Please enter your flat / house number for home sample collection.");
+      return;
+    }
+    if (!pkgId) {
+      Alert.alert("Missing Package", "Please select a lab package first.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const booking = await healthService.bookLabHomeCollection({
+        packageId: String(pkgId),
+        patientId: selectedPatientId,
+        // The lab reads this later, so it needs the day itself, not "Tomorrow".
+        collectionDate: indianDate(selectedDateInfo?.daysAhead ?? 1),
+        collectionSlot: selectedSlotInfo?.time ?? selectedSlot,
+        address: address.trim(),
+        specialInstructions: notes.trim() || undefined,
+      });
+      setPhlebotomistName(booking.phlebotomistName || "To be assigned by lab partner");
+      setBooked(true);
+    } catch (err) {
+      Alert.alert("Booking Failed", err instanceof Error ? err.message : "Could not schedule home sample collection.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (booked) {
@@ -237,14 +262,19 @@ export default function LabBookingScreen() {
           />
         </View>
 
-        {/* Address Confirmation */}
+        {/* Address Input */}
         <View style={styles.addressCard}>
           <View style={styles.addressHeader}>
             <Ionicons name="location" size={16} color="#0D9488" />
-            <Text style={styles.addressTitle}>Collection Address</Text>
+            <Text style={styles.addressTitle}>Collection Address *</Text>
           </View>
-          <Text style={styles.addressText}>Flat 302, Tower C, Mana Residency</Text>
-          <Text style={styles.addressSub}>Your registered residential address • 0.0 km</Text>
+          <TextInput
+            style={styles.notesInput}
+            placeholder="e.g. Flat 302, Tower C"
+            value={address}
+            onChangeText={setAddress}
+          />
+          <Text style={styles.addressSub}>Used by the local lab partner for sample pickup</Text>
         </View>
 
         {/* Summary */}
