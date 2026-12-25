@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import * as Device from 'expo-device';
 import { useRouter } from 'expo-router';
 import { profileService } from '@/services/profileService';
+import { commService } from '@/services/commService';
 import { tokenStore } from '@/services/apiClient';
 import Constants from 'expo-constants';
 import { secureLog } from '@/security';
@@ -134,6 +135,7 @@ export function resolveRoute(data: Record<string, unknown>): string | null {
   switch (type) {
     // Chat
     case 'NEW_MESSAGE':
+    case 'CHAT_MESSAGE':
       return data.conversationId ? `/chat/${data.conversationId}` : '/tabs/chat';
 
     // Feed
@@ -343,6 +345,8 @@ export function usePushNotifications(isAuthenticated: boolean) {
         const platform = Platform.OS as 'ios' | 'android';
 
         await profileService.registerPushToken(token, platform);
+        const deviceId = `${platform}_${Device.modelName || 'mobile'}`.replace(/\s+/g, '_').slice(0, 64);
+        commService.registerDeviceSession(deviceId, token, platform).catch(() => {});
         await tokenStore.setPushToken(token);
         tokenRegistered.current = true;
         secureLog.debug('[Push] Token registered');
