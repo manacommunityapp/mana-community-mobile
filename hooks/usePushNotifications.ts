@@ -4,6 +4,7 @@ import * as Device from 'expo-device';
 import { useRouter } from 'expo-router';
 import { profileService } from '@/services/profileService';
 import { commService } from '@/services/commService';
+import { chatDeviceId } from '@/utils/chatDevice';
 import { tokenStore } from '@/services/apiClient';
 import Constants from 'expo-constants';
 import { secureLog } from '@/security';
@@ -345,8 +346,7 @@ export function usePushNotifications(isAuthenticated: boolean) {
         const platform = Platform.OS as 'ios' | 'android';
 
         await profileService.registerPushToken(token, platform);
-        const deviceId = `${platform}_${Device.modelName || 'mobile'}`.replace(/\s+/g, '_').slice(0, 64);
-        commService.registerDeviceSession(deviceId, token, platform).catch(() => {});
+        commService.registerDeviceSession(chatDeviceId(token), token, platform).catch(() => {});
         await tokenStore.setPushToken(token);
         tokenRegistered.current = true;
         secureLog.debug('[Push] Token registered');

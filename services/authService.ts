@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { chatDeviceId } from '@/utils/chatDevice';
 import api, { tokenStore } from './apiClient';
 import { profileService } from './profileService';
 import type { GovtIdType, LoginRequest, LoginResponse, RegisterRequest, UserProfileResponse } from '@/types/api';
@@ -125,6 +126,8 @@ export const authService = {
         axios.delete(`${baseURL}/users/push-token`, {
           data: { token: pushToken }, headers, timeout: 5_000,
         }),
+        // Otherwise this phone keeps receiving the signed-out person's private messages.
+        axios.delete(`${baseURL}/comm/devices/${chatDeviceId(pushToken)}`, { headers, timeout: 5_000 }),
       );
     }
     if (refreshToken) {
