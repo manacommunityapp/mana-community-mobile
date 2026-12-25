@@ -299,7 +299,7 @@ export const MessageBubble = memo(function MessageBubble({
               <Text style={[bub.time, isMine ? bub.timeMine : bub.timeTheirs, { marginRight: 4 }]}>edited</Text>
             )}
             {message._failed && (
-              <Text style={bub.failedLabel}>Queued</Text>
+              <Text style={bub.failedLabel}>{message._clientMessageId ? 'Queued' : 'Failed'}</Text>
             )}
             <Text style={[bub.time, isMine ? bub.timeMine : bub.timeTheirs]}>
               {format(msgDate, 'h:mm a')}

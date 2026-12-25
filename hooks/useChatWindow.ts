@@ -16,6 +16,8 @@ import type { ChatMessageDto, ChatPresenceDto, PageResponse } from '@/types/api'
 export type LocalMessage = ChatMessageDto & {
   _optimisticId?: string;
   _failed?: boolean;
+  /** Set while the message waits in the offline queue; sending it again must reuse this id. */
+  _clientMessageId?: string;
   _commId?: string;
   _commType?: CommMessageType;
   _seqNo?: number;
@@ -48,7 +50,7 @@ interface UseChatWindowReturn {
   hasMore: boolean;
   typingNames: string[];
   otherPresence: ChatPresenceDto | null;
-  sendMessage: (text: string, replyToCommId?: string | null) => Promise<void>;
+  sendMessage: (text: string, replyToCommId?: string | null, retryClientId?: string) => Promise<void>;
   sendWithAttachments: (files: PickedFile[], text?: string) => Promise<void>;
   sendLocation: (latitude: number, longitude: number, label?: string) => Promise<void>;
   reactToMessage: (msg: LocalMessage, emoji: string) => Promise<void>;
@@ -125,6 +127,11 @@ function isUuid(val: string | number): boolean {
   return typeof val === 'string' && /^[0-9a-f-]{36}$/i.test(val.trim());
 }
 
+/** The server answered and refused, so the message was not saved. No answer means it may have been. */
+function serverRefused(err: unknown): boolean {
+  return Boolean((err as { response?: unknown } | null)?.response);
+}
+
 export function useChatWindow(
   conversationId: string | number,
   currentUserId: number,
@@ -136,6 +143,8 @@ export function useChatWindow(
     : Number(conversationId) || 0;
   const useCommUuid = isUuid(conversationId);
 
+  // The server's id for this chat. A chat opened by its old number learns it from its messages.
+  const [commConvId, setCommConvId] = useState<string | null>(useCommUuid ? convKey : null);
   const [messages, setMessages] = useState<LocalMessage[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
@@ -156,6 +165,7 @@ export function useChatWindow(
     let cancelled = false;
     (async () => {
       setIsLoading(true);
+      setCommConvId(useCommUuid ? convKey : null);
       try {
         if (useCommUuid) {
           const res = await commService.getMessages(convKey, undefined, 40);
@@ -173,6 +183,7 @@ export function useChatWindow(
               setHasMore(commPage.hasMore);
               setBeforeSeq(commPage.nextBeforeSeq);
               const last = commPage.messages[commPage.messages.length - 1];
+              if (last) setCommConvId(last.conversationId);
               if (last) commService.markRead(convKey, last.seqNo, [last.id]).catch(() => {});
               return;
             }
@@ -220,8 +231,22 @@ export function useChatWindow(
       });
     };
 
+    let stopped = false;
     const handleIncomingComm = (raw: any) => {
       if (!raw || !raw.eventType) return;
+      // The user topic carries every chat this person is in; only this one may appear here.
+      const eventConvId = raw.conversationId ?? raw.payload?.conversationId;
+      if (!commConvId) {
+        if (raw.eventType !== 'MESSAGE_NEW') return;
+        commService.getMessages(convKey, undefined, 40).then((res) => {
+          const last = res?.messages?.[res.messages.length - 1];
+          if (stopped || !last || last.conversationId !== eventConvId) return;
+          setCommConvId(last.conversationId);
+          setMessages(res.messages.map((m) => mapCommToLocal(m, numericId)));
+        }).catch(() => {});
+        return;
+      }
+      if (eventConvId !== commConvId) return;
       if (raw.eventType === 'MESSAGE_NEW' && raw.payload?.id) {
         const mapped = mapCommToLocal(raw.payload as CommMessageView, numericId);
         setMessages((prev) => {
@@ -284,8 +309,8 @@ export function useChatWindow(
       unsubs.push(websocketManager.subscribe(`/topic/conversation/${numericId}`, handleIncomingLegacy));
       unsubs.push(websocketManager.subscribe(`/topic/conversation/${numericId}/typing`, handleTypingEvent));
     }
-    if (useCommUuid) {
-      unsubs.push(websocketManager.subscribe(`/topic/comm/conversation/${convKey}`, handleIncomingComm));
+    if (commConvId) {
+      unsubs.push(websocketManager.subscribe(`/topic/comm/conversation/${commConvId}`, handleIncomingComm));
     }
     if (currentUserId > 0) {
       unsubs.push(websocketManager.subscribe(`/topic/comm/user/${currentUserId}`, handleIncomingComm));
@@ -305,11 +330,12 @@ export function useChatWindow(
     const unsubState = websocketManager.onStateChange((state) => {
       const ok = state === 'CONNECTED' && websocketManager.isConnected;
       setConnected(ok);
-      if (ok) void commService.flushOfflineQueue();
+      if (ok) void commService.flushOfflineQueue(currentUserId);
     });
 
     const typingMap = typingExpiry.current;
     return () => {
+      stopped = true;
       clearInterval(hbTimer);
       if (websocketManager.isConnected && useCommUuid) {
         websocketManager.publish('/app/comm/device/heartbeat', {
@@ -323,7 +349,7 @@ export function useChatWindow(
       typingMap.forEach((t) => clearTimeout(t));
       typingMap.clear();
     };
-  }, [convKey, numericId, currentUserId, useCommUuid]);
+  }, [convKey, numericId, currentUserId, useCommUuid, commConvId]);
 
   // ── Presence ───────────────────────────────────────────────────
   useEffect(() => {
@@ -351,12 +377,12 @@ export function useChatWindow(
     };
   }, [otherUserId, currentUserId]);
 
-  const sendMessage = useCallback(async (text: string, replyToCommId?: string | null) => {
+  const sendMessage = useCallback(async (text: string, replyToCommId?: string | null, retryClientId?: string) => {
     const trimmed = text.trim();
     if (!trimmed || isSending) return;
 
     const optId = optimisticId();
-    const clientMsgId = safeUuid();
+    const clientMsgId = retryClientId ?? safeUuid();
     const optimistic: LocalMessage = {
       id: -1,
       _optimisticId: optId,
@@ -367,7 +393,7 @@ export function useChatWindow(
       type: 'text',
       createdAt: new Date().toISOString(),
     };
-    setMessages((prev) => [...prev, optimistic]);
+    setMessages((prev) => [...prev.filter((m) => !retryClientId || m._clientMessageId !== retryClientId), optimistic]);
     setIsSending(true);
 
     try {
@@ -379,11 +405,15 @@ export function useChatWindow(
       });
       removeOfflineMessage(clientMsgId);
       const mapped = mapCommToLocal(savedComm, numericId);
-      setMessages((prev) => prev.map((m) => (m._optimisticId === optId ? mapped : m)));
-    } catch {
-      if (!useCommUuid && numericId > 0) {
+      setCommConvId(savedComm.conversationId);
+      setMessages((prev) => (prev.some((m) => m._commId === mapped._commId)
+        ? prev.filter((m) => m._optimisticId !== optId)
+        : prev.map((m) => (m._optimisticId === optId ? mapped : m))));
+    } catch (err) {
+      if (!useCommUuid && numericId > 0 && serverRefused(err)) {
         try {
           const savedLegacy = await chatService.sendMessage(numericId, trimmed);
+          removeOfflineMessage(clientMsgId);
           setMessages((prev) => prev.map((m) => (m._optimisticId === optId ? savedLegacy : m)));
           return;
         } catch {}
@@ -394,8 +424,9 @@ export function useChatWindow(
         messageType: 'TEXT',
         content: trimmed,
         replyToMessageId: replyToCommId ?? null,
+        ownerUserId: currentUserId,
       });
-      setMessages((prev) => prev.map((m) => (m._optimisticId === optId ? { ...m, _failed: true } : m)));
+      setMessages((prev) => prev.map((m) => (m._optimisticId === optId ? { ...m, _failed: true, _clientMessageId: clientMsgId } : m)));
     } finally {
       setIsSending(false);
     }
@@ -420,7 +451,7 @@ export function useChatWindow(
     ]);
     setIsSending(true);
     try {
-      const uploaded = await commService.uploadAttachment(convKey, files[0]);
+      const uploaded = await Promise.all(files.map((file) => commService.uploadAttachment(convKey, file)));
       const msgType = files[0].type.startsWith('image/')
         ? 'IMAGE'
         : files[0].type.startsWith('video/')
@@ -429,18 +460,18 @@ export function useChatWindow(
       const saved = await commService.sendMessage(convKey, {
         messageType: msgType,
         content: text?.trim(),
-        attachments: [{
-          storageKey: uploaded.url || uploaded.id,
-          thumbnailKey: uploaded.thumbnailUrl,
-          fileName: uploaded.originalFileName || files[0].name,
-          mimeType: uploaded.mimeType || files[0].type,
-          sizeBytes: uploaded.fileSize,
-        }],
+        attachments: uploaded.map((up, i) => ({
+          storageKey: up.url || up.id,
+          thumbnailKey: up.thumbnailUrl,
+          fileName: up.originalFileName || files[i].name,
+          mimeType: up.mimeType || files[i].type,
+          sizeBytes: up.fileSize,
+        })),
       });
       const mapped = mapCommToLocal(saved, numericId);
       setMessages((prev) => prev.map((m) => (m._optimisticId === optId ? mapped : m)));
-    } catch {
-      if (!useCommUuid && numericId > 0) {
+    } catch (err) {
+      if (!useCommUuid && numericId > 0 && serverRefused(err)) {
         try {
           const savedLegacy = await chatService.sendWithAttachments(numericId, files, text);
           setMessages((prev) => prev.map((m) => (m._optimisticId === optId ? savedLegacy : m)));

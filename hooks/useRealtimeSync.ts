@@ -231,7 +231,7 @@ export function useRealtimeSync(enabled: boolean = true) {
     const unsubscribeConnect = websocketManager.onConnect(() => {
       resyncFeed();
       sendPresenceHeartbeat();
-      void commService.flushOfflineQueue().then((flushed) => {
+      void commService.flushOfflineQueue(userId).then((flushed) => {
         if (flushed > 0) {
           void queryClient.invalidateQueries({ queryKey: ['comm-conversations'] });
         }

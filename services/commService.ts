@@ -125,6 +125,8 @@ export interface OfflineQueuedMessage {
   content?: string;
   metadata?: Record<string, any>;
   replyToMessageId?: string | null;
+  /** Who wrote it. On a shared phone the queue outlives a sign-out, and only the writer may send it. */
+  ownerUserId?: number;
   queuedAt: number;
 }
 
@@ -196,6 +198,8 @@ export function safeUuid(): string {
     return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
   });
 }
+
+let flushing: Promise<number> | null = null;
 
 function unwrap<T>(res: any): T {
   if (res && res.data && typeof res.data === 'object' && 'data' in res.data && res.data.data !== undefined) {
@@ -350,8 +354,14 @@ export const commService = {
     });
   },
 
-  async flushOfflineQueue(): Promise<number> {
-    const queued = getOfflineOutbox();
+  /** Sends what this user queued. A second call while one is running joins it, so nothing goes out twice. */
+  flushOfflineQueue(userId?: number): Promise<number> {
+    if (!flushing) flushing = this.sendQueued(userId).finally(() => { flushing = null; });
+    return flushing;
+  },
+
+  async sendQueued(userId?: number): Promise<number> {
+    const queued = getOfflineOutbox().filter((q) => q.ownerUserId === userId);
     if (queued.length === 0) return 0;
     let sent = 0;
     for (const item of queued) {

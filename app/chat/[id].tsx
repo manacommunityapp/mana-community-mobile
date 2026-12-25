@@ -364,20 +364,30 @@ export default function ChatWindowScreen() {
 
   const handleMessageLongPress = useCallback((msg: LocalMessage) => {
     const actions: { text: string; onPress?: () => void; style?: 'cancel' | 'destructive' }[] = [
-      { text: 'Reply', onPress: () => setReplyTarget(msg) },
-      { text: '👍 React', onPress: () => { void reactToMessage(msg, '👍'); } },
-      { text: '❤️ React', onPress: () => { void reactToMessage(msg, '❤️'); } },
-      { text: msg._isStarred ? 'Unstar' : '⭐ Star', onPress: () => { void toggleStar(msg); } },
-      { text: msg._isPinned ? 'Unpin' : '📌 Pin', onPress: () => { void togglePin(msg); } },
       { text: 'Copy / Share', onPress: () => Share.share({ message: msg.content }).catch(() => {}) },
     ];
-    if (msg.senderId === user?.id) {
-      actions.push({ text: 'Delete for everyone', style: 'destructive', onPress: () => { void deleteMessage(msg, 'EVERYONE'); } });
-    } else {
-      actions.push({ text: 'Report message', style: 'destructive', onPress: () => { void reportMessage(msg, 'SPAM', 'Reported from mobile app'); } });
+    // Messages still on the old chat service have no id these actions can use.
+    if (msg._commId) {
+      const run = (action: Promise<void>, done?: string) => {
+        action
+          .then(() => { if (done) Alert.alert(done); })
+          .catch(() => Alert.alert('That did not work', 'Check your connection and try again.'));
+      };
+      actions.unshift(
+        { text: 'Reply', onPress: () => setReplyTarget(msg) },
+        { text: '👍 React', onPress: () => run(reactToMessage(msg, '👍')) },
+        { text: '❤️ React', onPress: () => run(reactToMessage(msg, '❤️')) },
+        { text: msg._isStarred ? 'Unstar' : '⭐ Star', onPress: () => run(toggleStar(msg)) },
+        { text: msg._isPinned ? 'Unpin' : '📌 Pin', onPress: () => run(togglePin(msg)) },
+      );
+      if (msg.senderId === user?.id) {
+        actions.push({ text: 'Delete for everyone', style: 'destructive', onPress: () => run(deleteMessage(msg, 'EVERYONE')) });
+      } else {
+        actions.push({ text: 'Report message', style: 'destructive', onPress: () => run(reportMessage(msg, 'SPAM', 'Reported from mobile app'), 'Report sent') });
+      }
     }
     if (msg.senderId === user?.id && msg._optimisticId) {
-      actions.push({ text: 'Retry send', onPress: () => sendMessage(msg.content) });
+      actions.push({ text: 'Retry send', onPress: () => sendMessage(msg.content, null, msg._clientMessageId) });
     }
     actions.push({ text: 'Cancel', style: 'cancel' });
     Alert.alert('Message Actions', undefined, actions);
