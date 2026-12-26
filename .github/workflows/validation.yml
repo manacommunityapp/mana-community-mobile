@@ -20,6 +20,8 @@ jobs:
       - if: ${{ always() && steps.install.outcome == 'success' }}
         run: npm test
       - if: ${{ always() && steps.install.outcome == 'success' }}
+        run: npm run test:jest:prod
+      - if: ${{ always() && steps.install.outcome == 'success' }}
         run: npm run lint
       - if: ${{ always() && steps.install.outcome == 'success' }}
         run: npm run expo:check
