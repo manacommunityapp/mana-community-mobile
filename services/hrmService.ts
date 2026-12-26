@@ -162,7 +162,7 @@ export const hrmService = {
 
   // Self-service
   updateMyProfile: (orgId: number, data: SelfServiceUpdateRequest) =>
-    api.patch<HrEmployee>(`${BASE}/employees/me`, data, { params: { orgId } }).then(r => r.data),
+    api.patch<HrEmployee>(`${BASE}/organizations/${orgId}/employees/me`, data).then(r => r.data),
 
   // Employment history
   getEmploymentHistory: (orgId: number, employeeId: number) =>
@@ -255,39 +255,39 @@ export const hrmService = {
   // ── Performance ──
   getAppraisalCycles: (orgId: number) =>
     api.get<AppraisalCycle[]>(`${BASE}/performance/organizations/${orgId}/cycles`).then(r => r.data),
-  getGoals: (employeeId: number, cycleId?: number) => {
-    const params: Record<string, string> = {};
+  getGoals: (orgId: number, employeeId: number, cycleId?: number) => {
+    const params: Record<string, string> = { orgId: String(orgId) };
     if (cycleId !== undefined) params.cycleId = String(cycleId);
     return api.get<Goal[]>(`${BASE}/performance/employees/${employeeId}/goals`, { params }).then(r => r.data);
   },
   createGoal: (orgId: number, employeeId: number, data: Partial<Goal>) =>
     api.post<Goal>(`${BASE}/performance/organizations/${orgId}/employees/${employeeId}/goals`, data).then(r => r.data),
-  updateGoalProgress: (goalId: number, achievementPercent: number) =>
-    api.patch<Goal>(`${BASE}/performance/goals/${goalId}/progress`, null, { params: { achievementPercent } }).then(r => r.data),
-  submitSelfAppraisal: (employeeId: number, cycleId: number, rating: number, comments: string) =>
-    api.post<AppraisalForm>(`${BASE}/performance/employees/${employeeId}/self-appraisal`, { cycleId, rating, comments }).then(r => r.data),
-  getOkrs: (employeeId: number) =>
-    api.get<Okr[]>(`${BASE}/performance/employees/${employeeId}/okrs`).then(r => r.data),
-  createOkr: (orgId: number, data: { objective: string; quarter?: string; year?: number; keyResults: Partial<OkrKeyResult>[] }) =>
+  updateGoalProgress: (orgId: number, goalId: number, achievementPercent: number) =>
+    api.patch<Goal>(`${BASE}/performance/goals/${goalId}/progress`, null, { params: { orgId, achievementPercent } }).then(r => r.data),
+  submitSelfAppraisal: (orgId: number, employeeId: number, cycleId: number, rating: number, comments: string) =>
+    api.post<AppraisalForm>(`${BASE}/performance/employees/${employeeId}/self-appraisal`, null, { params: { orgId, cycleId, rating, comments } }).then(r => r.data),
+  getOkrs: (orgId: number, employeeId: number) =>
+    api.get<Okr[]>(`${BASE}/performance/employees/${employeeId}/okrs`, { params: { orgId } }).then(r => r.data),
+  createOkr: (orgId: number, data: { employeeId: number; objective: string; quarter?: string; year?: number; keyResults: Partial<OkrKeyResult>[] }) =>
     api.post<Okr>(`${BASE}/performance/organizations/${orgId}/okrs`, data).then(r => r.data),
-  updateKeyResult: (keyResultId: number, progressPercent: number, currentValue?: string) =>
-    api.patch<OkrKeyResult>(`${BASE}/performance/key-results/${keyResultId}/progress`, { progressPercent, currentValue }).then(r => r.data),
-  submitFeedback: (requestId: number, data: Partial<FeedbackResponse>) =>
-    api.post<FeedbackResponse>(`${BASE}/performance/feedback-requests/${requestId}/respond`, data).then(r => r.data),
+  updateKeyResult: (orgId: number, keyResultId: number, progressPercent: number, currentValue?: string) =>
+    api.patch<OkrKeyResult>(`${BASE}/performance/key-results/${keyResultId}/progress`, null, { params: { orgId, progressPercent, currentValue } }).then(r => r.data),
+  submitFeedback: (orgId: number, requestId: number, data: Partial<FeedbackResponse>) =>
+    api.post<FeedbackResponse>(`${BASE}/performance/feedback-requests/${requestId}/respond`, data, { params: { orgId } }).then(r => r.data),
 
   // ── Learning ──
   getTrainingPrograms: (orgId: number) =>
     api.get<PageResponse<TrainingProgram>>(`${BASE}/learning/organizations/${orgId}/programs`).then(r => r.data),
   enrollInTraining: (orgId: number, employeeId: number, programId: number) =>
     api.post<TrainingEnrollment>(`${BASE}/learning/organizations/${orgId}/programs/${programId}/enroll`, null, { params: { employeeId } }).then(r => r.data),
-  getMyEnrollments: (employeeId: number) =>
-    api.get<TrainingEnrollment[]>(`${BASE}/learning/employees/${employeeId}/enrollments`).then(r => r.data),
-  getMyCertifications: (employeeId: number) =>
-    api.get<Certification[]>(`${BASE}/learning/employees/${employeeId}/certifications`).then(r => r.data),
+  getMyEnrollments: (orgId: number, employeeId: number) =>
+    api.get<TrainingEnrollment[]>(`${BASE}/learning/employees/${employeeId}/enrollments`, { params: { orgId } }).then(r => r.data),
+  getMyCertifications: (orgId: number, employeeId: number) =>
+    api.get<Certification[]>(`${BASE}/learning/employees/${employeeId}/certifications`, { params: { orgId } }).then(r => r.data),
   addCertification: (orgId: number, employeeId: number, data: Partial<Certification>) =>
     api.post<Certification>(`${BASE}/learning/organizations/${orgId}/employees/${employeeId}/certifications`, data).then(r => r.data),
-  getCareerPath: (employeeId: number) =>
-    api.get<CareerPath>(`${BASE}/learning/employees/${employeeId}/career-path`).then(r => r.data),
+  getCareerPath: (orgId: number, employeeId: number) =>
+    api.get<CareerPath>(`${BASE}/learning/employees/${employeeId}/career-path`, { params: { orgId } }).then(r => r.data),
   getPublicRecognitions: (orgId: number) =>
     api.get<PageResponse<Recognition>>(`${BASE}/learning/organizations/${orgId}/recognitions`).then(r => r.data),
   giveRecognition: (orgId: number, data: { receiverEmployeeId: number; recognitionType: string; message: string; points?: number; isPublic?: boolean; category?: string }) =>
@@ -327,23 +327,23 @@ export const hrmService = {
 
   // ── Compliance ──
   getComplianceAlerts: (orgId: number) =>
-    api.get<HrComplianceAlert[]>(`${BASE}/compliance/${orgId}/alerts`).then(r => r.data),
+    api.get<HrComplianceAlert[]>(`${BASE}/compliance/organizations/${orgId}/alerts`).then(r => r.data),
   generateComplianceAlerts: (orgId: number) =>
-    api.post<{ generated: number }>(`${BASE}/compliance/${orgId}/alerts/generate`).then(r => r.data),
+    api.post<{ generated: number }>(`${BASE}/compliance/organizations/${orgId}/alerts/generate`).then(r => r.data),
   acknowledgeAlert: (orgId: number, alertId: number) =>
-    api.put<HrComplianceAlert>(`${BASE}/compliance/${orgId}/alerts/${alertId}/acknowledge`).then(r => r.data),
+    api.put<HrComplianceAlert>(`${BASE}/compliance/organizations/${orgId}/alerts/${alertId}/acknowledge`).then(r => r.data),
   dismissAlert: (orgId: number, alertId: number) =>
-    api.put<HrComplianceAlert>(`${BASE}/compliance/${orgId}/alerts/${alertId}/dismiss`).then(r => r.data),
+    api.put<HrComplianceAlert>(`${BASE}/compliance/organizations/${orgId}/alerts/${alertId}/dismiss`).then(r => r.data),
 
   // ── Analytics ──
   getHrAnalyticsDashboard: (orgId: number) =>
-    api.get<HrAnalyticsDashboard>(`${BASE}/analytics/${orgId}/dashboard`).then(r => r.data),
+    api.get<HrAnalyticsDashboard>(`${BASE}/analytics/organizations/${orgId}/dashboard`).then(r => r.data),
   getDepartmentBreakdown: (orgId: number) =>
-    api.get<{ departmentId: number; departmentName: string; employeeCount: number }[]>(`${BASE}/analytics/${orgId}/department-breakdown`).then(r => r.data),
+    api.get<{ departmentId: number; departmentName: string; employeeCount: number }[]>(`${BASE}/analytics/organizations/${orgId}/department-breakdown`).then(r => r.data),
   getWorkforceMetrics: (orgId: number) =>
-    api.get<{ totalActive: number; tenureBands: Record<string, number> }>(`${BASE}/analytics/${orgId}/workforce-metrics`).then(r => r.data),
+    api.get<{ totalActive: number; tenureBands: Record<string, number> }>(`${BASE}/analytics/organizations/${orgId}/workforce-metrics`).then(r => r.data),
   resolveComplianceAlert: (orgId: number, alertId: number) =>
-    api.put<HrComplianceAlert>(`${BASE}/compliance/${orgId}/alerts/${alertId}/resolve`).then(r => r.data),
+    api.put<HrComplianceAlert>(`${BASE}/compliance/organizations/${orgId}/alerts/${alertId}/resolve`).then(r => r.data),
 
   // ── Workforce 360 — Skill Passport ──
   getMyPassport: () =>
@@ -373,7 +373,7 @@ export const hrmService = {
   getListingApplications: (orgId: number, listingId: number) =>
     api.get<MwPoolApplication[]>(`/api/v1/mw/pool/${orgId}/listings/${listingId}/applications`).then(r => r.data),
   respondToPoolApplication: (orgId: number, listingId: number, appId: number, action: 'accept' | 'reject', employerNote?: string) =>
-    api.put<MwPoolApplication>(`/api/v1/mw/pool/${orgId}/listings/${listingId}/applications/${appId}`, { action, employerNote }).then(r => r.data),
+    api.put<MwPoolApplication>(`/api/v1/mw/pool/${orgId}/listings/${listingId}/applications/${appId}`, { decision: action === 'accept' ? 'ACCEPTED' : 'REJECTED', employerNote }).then(r => r.data),
 
   // ── Workforce Pool — Worker ──
   getOpenPoolListings: () =>
