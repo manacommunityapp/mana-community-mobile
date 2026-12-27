@@ -3,11 +3,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '@/constants/config';
 import { REQUEST_STATUS, type AccessRequest } from '@/services/accessRequestService';
 import { roleLabel } from '@/services/roleHistoryService';
-
-function day(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString('en-IN', { dateStyle: 'medium' });
-}
+import { dayLabel } from '@/services/temporaryRoleService';
 
 export function AccessRequestCard({ request, title, children }: { request: AccessRequest; title: string; children?: React.ReactNode }) {
   const status = REQUEST_STATUS[request.status];
@@ -16,13 +12,15 @@ export function AccessRequestCard({ request, title, children }: { request: Acces
       <Text style={s.title}>{title}</Text>
       <Text style={[s.status, { color: status.color }]}>{status.label}</Text>
       <Text style={s.body}>{request.reason}</Text>
-      <Text style={s.meta}>Asked {day(request.askedAt)}</Text>
+      <Text style={s.meta}>
+        Asked {dayLabel(request.askedAt)}{request.until && request.status !== 'APPROVED' ? `, needed until ${dayLabel(request.until)}` : ''}
+      </Text>
       {request.personName ? (
         <Text style={s.meta}>Has now: {request.currentRoles.length ? request.currentRoles.map(roleLabel).join(', ') : 'no other role'}</Text>
       ) : null}
       {request.decidedAt && request.status !== 'WITHDRAWN' ? (
         <Text style={s.meta}>
-          {status.label}{request.decidedBy ? ` by ${request.decidedBy}` : ''}, {day(request.decidedAt)}{request.decisionNote ? `: ${request.decisionNote}` : ''}
+          {status.label}{request.until && request.status === 'APPROVED' ? ` until ${dayLabel(request.until)}` : ''}{request.decidedBy ? ` by ${request.decidedBy}` : ''}, {dayLabel(request.decidedAt)}{request.decisionNote ? `: ${request.decisionNote}` : ''}
         </Text>
       ) : null}
       {children}

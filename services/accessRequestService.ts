@@ -7,11 +7,13 @@ export interface AccessRequest {
   role: string;
   reason: string;
   status: AccessRequestStatus;
+  /** The last day it is wanted, or was given, for. Null means without an end date. */
+  until?: string | null;
   askedAt: string;
   /** Null in a person's own list, and when the account is gone. */
   personName: string | null;
   currentRoles: string[];
-  /** Approving clears the permissions given to this person individually, as any role change does. */
+  /** Approving without an end date clears the permissions given to this person individually. */
   replacesOwnPermissions: boolean;
   decidedBy: string | null;
   decidedAt: string | null;
@@ -37,10 +39,11 @@ export function requestError(error: unknown): string {
   return failed?.response?.data?.message || failed?.message || 'Something went wrong. Please try again.';
 }
 
-/** The screen for a notice about an access request, or null when the notice is about something else. */
-export function accessNoticeRoute(actionUrl: unknown): '/profile/my-access' | '/admin/access-requests' | null {
+/** The screen for a notice about a role or an access request, or null when the notice is about something else. */
+export function accessNoticeRoute(actionUrl: unknown): '/profile/my-access' | '/admin/access-requests' | '/admin/temporary-roles' | null {
   if (actionUrl === '/my-access') return '/profile/my-access';
   if (actionUrl === '/admin/access-roles?show=requests') return '/admin/access-requests';
+  if (actionUrl === '/admin/access-roles?show=people') return '/admin/temporary-roles';
   return null;
 }
 
@@ -52,8 +55,9 @@ export const accessRequestService = {
   async getMine(): Promise<AccessRequest[]> {
     return (await api.get<AccessRequest[]>('/access-requests/mine')).data;
   },
-  async ask(role: string, reason: string): Promise<void> {
-    await api.post('/access-requests', { role, reason });
+  /** @param until the last day it is needed, or null for good */
+  async ask(role: string, reason: string, until: string | null): Promise<void> {
+    await api.post('/access-requests', { role, reason, until });
   },
   async withdraw(id: number): Promise<void> {
     await api.post(`/access-requests/${id}/withdraw`, {});
@@ -62,7 +66,11 @@ export const accessRequestService = {
   async getInSociety(page: number): Promise<AccessRequestPage> {
     return (await api.get<AccessRequestPage>('/access-requests', { params: { open: false, page, size: 25 } })).data;
   },
-  async decide(id: number, approve: boolean, note: string): Promise<void> {
-    await api.post(`/access-requests/${id}/${approve ? 'approve' : 'decline'}`, { note });
+  /** @param until the last day to give the role for, or null for good */
+  async approve(id: number, note: string, until: string | null): Promise<void> {
+    await api.post(`/access-requests/${id}/approve`, { note, until, permanent: until === null });
+  },
+  async decline(id: number, note: string): Promise<void> {
+    await api.post(`/access-requests/${id}/decline`, { note });
   },
 };

@@ -108,6 +108,15 @@ export default function RolesScreen() {
         >
           <Ionicons name="time-outline" size={22} color={COLORS.primary} />
         </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => router.push('/admin/temporary-roles')}
+          style={s.addBtn}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Temporary roles"
+        >
+          <Ionicons name="hourglass-outline" size={22} color={COLORS.primary} />
+        </TouchableOpacity>
         <TouchableOpacity onPress={() => setShowCreate(true)} style={s.addBtn} hitSlop={8}>
           <Ionicons name="add-circle-outline" size={24} color={COLORS.primary} />
         </TouchableOpacity>
