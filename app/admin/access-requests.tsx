@@ -5,9 +5,11 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AccessRequestCard, CardButton } from '@/components/access/AccessRequestCard';
+import { Choice, DayField } from '@/components/access/DayField';
 import { COLORS, RADIUS, SPACING } from '@/constants/config';
 import { accessRequestService, requestError, type AccessRequest } from '@/services/accessRequestService';
 import { roleLabel } from '@/services/roleHistoryService';
+import { toDay } from '@/services/temporaryRoleService';
 
 /** Everyone's requests in the society, open ones first, for whoever decides them. */
 export default function AccessRequestsScreen() {
@@ -15,6 +17,8 @@ export default function AccessRequestsScreen() {
   const queryClient = useQueryClient();
   const [deciding, setDeciding] = useState<{ request: AccessRequest; approve: boolean } | null>(null);
   const [note, setNote] = useState('');
+  const [limited, setLimited] = useState(false);
+  const [until, setUntil] = useState('');
 
   const { data, isLoading, isError, error, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: ['admin', 'access-requests'],
@@ -26,7 +30,7 @@ export default function AccessRequestsScreen() {
 
   const decide = useMutation({
     mutationFn: ({ request, approve }: { request: AccessRequest; approve: boolean }) =>
-      accessRequestService.decide(request.id, approve, note.trim()),
+      approve ? accessRequestService.approve(request.id, note.trim(), limited ? until : null) : accessRequestService.decline(request.id, note.trim()),
     onSuccess: () => {
       setDeciding(null);
       void queryClient.invalidateQueries({ queryKey: ['admin'] });
@@ -36,6 +40,9 @@ export default function AccessRequestsScreen() {
   const start = (request: AccessRequest, approve: boolean) => {
     decide.reset();
     setNote('');
+    setLimited(Boolean(request.until));
+    // A day that has passed while the request waited is no longer a choice to start from.
+    setUntil(request.until && request.until >= toDay(new Date()) ? request.until : '');
     setDeciding({ request, approve });
   };
   const close = () => { if (!decide.isPending) setDeciding(null); };
@@ -83,7 +90,14 @@ export default function AccessRequestsScreen() {
             <Text style={s.sheetTitle}>
               {deciding?.approve ? `Give ${person} the role ${roleLabel(deciding.request.role)}?` : `Decline ${person}'s request?`}
             </Text>
-            {deciding?.approve && deciding.request.replacesOwnPermissions ? (
+            {deciding?.approve ? (
+              <View style={s.row} accessibilityRole="radiogroup">
+                <Choice label="Permanent" on={!limited} onPress={() => setLimited(false)} />
+                <Choice label="Until a date" on={limited} onPress={() => setLimited(true)} />
+              </View>
+            ) : null}
+            {deciding?.approve && limited ? <DayField label="Last day" value={until} onChange={setUntil} /> : null}
+            {deciding?.approve && !limited && deciding.request.replacesOwnPermissions ? (
               <Text style={s.warning}>
                 {person} also has permissions given to them individually. Approving removes those, and they get only what their roles allow.
               </Text>
@@ -95,7 +109,7 @@ export default function AccessRequestsScreen() {
               <CardButton
                 primary
                 label={deciding?.approve ? 'Approve' : 'Decline'}
-                disabled={decide.isPending}
+                disabled={decide.isPending || Boolean(deciding?.approve && limited && !until)}
                 onPress={() => { if (deciding) decide.mutate(deciding); }}
               />
               <CardButton label="Cancel" disabled={decide.isPending} onPress={close} />

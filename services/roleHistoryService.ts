@@ -2,7 +2,8 @@ import api from './apiClient';
 
 export type RoleChangeKind =
   | 'ROLE_CREATED' | 'ROLE_DELETED' | 'PERMISSIONS_CHANGED' | 'PERMISSIONS_RESET'
-  | 'PERSON_ROLES_CHANGED' | 'PERSON_PERMISSIONS_CHANGED';
+  | 'PERSON_ROLES_CHANGED' | 'PERSON_PERMISSIONS_CHANGED'
+  | 'TEMPORARY_ROLE_GIVEN' | 'TEMPORARY_ROLE_CHANGED' | 'TEMPORARY_ROLE_ENDED' | 'TEMPORARY_ROLE_EXPIRED';
 
 export interface RoleChange {
   id: number;
@@ -11,6 +12,8 @@ export interface RoleChange {
   personName: string | null;
   added: string[];
   removed: string[];
+  /** The last day of a temporary role. */
+  until?: string | null;
   /** Null when nobody was signed in, or the account is gone. */
   changedBy: string | null;
   changedAt: string;
@@ -31,6 +34,7 @@ export function roleLabel(name: string): string {
 export function changeTitle(change: RoleChange): string {
   const role = change.role ? roleLabel(change.role) : 'Role';
   const person = change.personName ?? 'Someone who has left';
+  const lastDay = change.until ? new Date(`${change.until}T00:00:00`).toLocaleDateString('en-IN', { dateStyle: 'medium' }) : 'a date';
   switch (change.kind) {
     case 'ROLE_CREATED': return `${role}: created`;
     case 'ROLE_DELETED': return `${role}: deleted`;
@@ -38,6 +42,12 @@ export function changeTitle(change: RoleChange): string {
     case 'PERMISSIONS_RESET': return `${role}: went back to the standard settings`;
     case 'PERSON_ROLES_CHANGED': return `${person}: roles changed`;
     case 'PERSON_PERMISSIONS_CHANGED': return `${person}: own permissions changed`;
+    case 'TEMPORARY_ROLE_GIVEN': return `${person}: ${role} until ${lastDay}`;
+    case 'TEMPORARY_ROLE_CHANGED': return `${person}: ${role} now until ${lastDay}`;
+    case 'TEMPORARY_ROLE_ENDED': return `${person}: ${role} ended early`;
+    case 'TEMPORARY_ROLE_EXPIRED': return `${person}: ${role} ended after its last day`;
+    // A kind the server gained after this version of the app was installed.
+    default: return `${change.personName ?? role}: changed`;
   }
 }
 

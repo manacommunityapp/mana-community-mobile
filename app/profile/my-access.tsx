@@ -5,9 +5,11 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AccessRequestCard, CardButton } from '@/components/access/AccessRequestCard';
+import { DayField } from '@/components/access/DayField';
 import { COLORS, RADIUS, SPACING } from '@/constants/config';
 import { accessRequestService, requestError } from '@/services/accessRequestService';
 import { roleLabel } from '@/services/roleHistoryService';
+import { heldLabel, temporaryRoleService } from '@/services/temporaryRoleService';
 
 const KEY = ['my-access'];
 
@@ -17,13 +19,14 @@ export default function MyAccessScreen() {
   const queryClient = useQueryClient();
   const [role, setRole] = useState('');
   const [reason, setReason] = useState('');
+  const [until, setUntil] = useState('');
   const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null);
 
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: KEY,
     queryFn: async () => {
-      const [roles, requests] = await Promise.all([accessRequestService.getRoles(), accessRequestService.getMine()]);
-      return { roles, requests };
+      const [roles, requests, held] = await Promise.all([accessRequestService.getRoles(), accessRequestService.getMine(), temporaryRoleService.getMine()]);
+      return { roles, requests, held };
     },
   });
 
@@ -33,6 +36,7 @@ export default function MyAccessScreen() {
       setNotice({ text: done, failed: false });
       setRole('');
       setReason('');
+      setUntil('');
       void queryClient.invalidateQueries({ queryKey: KEY });
     },
     onError: (cause) => setNotice({ text: requestError(cause), failed: true }),
@@ -64,6 +68,9 @@ export default function MyAccessScreen() {
               <CardButton label="Try again" onPress={() => { void refetch(); }} />
             </View>
           ) : null}
+          {data?.held.map((entry) => (
+            <Text key={entry.id} style={s.held}>{entry.started ? 'You have' : 'You will have'} the role {heldLabel(entry)}.</Text>
+          ))}
           {open.length ? (
             <View style={s.gap}>
               <Text style={s.label}>Role you need</Text>
@@ -89,12 +96,13 @@ export default function MyAccessScreen() {
                 value={reason}
                 onChangeText={setReason}
               />
+              <DayField label="Until (optional)" emptyLabel="For good" value={until} onChange={setUntil} />
               <CardButton
                 primary
                 label={change.isPending ? 'Sending…' : 'Ask for access'}
                 disabled={!role || !reason.trim() || change.isPending}
                 onPress={() => change.mutate({
-                  run: () => accessRequestService.ask(role, reason.trim()),
+                  run: () => accessRequestService.ask(role, reason.trim(), until || null),
                   done: 'Your request was sent. An administrator will decide.',
                 })}
               />
@@ -133,6 +141,7 @@ const s = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '700', color: COLORS.text, fontFamily: 'Outfit-Bold' },
   text: { fontSize: 14, color: COLORS.textMuted, fontFamily: 'DMSans-Regular' },
   notice: { fontSize: 14, color: '#047857', fontFamily: 'DMSans-Regular' },
+  held: { fontSize: 14, color: COLORS.text, fontFamily: 'DMSans-Regular' },
   failed: { color: '#B91C1C' },
   roles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   role: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: RADIUS.md, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: COLORS.surface },
