@@ -40,10 +40,11 @@ export function requestError(error: unknown): string {
 }
 
 /** The screen for a notice about a role or an access request, or null when the notice is about something else. */
-export function accessNoticeRoute(actionUrl: unknown): '/profile/my-access' | '/admin/access-requests' | '/admin/temporary-roles' | null {
+export function accessNoticeRoute(actionUrl: unknown): '/profile/my-access' | '/admin/access-requests' | '/admin/temporary-roles' | '/admin/access-reviews' | null {
   if (actionUrl === '/my-access') return '/profile/my-access';
   if (actionUrl === '/admin/access-roles?show=requests') return '/admin/access-requests';
   if (actionUrl === '/admin/access-roles?show=people') return '/admin/temporary-roles';
+  if (actionUrl === '/admin/access-roles?show=reviews') return '/admin/access-reviews';
   return null;
 }
 

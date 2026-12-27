@@ -32,6 +32,7 @@ describe('access requests', () => {
     expect(accessNoticeRoute('/my-access')).toBe('/profile/my-access');
     expect(accessNoticeRoute('/admin/access-roles?show=requests')).toBe('/admin/access-requests');
     expect(accessNoticeRoute('/admin/access-roles?show=people')).toBe('/admin/temporary-roles');
+    expect(accessNoticeRoute('/admin/access-roles?show=reviews')).toBe('/admin/access-reviews');
     expect(accessNoticeRoute('/admin/audit-logs')).toBeNull();
     expect(accessNoticeRoute(undefined)).toBeNull();
   });
