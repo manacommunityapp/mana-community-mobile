@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useHrmOrg } from '@/hooks/useHrmOrg';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
@@ -12,6 +12,9 @@ import { Header } from '@/components/common/Header';
 import { hrmService } from '@/services/hrmService';
 import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import type { HrEmployeeShift, ShiftSwapRequest } from '@/types/hrm';
+import { LoadFailed } from '@/components/common/LoadFailed';
+import { HrLoadFailed, useHrLoadError, type HrLoadError } from '@/components/hrm/HrLoadFailed';
+import { refusalOf } from '@/utils/failedQueries';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -39,19 +42,24 @@ export default function ShiftsScreen() {
   const [activeTab, setActiveTab] = useState<'schedule' | 'swaps'>('schedule');
   const [incomingSwaps, setIncomingSwaps] = useState<ShiftSwapRequest[]>([]);
   const [mySwaps, setMySwaps] = useState<ShiftSwapRequest[]>([]);
+  const [swapsFailure, setSwapsFailure] = useState<HrLoadError | null>(null);
   const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const loadError = useHrLoadError(['hrm-my-shifts']);
 
   useEffect(() => { initialize(); }, []);
 
-  useEffect(() => {
+  const loadSwaps = useCallback(() => {
     if (!orgId) return;
+    setSwapsFailure(null);
     Promise.all([
       hrmService.getIncomingSwapRequests(orgId),
       hrmService.getMySwapRequests(orgId),
     ])
       .then(([incoming, mine]) => { setIncomingSwaps(incoming); setMySwaps(mine); })
-      .catch((err) => console.error('Failed to load swap requests:', err));
+      .catch((error) => setSwapsFailure({ message: refusalOf(error), retry: loadSwaps }));
   }, [orgId]);
+
+  useEffect(loadSwaps, [loadSwaps]);
 
   const handleRespondSwap = async (swapId: number, accepted: boolean) => {
     if (!orgId) return;
@@ -96,6 +104,8 @@ export default function ShiftsScreen() {
 
   const swapCount = incomingSwaps.filter(sw => sw.status === 'PENDING_COLLEAGUE').length;
 
+  if (loadError) return <HrLoadFailed title="My Shifts" error={loadError} />;
+
   return (
     <SafeAreaView style={s.container} edges={['top']}>
       <Header title="My Shifts" leftIcon="arrow-back" onLeftPress={() => router.back()} />
@@ -120,7 +130,9 @@ export default function ShiftsScreen() {
 
       {activeTab === 'swaps' ? (
         <ScrollView contentContainerStyle={s.content}>
-          {incomingSwaps.length === 0 && mySwaps.length === 0 ? (
+          {swapsFailure ? (
+            <LoadFailed message={swapsFailure.message} onRetry={swapsFailure.retry} />
+          ) : incomingSwaps.length === 0 && mySwaps.length === 0 ? (
             <Text style={{ color: COLORS.textMuted, textAlign: 'center', marginTop: 40 }}>No swap requests</Text>
           ) : null}
 

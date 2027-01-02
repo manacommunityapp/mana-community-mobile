@@ -7,6 +7,7 @@ import { Header } from '@/components/common/Header';
 import { hrmService } from '@/services/hrmService';
 import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import type { Payslip } from '@/types/hrm';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
@@ -47,6 +48,7 @@ function PayslipCard({ item }: { item: Payslip }) {
 
 export default function PayslipsScreen() {
   const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const loadError = useHrLoadError(['hrm-my-payslips']);
   useEffect(() => { initialize(); }, []);
 
   const { data: payslips, isLoading, refetch, isRefetching } = useQuery({
@@ -56,6 +58,8 @@ export default function PayslipsScreen() {
   });
 
   const onRefresh = useCallback(() => { refetch(); }, [refetch]);
+
+  if (loadError) return <HrLoadFailed title="My Payslips" error={loadError} />;
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>

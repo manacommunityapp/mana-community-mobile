@@ -10,6 +10,7 @@ import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import { hrmService } from '@/services/hrmService';
 import { useHrmOrg } from '@/hooks/useHrmOrg';
 import type { MwDutyHandover, MwOperationalAssignment } from '@/types/hrm';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
@@ -200,6 +201,7 @@ function AssignmentRow({ item, orgId }: { item: MwOperationalAssignment; orgId: 
 
 export default function HandoverScreen() {
   const { activeOrgId } = useHrmOrg();
+  const loadError = useHrLoadError(['handovers', 'assignments']);
   const [tab, setTab] = useState<'handovers' | 'assignments'>('handovers');
   const [showNew, setShowNew] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
@@ -224,6 +226,7 @@ export default function HandoverScreen() {
     <AssignmentRow item={item} orgId={activeOrgId!} />
   ), [activeOrgId]);
 
+  if (loadError) return <HrLoadFailed title="Duty Handover" error={loadError} />;
   if (!activeOrgId) {
     return (
       <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>

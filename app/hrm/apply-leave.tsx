@@ -13,6 +13,7 @@ import { Header } from '@/components/common/Header';
 import { hrmService } from '@/services/hrmService';
 import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import type { LeaveType } from '@/types/hrm';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 function formatDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -28,6 +29,7 @@ export default function ApplyLeaveScreen() {
   const queryClient = useQueryClient();
 
   const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const loadError = useHrLoadError(['hrm-leave-types']);
   useEffect(() => { initialize(); }, []);
 
   const { data: leaveTypes, isLoading: typesLoading } = useQuery({
@@ -82,6 +84,8 @@ export default function ApplyLeaveScreen() {
     }
     applyMutation.mutate();
   };
+
+  if (loadError) return <HrLoadFailed title="Apply Leave" error={loadError} />;
 
   return (
     <SafeAreaView style={s.container} edges={['top']}>

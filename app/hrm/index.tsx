@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useHrmOrg } from '@/hooks/useHrmOrg';
 import { COLORS, FONTS, SHADOWS, RADIUS, SPACING } from '@/constants/config';
 import type { AttendanceRecord, LeaveBalance } from '@/types/hrm';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 function formatTime(iso?: string): string {
   if (!iso) return '--:--';
@@ -63,6 +64,7 @@ export default function HrmHomeScreen() {
   const { from, to } = monthRange();
 
   const { activeOrgId: orgId, organizations, setActiveOrgId, loading: orgsLoading, initialize } = useHrmOrg();
+  const loadError = useHrLoadError([]);
   useEffect(() => { initialize(); }, []);
 
   const { data: profile, isLoading: profileLoading } = useQuery({
@@ -135,6 +137,7 @@ export default function HrmHomeScreen() {
   const absentCount = attendance?.filter((a: AttendanceRecord) => a.attendanceStatus === 'ABSENT').length ?? 0;
   const leaveCount = attendance?.filter((a: AttendanceRecord) => a.attendanceStatus === 'ON_LEAVE').length ?? 0;
 
+  if (loadError) return <HrLoadFailed title="HR Portal" error={loadError} />;
   if (orgsLoading || profileLoading) {
     return (
       <SafeAreaView style={s.container} edges={['top']}>

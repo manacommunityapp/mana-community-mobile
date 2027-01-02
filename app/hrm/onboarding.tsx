@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Header } from '@/components/common/Header';
 import { hrmService } from '@/services/hrmService';
 import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   DOCUMENTATION: 'document-text-outline',
@@ -25,6 +26,7 @@ export default function OnboardingScreen() {
   const queryClient = useQueryClient();
 
   const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const loadError = useHrLoadError(['hrm-profile', 'hrm-onboarding-tasks']);
   useEffect(() => { initialize(); }, []);
 
   const { data: profile } = useQuery({
@@ -52,6 +54,8 @@ export default function OnboardingScreen() {
   const completed = tasks?.filter(t => t.isCompleted).length ?? 0;
   const total = tasks?.length ?? 0;
   const progress = total > 0 ? completed / total : 0;
+
+  if (loadError) return <HrLoadFailed title="Onboarding" error={loadError} />;
 
   return (
     <SafeAreaView style={s.container} edges={['top']}>

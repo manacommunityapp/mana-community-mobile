@@ -15,6 +15,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import { hrmService } from '@/services/hrmService';
 import type { MwSkillPassport, MwPassportSkill, MwPassportCertification, MwPassportWorkHistory } from '@/types/hrm';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 const AVAILABILITY_OPTIONS: MwSkillPassport['availability'][] = ['FULL_TIME', 'PART_TIME', 'GIG', 'UNAVAILABLE'];
 const PROFICIENCY_OPTIONS: MwPassportSkill['proficiency'][] = ['BEGINNER', 'INTERMEDIATE', 'EXPERT'];
@@ -342,6 +343,7 @@ const TABS = ['Profile', 'Skills & Certs', 'Work History'] as const;
 type Tab = typeof TABS[number];
 
 export default function SkillPassportScreen() {
+  const loadError = useHrLoadError(['mw-passport']);
   const [activeTab, setActiveTab] = useState<Tab>('Profile');
   const qc = useQueryClient();
 
@@ -391,6 +393,8 @@ export default function SkillPassportScreen() {
   });
 
   const displayPassport = passport ?? null;
+
+  if (loadError) return <HrLoadFailed title="Skill Passport" error={loadError} />;
 
   return (
     <View style={styles.container}>

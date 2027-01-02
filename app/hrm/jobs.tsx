@@ -10,6 +10,7 @@ import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import { hrmService } from '@/services/hrmService';
 import { useHrmOrg } from '@/hooks/useHrmOrg';
 import type { MwJobListing, MwJobApplication, JobApplicationStatus, EmploymentType } from '@/types/hrm';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
@@ -136,6 +137,7 @@ function AppRow({ item }: { item: MwJobApplication }) {
 
 export default function JobsScreen() {
   const { activeOrgId } = useHrmOrg();
+  const loadError = useHrLoadError(['communityJobs', 'myJobApps']);
   const [tab, setTab] = useState<'board' | 'myapps'>('board');
   const [search, setSearch] = useState('');
   const [applyTarget, setApplyTarget] = useState<MwJobListing | null>(null);
@@ -160,6 +162,8 @@ export default function JobsScreen() {
   const renderApp = useCallback(({ item }: { item: MwJobApplication }) => (
     <AppRow item={item} />
   ), []);
+
+  if (loadError) return <HrLoadFailed title="Job Board" error={loadError} />;
 
   return (
     <View style={styles.container}>

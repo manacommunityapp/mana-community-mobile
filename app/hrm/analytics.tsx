@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Header } from '@/components/common/Header';
 import { hrmService } from '@/services/hrmService';
 import { COLORS, FONTS, SPACING, RADIUS, SHADOWS } from '@/constants/config';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 function StatCard({ label, value, icon, color }: { label: string; value: string | number; icon: keyof typeof Ionicons.glyphMap; color: string }) {
   return (
@@ -22,6 +23,7 @@ function StatCard({ label, value, icon, color }: { label: string; value: string 
 
 export default function HrmAnalyticsScreen() {
   const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const loadError = useHrLoadError(['hrm-analytics-dashboard']);
   useEffect(() => { initialize(); }, []);
 
   const { data: dashboard, isLoading } = useQuery({
@@ -42,6 +44,7 @@ export default function HrmAnalyticsScreen() {
     enabled: !!orgId,
   });
 
+  if (loadError) return <HrLoadFailed title="HR Analytics" error={loadError} />;
   if (isLoading) {
     return (
       <SafeAreaView style={s.container}>

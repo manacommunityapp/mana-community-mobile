@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useHrmOrg } from '@/hooks/useHrmOrg';
 import {
   View, Text, TouchableOpacity, FlatList, Alert, ActivityIndicator,
@@ -11,6 +11,8 @@ import { Header } from '@/components/common/Header';
 import { hrmService } from '@/services/hrmService';
 import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import type { Timesheet } from '@/types/hrm';
+import { HrLoadFailed, HrNoOrganisation, useHrLoadError, type HrLoadError } from '@/components/hrm/HrLoadFailed';
+import { refusalOf } from '@/utils/failedQueries';
 
 const STATUS_COLORS: Record<string, string> = {
   DRAFT: '#6b7280',
@@ -26,20 +28,25 @@ function formatHours(mins: number) {
 export default function TimesheetsScreen() {
   const router = useRouter();
   const [timesheets, setTimesheets] = useState<Timesheet[]>([]);
-  const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const { activeOrgId: orgId, initialized, initialize } = useHrmOrg();
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [failure, setFailure] = useState<HrLoadError | null>(null);
+  const organisationError = useHrLoadError([]);
 
   useEffect(() => { initialize(); }, []);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!orgId) return;
     setLoading(true);
+    setFailure(null);
     hrmService.getMyTimesheets(orgId)
       .then(setTimesheets)
-      .catch(console.error)
+      .catch((error) => setFailure({ message: refusalOf(error), retry: load }))
       .finally(() => setLoading(false));
   }, [orgId]);
+
+  useEffect(load, [load]);
 
   const handleGenerate = async () => {
     if (!orgId) return;
@@ -74,6 +81,9 @@ export default function TimesheetsScreen() {
     ]);
   };
 
+  const loadError = organisationError ?? failure;
+  if (loadError) return <HrLoadFailed title="My Timesheets" error={loadError} />;
+  if (initialized && !orgId) return <HrNoOrganisation title="My Timesheets" />;
   if (loading) {
     return (
       <SafeAreaView style={s.container} edges={['top']}>

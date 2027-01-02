@@ -9,6 +9,7 @@ import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import { hrmService } from '@/services/hrmService';
 import { useHrmOrg } from '@/hooks/useHrmOrg';
 import type { MwIntegrationConfig, MwFreshAssignment } from '@/types/hrm';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { bg: string; text: string }> = {
@@ -26,6 +27,7 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function IntegrationsScreen() {
   const { activeOrgId } = useHrmOrg();
+  const loadError = useHrLoadError(['integration-config']);
   const qc = useQueryClient();
 
   const { data: config, isLoading } = useQuery({
@@ -94,6 +96,7 @@ export default function IntegrationsScreen() {
     ], 'plain-text', item.estimatedKm?.toString() ?? '');
   }
 
+  if (loadError) return <HrLoadFailed title="Integration Settings" error={loadError} />;
   if (!activeOrgId) return <View style={s.center}><Text style={s.empty}>Select an organisation first.</Text></View>;
   if (isLoading) return <View style={s.center}><ActivityIndicator color={COLORS.primary} /></View>;
 

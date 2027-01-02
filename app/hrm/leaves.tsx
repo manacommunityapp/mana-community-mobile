@@ -15,12 +15,14 @@ import { LeaveRequestItem } from '@/components/hrm/LeaveRequestItem';
 import { hrmService } from '@/services/hrmService';
 import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import type { LeaveBalance, LeaveRequest } from '@/types/hrm';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 export default function LeavesScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
 
   const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const loadError = useHrLoadError(['hrm-my-leave-requests', 'hrm-leave-balance']);
   useEffect(() => { initialize(); }, []);
 
   const { data: balances, isLoading: balancesLoading } = useQuery({
@@ -52,6 +54,8 @@ export default function LeavesScreen() {
   };
 
   const requests = requestsData?.content ?? [];
+
+  if (loadError) return <HrLoadFailed title="Leaves" error={loadError} />;
 
   return (
     <SafeAreaView style={s.container} edges={['top']}>

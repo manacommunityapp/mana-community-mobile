@@ -13,6 +13,7 @@ import { hrmService } from '@/services/hrmService';
 import { useHrmOrg } from '@/hooks/useHrmOrg';
 import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import type { AttendanceRecord } from '@/types/hrm';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 function formatTime(iso?: string): string {
   if (!iso) return '--:--';
@@ -27,6 +28,7 @@ export default function AttendanceScreen() {
   const [year, setYear] = useState(now.getFullYear());
   const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
   const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const loadError = useHrLoadError(['hrm-attendance']);
   useEffect(() => { initialize(); }, []);
 
   const from = `${year}-${String(month + 1).padStart(2, '0')}-01`;
@@ -49,6 +51,8 @@ export default function AttendanceScreen() {
     setMonth(m);
     setYear(y);
   }, []);
+
+  if (loadError) return <HrLoadFailed title="My Attendance" error={loadError} />;
 
   return (
     <SafeAreaView style={s.container} edges={['top']}>
