@@ -7,6 +7,8 @@ import {
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { hrmService } from '@/services/hrmService';
 import type { Goal, Okr, OkrKeyResult } from '@/types/hrm';
+import { LoadFailed } from '@/components/common/LoadFailed';
+import { HrLoadFailed, HrNoOrganisation, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 type Tab = 'goals' | 'okrs' | 'appraisal';
 
@@ -20,6 +22,7 @@ function ProgressBar({ value }: { value: number }) {
 
 function GoalsSection({ employeeId, orgId }: { employeeId: number; orgId: number }) {
   const qc = useQueryClient();
+  const loadError = useHrLoadError(['hrm-goals']);
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState('');
   const [weightage, setWeightage] = useState('10');
@@ -39,6 +42,7 @@ function GoalsSection({ employeeId, orgId }: { employeeId: number; orgId: number
     onSuccess: () => qc.invalidateQueries({ queryKey: ['hrm-goals', employeeId] }),
   });
 
+  if (loadError) return <LoadFailed message={loadError.message} onRetry={loadError.retry} />;
   if (isLoading) return <ActivityIndicator style={{ marginTop: 32 }} />;
 
   return (
@@ -87,6 +91,7 @@ function GoalsSection({ employeeId, orgId }: { employeeId: number; orgId: number
 
 function OkrSection({ employeeId, orgId }: { employeeId: number; orgId: number }) {
   const qc = useQueryClient();
+  const loadError = useHrLoadError(['hrm-okrs']);
   const [showForm, setShowForm] = useState(false);
   const [objective, setObjective] = useState('');
   const [quarter, setQuarter] = useState('Q1');
@@ -106,6 +111,7 @@ function OkrSection({ employeeId, orgId }: { employeeId: number; orgId: number }
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['hrm-okrs', employeeId] }); setShowForm(false); setObjective(''); },
   });
 
+  if (loadError) return <LoadFailed message={loadError.message} onRetry={loadError.retry} />;
   if (isLoading) return <ActivityIndicator style={{ marginTop: 32 }} />;
 
   return (
@@ -157,6 +163,7 @@ function OkrSection({ employeeId, orgId }: { employeeId: number; orgId: number }
 }
 
 function AppraisalSection({ employeeId, orgId }: { employeeId: number; orgId: number }) {
+  const loadError = useHrLoadError(['hrm-cycles']);
   const [rating, setRating] = useState(3);
   const [comments, setComments] = useState('');
 
@@ -172,6 +179,7 @@ function AppraisalSection({ employeeId, orgId }: { employeeId: number; orgId: nu
     onSuccess: () => { Alert.alert('Submitted', 'Self appraisal submitted successfully.'); setComments(''); },
   });
 
+  if (loadError) return <LoadFailed message={loadError.message} onRetry={loadError.retry} />;
   if (activeCycles.length === 0) {
     return <Text style={styles.empty}>No active appraisal cycles at this time.</Text>;
   }
@@ -209,11 +217,14 @@ function AppraisalSection({ employeeId, orgId }: { employeeId: number; orgId: nu
 export default function PerformanceScreen() {
   const [tab, setTab] = useState<Tab>('goals');
 
-  const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const { activeOrgId: orgId, initialized, initialize } = useHrmOrg();
+  const loadError = useHrLoadError(['hrm-profile']);
   useEffect(() => { initialize(); }, []);
   const { data: profile } = useQuery({ queryKey: ['hrm-profile', orgId], queryFn: () => hrmService.getMyProfile(orgId!), enabled: !!orgId });
   const employeeId = profile?.id;
 
+  if (loadError) return <HrLoadFailed title="Performance" error={loadError} />;
+  if (initialized && !orgId) return <HrNoOrganisation title="Performance" />;
   if (!orgId || !employeeId) {
     return <ActivityIndicator style={{ flex: 1, justifyContent: 'center' }} />;
   }

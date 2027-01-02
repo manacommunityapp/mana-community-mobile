@@ -8,6 +8,7 @@ import { Header } from '@/components/common/Header';
 import { hrmService } from '@/services/hrmService';
 import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import type { HelpDeskTicket } from '@/types/hrm';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 const STATUS_COLORS: Record<string, string> = {
   OPEN: '#D97706',
@@ -46,6 +47,7 @@ export default function HelpDeskScreen() {
   const [priIndex, setPriIndex] = useState(1);
 
   const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const loadError = useHrLoadError(['hrm-my-tickets']);
   useEffect(() => { initialize(); }, []);
 
   const { data, isLoading, refetch, isRefetching } = useQuery({
@@ -59,6 +61,8 @@ export default function HelpDeskScreen() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['hrm-my-tickets'] }); setShowModal(false); },
     onError: () => Alert.alert('Error', 'Failed to submit ticket.'),
   });
+
+  if (loadError) return <HrLoadFailed title="Help Desk" error={loadError} />;
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>

@@ -18,6 +18,8 @@ import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import { hrmService } from '@/services/hrmService';
 import { useHrmOrg } from '@/hooks/useHrmOrg';
 import type { MwPoolListing, MwPoolApplication, PoolListingStatus, PoolApplicationStatus } from '@/types/hrm';
+import { LoadFailed } from '@/components/common/LoadFailed';
+import { useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 // ── Status colors ────────────────────────────────────────────────────
 
@@ -98,6 +100,7 @@ function ListingCard({
 // ── Open Shifts Tab (employer) ───────────────────────────────────────
 
 function OpenShiftsTab({ orgId }: { orgId: number }) {
+  const loadError = useHrLoadError(['pool-listings']);
   const qc = useQueryClient();
   const [selectedListing, setSelectedListing] = useState<MwPoolListing | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
@@ -129,6 +132,7 @@ function OpenShiftsTab({ orgId }: { orgId: number }) {
     onError: () => Alert.alert('Error', 'Failed to respond to application'),
   });
 
+  if (loadError) return <LoadFailed message={loadError.message} onRetry={loadError.retry} />;
   if (isLoading) {
     return <ActivityIndicator style={styles.centered} color={COLORS.primary} />;
   }
@@ -325,6 +329,7 @@ function PostShiftTab({ orgId }: { orgId: number }) {
 // ── My Board Tab (worker) ────────────────────────────────────────────
 
 function MyBoardTab() {
+  const loadError = useHrLoadError(['pool-open', 'my-pool-applications']);
   const qc = useQueryClient();
   const [subTab, setSubTab] = useState<'browse' | 'applications'>('browse');
   const [applyTarget, setApplyTarget] = useState<number | null>(null);
@@ -360,6 +365,8 @@ function MyBoardTab() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['my-pool-applications'] }); Alert.alert('Done', 'Consent recorded.'); },
     onError: () => Alert.alert('Error', 'Failed to record consent'),
   });
+
+  if (loadError) return <LoadFailed message={loadError.message} onRetry={loadError.retry} />;
 
   return (
     <View style={{ flex: 1 }}>

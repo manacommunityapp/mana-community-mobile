@@ -12,6 +12,7 @@ import { Header } from '@/components/common/Header';
 import { hrmService } from '@/services/hrmService';
 import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import { getInitials, getAvatarColor } from '@/constants/config';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 function InfoRow({ label, value, icon }: { label: string; value?: string; icon: keyof typeof Ionicons.glyphMap }) {
   return (
@@ -47,6 +48,7 @@ export default function ProfileScreen() {
   });
 
   const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const loadError = useHrLoadError(['hrm-profile']);
   useEffect(() => { initialize(); }, []);
 
   const { data: profile, isLoading } = useQuery({
@@ -91,6 +93,7 @@ export default function ProfileScreen() {
     }
   }
 
+  if (loadError) return <HrLoadFailed title="My HR Profile" error={loadError} />;
   if (isLoading) {
     return (
       <SafeAreaView style={s.container} edges={['top']}>

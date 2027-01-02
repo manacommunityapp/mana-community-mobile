@@ -1,5 +1,6 @@
 import React, { useCallback, useSyncExternalStore } from 'react';
-import { notifyManager, useQueryClient, type Query } from '@tanstack/react-query';
+import { notifyManager, useQueryClient } from '@tanstack/react-query';
+import { failedQueries } from '@/utils/failedQueries';
 import { LoadFailed } from './LoadFailed';
 
 /**
@@ -8,18 +9,12 @@ import { LoadFailed } from './LoadFailed';
  */
 export function ScreenLoadError({ keys }: { keys: string[] }) {
   const client = useQueryClient();
-  const failed = (query: Query) =>
-    keys.includes(String(query.queryKey[0])) &&
-    query.state.status === 'error' &&
-    query.state.data === undefined &&
-    query.getObserversCount() > 0;
-
   const subscribe = useCallback(
     (onChange: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(onChange)),
     [client],
   );
-  const visible = useSyncExternalStore(subscribe, () => client.getQueryCache().getAll().some(failed));
+  const visible = useSyncExternalStore(subscribe, () => failedQueries(client, keys).length > 0);
 
   if (!visible) return null;
-  return <LoadFailed onRetry={() => { void client.refetchQueries({ predicate: failed }); }} />;
+  return <LoadFailed onRetry={() => { failedQueries(client, keys).forEach((query) => { void query.fetch(); }); }} />;
 }

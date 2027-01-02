@@ -10,6 +10,8 @@ interface HrmOrgState {
   activeOrgId: number | null;
   loading: boolean;
   initialized: boolean;
+  /** The list of organisations could not be loaded; asking again tries once more. */
+  failed: boolean;
   initialize: () => Promise<void>;
   setActiveOrgId: (id: number) => Promise<void>;
 }
@@ -19,10 +21,11 @@ export const useHrmOrg = create<HrmOrgState>((set, get) => ({
   activeOrgId: null,
   loading: false,
   initialized: false,
+  failed: false,
 
   initialize: async () => {
-    if (get().initialized) return;
-    set({ loading: true });
+    if (get().initialized || get().loading) return;
+    set({ loading: true, failed: false });
     try {
       const [orgs, stored] = await Promise.all([
         hrmService.getMyOrganizations(),
@@ -34,7 +37,7 @@ export const useHrmOrg = create<HrmOrgState>((set, get) => ({
         : orgs[0]?.id ?? null;
       set({ organizations: orgs, activeOrgId: validId, initialized: true });
     } catch {
-      set({ initialized: true });
+      set({ failed: true });
     } finally {
       set({ loading: false });
     }

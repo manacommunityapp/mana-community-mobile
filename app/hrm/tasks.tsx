@@ -8,6 +8,7 @@ import { hrmService } from '@/services/hrmService';
 import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import type { HrTask } from '@/types/hrm';
 import { TouchableOpacity } from 'react-native';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 const PRIORITY_COLORS: Record<string, string> = {
   LOW: COLORS.textSecondary,
@@ -50,6 +51,7 @@ function TaskCard({ item, onStatusChange }: { item: HrTask; onStatusChange: (id:
 export default function TasksScreen() {
   const qc = useQueryClient();
   const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const loadError = useHrLoadError(['hrm-my-tasks']);
   useEffect(() => { initialize(); }, []);
 
   const { data: tasks, isLoading, refetch, isRefetching } = useQuery({
@@ -63,6 +65,8 @@ export default function TasksScreen() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['hrm-my-tasks'] }),
     onError: () => Alert.alert('Error', 'Failed to update task status.'),
   });
+
+  if (loadError) return <HrLoadFailed title="My Tasks" error={loadError} />;
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>

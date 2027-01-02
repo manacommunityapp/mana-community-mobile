@@ -7,6 +7,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { hrmService } from '@/services/hrmService';
 import type { Recognition } from '@/types/hrm';
+import { HrLoadFailed, HrNoOrganisation, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 const TYPE_COLORS: Record<Recognition['recognitionType'], { bg: string; text: string }> = {
   KUDOS: { bg: '#dbeafe', text: '#1d4ed8' },
@@ -42,7 +43,8 @@ function RecognitionCard({ item }: { item: Recognition }) {
 }
 
 export default function RecognitionScreen() {
-  const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const { activeOrgId: orgId, initialized, initialize } = useHrmOrg();
+  const loadError = useHrLoadError(['hrm-recognitions']);
   useEffect(() => { initialize(); }, []);
   const qc = useQueryClient();
   const [showModal, setShowModal] = useState(false);
@@ -80,6 +82,8 @@ export default function RecognitionScreen() {
     onError: () => Alert.alert('Error', 'Failed to send recognition. Please try again.'),
   });
 
+  if (loadError) return <HrLoadFailed title="Recognition" error={loadError} />;
+  if (initialized && !orgId) return <HrNoOrganisation title="Recognition" />;
   if (!orgId) return <ActivityIndicator style={{ flex: 1 }} />;
 
   const recognitions = data?.content ?? [];

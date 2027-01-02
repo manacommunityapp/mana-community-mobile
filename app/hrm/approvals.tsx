@@ -13,12 +13,14 @@ import { LeaveRequestItem } from '@/components/hrm/LeaveRequestItem';
 import { hrmService } from '@/services/hrmService';
 import { COLORS, FONTS, SHADOWS, RADIUS } from '@/constants/config';
 import type { LeaveRequest } from '@/types/hrm';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 export default function ApprovalsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
 
   const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const loadError = useHrLoadError(['hrm-pending-leaves']);
   useEffect(() => { initialize(); }, []);
 
   const { data: requestsData, isLoading, refetch, isRefetching } = useQuery({
@@ -65,6 +67,8 @@ export default function ApprovalsScreen() {
   };
 
   const requests = requestsData?.content ?? [];
+
+  if (loadError) return <HrLoadFailed title="Leave Approvals" error={loadError} />;
 
   return (
     <SafeAreaView style={s.container} edges={['top']}>

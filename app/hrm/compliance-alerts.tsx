@@ -7,6 +7,7 @@ import { Header } from '@/components/common/Header';
 import { hrmService } from '@/services/hrmService';
 import { COLORS, FONTS, RADIUS, SHADOWS } from '@/constants/config';
 import type { HrComplianceAlert } from '@/types/hrm';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 const SEVERITY_COLORS: Record<string, { bg: string; text: string; border: string }> = {
   CRITICAL: { bg: '#FEF2F2', text: '#DC2626', border: '#FCA5A5' },
@@ -60,6 +61,7 @@ function AlertCard({ item, onAcknowledge, onDismiss }: {
 export default function ComplianceAlertsScreen() {
   const qc = useQueryClient();
   const { activeOrgId: orgId, initialize } = useHrmOrg();
+  const loadError = useHrLoadError(['hrm-compliance-alerts']);
   useEffect(() => { initialize(); }, []);
 
   const { data: alerts, isLoading, refetch, isRefetching } = useQuery({
@@ -88,6 +90,8 @@ export default function ComplianceAlertsScreen() {
   });
 
   const openAlerts = alerts?.filter(a => a.status === 'OPEN' || a.status === 'ACKNOWLEDGED') ?? [];
+
+  if (loadError) return <HrLoadFailed title="Compliance Alerts" error={loadError} />;
 
   return (
     <SafeAreaView style={styles.safe}>

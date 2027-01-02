@@ -9,6 +9,7 @@ import { COLORS, SHADOWS, RADIUS } from '@/constants/config';
 import { hrmService } from '@/services/hrmService';
 import { useHrmOrg } from '@/hooks/useHrmOrg';
 import type { MwForecastSummary, MwForecastSnapshot } from '@/types/hrm';
+import { HrLoadFailed, useHrLoadError } from '@/components/hrm/HrLoadFailed';
 
 type Tab = 'overview' | 'snapshots';
 
@@ -103,6 +104,7 @@ function AddSnapshotModal({ orgId, onClose, onDone }: { orgId: number; onClose: 
 
 export default function ForecastingScreen() {
   const { activeOrgId } = useHrmOrg();
+  const loadError = useHrLoadError(['forecast-summary']);
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>('overview');
   const [showAdd, setShowAdd] = useState(false);
@@ -119,6 +121,7 @@ export default function ForecastingScreen() {
     onError: () => Alert.alert('Error', 'Failed to generate'),
   });
 
+  if (loadError) return <HrLoadFailed title="Forecasting" error={loadError} />;
   if (!activeOrgId) return <View style={s.center}><Text style={s.empty}>Select an organisation first.</Text></View>;
   if (isLoading) return <View style={s.center}><ActivityIndicator color={COLORS.primary} /></View>;
 
